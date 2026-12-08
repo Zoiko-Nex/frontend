@@ -684,17 +684,30 @@ export default function SuperAdminPage() {
     const charsetNumbers = "23456789";
     const charsetSpecial = "!@#$%^&*()-_=+";
 
-    let pwd = "";
-    pwd += charsetUpper[Math.floor(Math.random() * charsetUpper.length)];
-    pwd += charsetLower[Math.floor(Math.random() * charsetLower.length)];
-    pwd += charsetNumbers[Math.floor(Math.random() * charsetNumbers.length)];
-    pwd += charsetSpecial[Math.floor(Math.random() * charsetSpecial.length)];
+    // Cryptographically random (this is a real credential). Math.random() is
+    // predictable and must not generate passwords.
+    const randomIndex = (n: number) => {
+      // Rejection sampling, so every index is equally likely.
+      const limit = Math.floor(0x100000000 / n) * n;
+      const buf = new Uint32Array(1);
+      do {
+        crypto.getRandomValues(buf);
+      } while (buf[0] >= limit);
+      return buf[0] % n;
+    };
+    const pick = (set: string) => set[randomIndex(set.length)];
 
+    const chars = [pick(charsetUpper), pick(charsetLower), pick(charsetNumbers), pick(charsetSpecial)];
     const allChars = charsetUpper + charsetLower + charsetNumbers + charsetSpecial;
     for (let i = 0; i < 12; i++) {
-      pwd += allChars[Math.floor(Math.random() * allChars.length)];
+      chars.push(pick(allChars));
     }
-    const shuffled = pwd.split("").sort(() => 0.5 - Math.random()).join("");
+    // Fisher-Yates shuffle, so the guaranteed classes are not always first.
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    const shuffled = chars.join("");
     setForm((f) => ({ ...f, admin_password: shuffled }));
     setFormErrors((prev) => {
       const copy = { ...prev };
@@ -869,7 +882,10 @@ export default function SuperAdminPage() {
     if (!credentials) return;
     setIsSendingEmail(true);
     try {
-      // 1. Try backend API dispatch
+      // 1. The identity service sends it. A 200 means it was delivered; it
+      //    answers 502 MAIL_DELIVERY_FAILED otherwise. Stop here on success,
+      //    or the admin receives the same credentials twice.
+      let backendError = "";
       try {
         await platformApi.post("identity", `/v1/tenants/${credentials.tenantId}/send-credentials`, {
           email: credentials.adminEmail,
@@ -878,11 +894,15 @@ export default function SuperAdminPage() {
           tenant_name: credentials.tenantName,
           domain_suffix: credentials.domainSuffix,
         });
-      } catch {
-        // Fallback to direct Server Action
+        setEmailSentSuccess(true);
+        setCredentials((prev) => (prev ? { ...prev, emailSent: true } : null));
+        toast.success(`Credentials emailed to ${credentials.adminEmail}`);
+        return;
+      } catch (e) {
+        backendError = errMessage(e, "identity service could not send it");
       }
 
-      // 2. Dispatch canonical email with credentials
+      // 2. Fallback: send from this console's own mailer.
       const mailRes = await sendTenantOnboardingEmail({
         tenantId: credentials.tenantId,
         tenantName: credentials.tenantName,
@@ -896,9 +916,9 @@ export default function SuperAdminPage() {
       if (mailRes.success) {
         setEmailSentSuccess(true);
         setCredentials((prev) => (prev ? { ...prev, emailSent: true, emailPreviewHtml: mailRes.emailPreviewHtml } : null));
-        toast.success(`Credentials successfully emailed to ${credentials.adminEmail}`);
+        toast.success(`Credentials emailed to ${credentials.adminEmail}`);
       } else {
-        toast.error(mailRes.message || "Failed to send credentials email");
+        toast.error(`Credentials email NOT sent. Identity service: ${backendError}. Console mailer: ${mailRes.message}`);
       }
     } catch (err) {
       toast.error(errMessage(err, "Failed to send credentials email"));
