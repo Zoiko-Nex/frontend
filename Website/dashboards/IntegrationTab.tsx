@@ -2140,7 +2140,7 @@ function ConnectionsTab() {
     connector_id: "",
     connection_name: "",
     environment: "SANDBOX",
-    connection_mode: "OUTBOUND",
+    connection_mode: "DEDICATED_TENANT",
     endpoint_url: "",
     region: "",
   });
@@ -2167,7 +2167,7 @@ function ConnectionsTab() {
     onSuccess: () => {
       toast.success("Connection registered");
       setCreateOpen(false);
-      setForm({ connector_id: "", connection_name: "", environment: "SANDBOX", connection_mode: "OUTBOUND", endpoint_url: "", region: "" });
+      setForm({ connector_id: "", connection_name: "", environment: "SANDBOX", connection_mode: "DEDICATED_TENANT", endpoint_url: "", region: "" });
       qc.invalidateQueries({ queryKey: ["integration", "connections"] });
     },
     onError: (e) => toast.error(errMessage(e, "Could not register the connection")),
@@ -2293,9 +2293,11 @@ function ConnectionsTab() {
           </Field>
           <Field label="Mode">
             <select className={inputClass} value={form.connection_mode} onChange={(e) => setForm({ ...form, connection_mode: e.target.value })}>
-              <option value="OUTBOUND">OUTBOUND</option>
-              <option value="INBOUND">INBOUND</option>
-              <option value="BIDIRECTIONAL">BIDIRECTIONAL</option>
+              {/* Tenancy of the connection, as integration_connections.connection_mode
+                  allows. The old OUTBOUND/INBOUND/BIDIRECTIONAL options were refused
+                  by the database, so no connection could be created. */}
+              <option value="DEDICATED_TENANT">Dedicated to this tenant</option>
+              <option value="SHARED_PARTNER_MULTI_TENANT">Shared partner (multi-tenant)</option>
             </select>
           </Field>
           <Field label="Endpoint URL">
@@ -2747,20 +2749,48 @@ function MTLSTab() {
   const profiles = q.data?.mtls_profiles ?? [];
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [profileName, setProfileName] = useState("");
+  const emptyProfile = {
+    connection_id: "",
+    client_cert_vault_path: "",
+    ca_bundle_vault_path: "",
+    server_name_indicator: "",
+    risk_tier: "HIGH",
+    tls_min_version: "TLS1.3",
+  };
+  const [profile, setProfile] = useState(emptyProfile);
+  // A profile belongs to one of the tenant's connections.
+  const connectionsQ = useQuery({
+    queryKey: ["integration", "connections"],
+    queryFn: () => api.get<{ connections?: any[] }>("integration", "/v1/connections"),
+    enabled: createOpen,
+  });
+  const connections = connectionsQ.data?.connections ?? [];
+  const looksLikeKey = (v: string) => v.includes("-----BEGIN") || /[\r\n]/.test(v);
+  const profileValid =
+    !!profile.connection_id &&
+    !!profile.client_cert_vault_path.trim() &&
+    !!profile.ca_bundle_vault_path.trim() &&
+    !looksLikeKey(profile.client_cert_vault_path) &&
+    !looksLikeKey(profile.ca_bundle_vault_path);
 
   /**
    * Creates the profile only. The certificate itself is not uploaded here and
    * never passes through the browser — certs live in Vault (INT-SEC-007), and
    * a private key pasted into a web form is a key you have to treat as
-   * compromised. The profile is the record the cert is later bound to.
+   * compromised. The profile records the Vault paths the cert is read from.
    */
   const create = useMutation({
-    mutationFn: () => api.post("integration", "/v1/security/mtls-profiles", { profile_name: profileName.trim() }),
+    mutationFn: () =>
+      api.post("integration", "/v1/security/mtls-profiles", {
+        ...profile,
+        client_cert_vault_path: profile.client_cert_vault_path.trim(),
+        ca_bundle_vault_path: profile.ca_bundle_vault_path.trim(),
+        server_name_indicator: profile.server_name_indicator.trim(),
+      }),
     onSuccess: () => {
-      toast.success("Profile created — bind a certificate in Vault to activate it");
+      toast.success("mTLS profile created");
       setCreateOpen(false);
-      setProfileName("");
+      setProfile(emptyProfile);
       qc.invalidateQueries({ queryKey: ["integration", "mtls", "profiles"] });
     },
     onError: (e) => toast.error(errMessage(e, "Could not create the profile")),
@@ -2793,13 +2823,45 @@ function MTLSTab() {
               confirmLabel="Create profile"
               pendingLabel="Creating…"
               pending={create.isPending}
-              disabled={!profileName.trim()}
+              disabled={!profileValid}
             />
           }
         >
-          <Field label="Profile name">
-            <input className={inputClass} value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="acme-partner-prod" />
+          <Field label="Connection">
+            <select className={inputClass} value={profile.connection_id} onChange={(e) => setProfile({ ...profile, connection_id: e.target.value })}>
+              <option value="">{connectionsQ.isLoading ? "Loading connections…" : connections.length === 0 ? "No connections — create one first" : "Select a connection"}</option>
+              {connections.map((c: any) => (
+                <option key={c.connection_id} value={c.connection_id}>{c.connection_name} · {c.environment}</option>
+              ))}
+            </select>
           </Field>
+          <Field label="Client certificate — Vault path">
+            <input className={inputClass} value={profile.client_cert_vault_path} onChange={(e) => setProfile({ ...profile, client_cert_vault_path: e.target.value })} placeholder="secret/mtls/partner/client" />
+          </Field>
+          <Field label="CA bundle — Vault path">
+            <input className={inputClass} value={profile.ca_bundle_vault_path} onChange={(e) => setProfile({ ...profile, ca_bundle_vault_path: e.target.value })} placeholder="secret/mtls/partner/ca" />
+          </Field>
+          {(looksLikeKey(profile.client_cert_vault_path) || looksLikeKey(profile.ca_bundle_vault_path)) && (
+            <p className="text-[11px] text-rose-600">Enter the Vault path, not the certificate or key itself.</p>
+          )}
+          <Field label="Server name (SNI) — optional">
+            <input className={inputClass} value={profile.server_name_indicator} onChange={(e) => setProfile({ ...profile, server_name_indicator: e.target.value })} placeholder="api.partner.example" />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Risk tier">
+              <select className={inputClass} value={profile.risk_tier} onChange={(e) => setProfile({ ...profile, risk_tier: e.target.value })}>
+                <option value="HIGH">HIGH</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="LOW">LOW</option>
+              </select>
+            </Field>
+            <Field label="Minimum TLS">
+              <select className={inputClass} value={profile.tls_min_version} onChange={(e) => setProfile({ ...profile, tls_min_version: e.target.value })}>
+                <option value="TLS1.3">TLS 1.3</option>
+                <option value="TLS1.2">TLS 1.2</option>
+              </select>
+            </Field>
+          </div>
           <p className="text-[11px] text-slate-500 leading-relaxed">
             Certificates and private keys are stored in Vault (INT-SEC-007). Nothing here uploads one — a key pasted
             into a browser form has to be treated as compromised from that moment.
@@ -2826,18 +2888,25 @@ function MTLSTab() {
             {q.isLoading ? <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">Loading...</td></tr>
               : profiles.length === 0 ? <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">No mTLS profiles configured.</td></tr>
               : profiles.map((p: any) => {
-              const daysLeft = Math.ceil((new Date(p.cert_expires_at).getTime() - Date.now()) / 86400000);
-              const ec = daysLeft <= 7 ? 'text-rose-600' : daysLeft <= 30 ? 'text-amber-600' : 'text-emerald-600';
+              // No certificate bound yet: no expiry to show (new Date(null) is 1970).
+              const daysLeft = p.cert_expires_at ? Math.ceil((new Date(p.cert_expires_at).getTime() - Date.now()) / 86400000) : null;
+              const ec = daysLeft === null ? 'text-slate-400' : daysLeft <= 7 ? 'text-rose-600' : daysLeft <= 30 ? 'text-amber-600' : 'text-emerald-600';
               const rc = p.risk_tier === 'HIGH' ? 'bg-rose-50 text-rose-700 border border-rose-200' : p.risk_tier === 'MEDIUM' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-600';
               return (
                 <tr key={p.mtls_profile_id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-mono text-[11px] text-slate-700">{p.connection_id}</td>
                   <td className="px-4 py-3"><span className={`text-[10px] font-bold px-2 py-0.5 rounded ${rc}`}>{p.risk_tier}</span></td>
                   <td className="px-4 py-3 font-mono font-bold text-[11px]">{p.tls_min_version}</td>
-                  <td className="px-4 py-3 font-mono text-[11px] text-slate-600">{p.cert_serial}</td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-slate-600">{p.cert_serial || "—"}</td>
                   <td className="px-4 py-3">
-                    <div className={`font-bold text-[11px] ${ec}`}>{new Date(p.cert_expires_at).toLocaleDateString()}</div>
-                    <div className={`text-[10px] ${ec}`}>{daysLeft}d left</div>
+                    {daysLeft === null ? (
+                      <div className={`text-[11px] ${ec}`}>No certificate yet</div>
+                    ) : (
+                      <>
+                        <div className={`font-bold text-[11px] ${ec}`}>{new Date(p.cert_expires_at).toLocaleDateString()}</div>
+                        <div className={`text-[10px] ${ec}`}>{daysLeft}d left</div>
+                      </>
+                    )}
                   </td>
                   <td className="px-4 py-3 font-mono text-[10px] text-slate-500 truncate max-w-[160px]">{p.client_cert_vault_path}</td>
                   <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
