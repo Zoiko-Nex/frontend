@@ -112,9 +112,18 @@ export async function submitDemoRequest(data: DemoRequestFormInput) {
       },
     });
 
+    // The request itself is saved by the backend above; the confirmation
+    // email is a courtesy. Say which happened instead of claiming both.
+    if (!mailResult.success) {
+      console.error("Demo request saved, confirmation email not sent:", mailResult.error);
+      return {
+        success: true,
+        message: "Demo request submitted. We could not send the confirmation email, but our team has your request.",
+      };
+    }
     return {
       success: true,
-      message: "Demo request submitted and confirmation email dispatched.",
+      message: "Demo request submitted and confirmation email sent.",
       messageId: mailResult.messageId,
     };
   } catch (error: any) {

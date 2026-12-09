@@ -111,7 +111,11 @@ Please log in to your portal and reset your password on first access.
 Support: https://zoikonex.com/support
 `;
 
-    // 1. Dispatch via mailer (SMTP -> Resend -> Outbox)
+    // Dispatch via mailer (SMTP, then Resend). The identity service's
+    // /send-credentials endpoint is called by the console itself, with the
+    // operator's token; this action is the fallback when that did not deliver,
+    // so it does not call the backend again (that unauthenticated call only
+    // ever failed, and sent the password over the wire for nothing).
     const mailResult = await sendMail({
       to: input.adminEmail,
       subject: `Welcome to ZoikoNex - ${input.tenantName} Operations Console Access & Credentials`,
@@ -125,28 +129,15 @@ Support: https://zoikonex.com/support
       },
     });
 
-    // 2. Attempt to notify backend notification/email gateway if active
-    try {
-      const backendUrl = process.env.API_BASE_URL || 'http://localhost:8080';
-      await fetch(`${backendUrl}/v1/tenants/${input.tenantId}/send-credentials`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: input.adminEmail,
-          full_name: input.adminName,
-          password: input.adminPassword,
-          tenant_name: input.tenantName,
-          domain_suffix: input.domainSuffix,
-          html_body: htmlOutput,
-        }),
-      }).catch(() => null);
-    } catch {
-      // Non-blocking
+    if (!mailResult.success) {
+      return {
+        success: false,
+        message: `Credentials email was NOT sent to ${input.adminEmail}: ${mailResult.error}`,
+      };
     }
-
     return {
       success: true,
-      message: `Credentials email dispatched to ${input.adminEmail} (${mailResult.transport})`,
+      message: `Credentials email sent to ${input.adminEmail} (${mailResult.transport})`,
       messageId: mailResult.messageId,
       transport: mailResult.transport,
       emailPreviewHtml: htmlOutput,

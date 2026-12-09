@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Never commit email bodies (they carry temporary passwords)
+scratch/outbox_emails/
