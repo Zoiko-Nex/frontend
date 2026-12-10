@@ -11,11 +11,10 @@
  *
  * Two things about this service are unlike every other console:
  *
- *   1. **Unauthenticated by design.** A prospect filling in a form has no
- *      tenant and no token, so every route is public. The list endpoints are
- *      public too, which is worth knowing: this screen is not what protects
- *      the data, the deployment's network policy is. Flagged in the UI rather
- *      than left as a surprise.
+ *   1. **Public to submit, authenticated to read.** A prospect filling in a
+ *      form has no tenant and no token, so the POST routes are public. Every
+ *      read route needs a platform admin token (or platform:forms:read), so
+ *      this screen's API calls carry the session token like any other.
  *
  *   2. **Mail delivery is part of the record.** Each submission carries
  *      mail_status / mail_error, because the failure that actually matters is
@@ -30,6 +29,7 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/admin/client";
+import { getSession } from "@/lib/admin/session";
 import { errMessage } from "@/lib/admin/envelope";
 import "../super-admin.css";
 
@@ -200,10 +200,19 @@ export default function RequestFormsPage() {
    */
   const openResume = async (id: string, filename: string) => {
     try {
+      // Reads on request-forms need a platform token (backend: request-forms
+      // read auth), so pass it the same way the JSON client does.
+      const token = getSession()?.accessToken;
+      if (!token) throw new Error("Sign in again to download the résumé.");
       const res = await fetch("/api/proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ port: 8099, method: "GET", path: `/v1/careers/${id}/resume` }),
+        body: JSON.stringify({
+          port: 8099,
+          method: "GET",
+          path: `/v1/careers/${id}/resume`,
+          headers: { Authorization: `Bearer ${token}` },
+        }),
       });
       const payload = await res.json();
       if (!payload.ok) throw new Error(payload.data?.message ?? "Résumé download failed");
@@ -233,8 +242,8 @@ export default function RequestFormsPage() {
         </div>
       </div>
 
-      {/* This service is public on purpose — worth stating, since a list of
-          leads is not something most people expect to be unauthenticated. */}
+      {/* Who can see this data — worth stating, since it is personal data
+          collected from people who have no account here. */}
       <div
         style={{
           background: "var(--field-soft)",
@@ -245,9 +254,8 @@ export default function RequestFormsPage() {
           margin: "12px 0 16px",
         }}
       >
-        <strong>request-forms is unauthenticated by design.</strong> A prospect filling in a form has no tenant and no
-        token, so every route — including these list endpoints — is public at the service. Access control for this
-        data is a network-policy concern, not something this screen enforces.
+        <strong>Submitting is public; reading is not.</strong> Prospects submit these forms without an account. Viewing
+        submissions and downloading résumés needs a platform admin or the <code>platform:forms:read</code> scope.
       </div>
 
       <div className="kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
