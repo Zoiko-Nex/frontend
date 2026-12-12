@@ -1,10 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 
 const PasswordResetPage = () => {
+    // Identity has no self-service reset endpoint yet. The form used to call
+    // preventDefault and do nothing, so a user pressed "Send reset link" and
+    // waited for an email that was never sent. Tell them who can reset it.
+    const [submitted, setSubmitted] = useState(false);
     return (
         <div className="w-full bg-[#030712] text-white flex items-center justify-center py-20 relative overflow-hidden font-sans">
             {/* Lime radial glow */}
@@ -53,12 +57,12 @@ const PasswordResetPage = () => {
                                     Forgot your password?
                                 </h3>
                                 <p className="text-slate-500 text-sm font-normal leading-relaxed" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                                    Enter your work email and we'll send you a secure reset link.
+                                    Your tenant administrator can reset your password.
                                 </p>
                             </div>
 
                             {/* Password Reset Fields */}
-                            <form className="mt-8 space-y-6" onSubmit={(e) => e.preventDefault()}>
+                            <form className="mt-8 space-y-6" onSubmit={(e) => { e.preventDefault(); setSubmitted(true); }}>
                                 {/* Email */}
                                 <div>
                                     <label className="flex items-center gap-0.5 mb-2 text-slate-500 text-sm font-semibold" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
@@ -73,6 +77,11 @@ const PasswordResetPage = () => {
                                     />
                                 </div>
 
+                                {submitted && (
+                                    <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                                        Self-service reset isn&apos;t available yet. Ask your tenant administrator to reset your password from Admin settings, or <Link href="/contact-us" className="font-semibold underline">contact ZoikoNex support</Link>.
+                                    </div>
+                                )}
                                 {/* Actions Block */}
                                 <div className="space-y-4 pt-2">
                                     {/* Send reset link button */}
@@ -81,7 +90,7 @@ const PasswordResetPage = () => {
                                         className="w-full h-12 bg-sky-700 hover:bg-sky-800 transition-colors text-white text-base font-bold rounded-xl cursor-pointer"
                                         style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
                                     >
-                                        Send reset link
+                                        Request reset
                                     </button>
 
                                     {/* Back to sign in button */}

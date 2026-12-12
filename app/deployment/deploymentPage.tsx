@@ -92,7 +92,7 @@ export default function DeploymentPage() {
           desc: "For operators with over 5M subscribers or mission-critical legacy integrations, we recommend a Hybrid Mesh or air-gapped Sovereign architecture to protect core transactions and preserve legacy investments.",
           badge: "Enterprise / Carrier Grade",
           color: "border-lime-500 text-lime-400",
-          link: "/hybrid"
+          link: "/Hybrid"
         };
       }
       if (subscriberCount === "1m_5m") {
@@ -655,7 +655,7 @@ export default function DeploymentPage() {
               </div>
 
               <div className="pt-4 mt-auto w-full">
-                <Link href="/hybrid" className="text-sky-600 text-base font-bold leading-6 hover:text-sky-700 transition">
+                <Link href="/Hybrid" className="text-sky-600 text-base font-bold leading-6 hover:text-sky-700 transition">
                   View Roadmap
                 </Link>
               </div>
