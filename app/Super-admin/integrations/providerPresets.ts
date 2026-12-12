@@ -14,6 +14,12 @@ export interface ProviderPreset {
   source: string;
   /** Suggested connector name; the tenant's name is appended. */
   namePrefix: string;
+  /**
+   * The integration service ships this provider's result codes and rate limits
+   * (backend `reference-data/<provider_name>/`), applied with
+   * POST …/reference-data/apply. Set it only when that directory exists.
+   */
+  shipsReferenceData?: boolean;
   fields: {
     provider_name: string;
     connector_type: string;
@@ -31,6 +37,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     label: "MVNOC Nexus (T-Mobile US)",
     source: "ZN-INT-IDD-001 header and §9 (timeout); no provider sandbox, so UAT runs on registered test SIMs (§15)",
     namePrefix: "Nexus",
+    shipsReferenceData: true,
     fields: {
       provider_name: "nexus",
       connector_type: "MVNE_PLATFORM",
@@ -45,4 +52,13 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
 
 export function findPreset(id: string): ProviderPreset | undefined {
   return PROVIDER_PRESETS.find((p) => p.id === id);
+}
+
+/**
+ * True when the integration service ships reference data for this connector's
+ * provider. Matches the backend, which lower-cases and trims provider_name.
+ */
+export function shipsReferenceData(providerName: string): boolean {
+  const name = providerName.trim().toLowerCase();
+  return PROVIDER_PRESETS.some((p) => p.shipsReferenceData && p.fields.provider_name === name);
 }
