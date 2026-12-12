@@ -294,18 +294,24 @@ export default function CustomerManagement() {
     onError: (e) => toast.error(e instanceof ApiException ? e.message : "Failed to open KYC case"),
   });
 
-  const uploadMockDoc = useMutation({
+  // Registers a document the operator has already stored. The KYC service keeps
+  // the reference, not the file, so the operator supplies where it lives. This
+  // used to send a fixed "s3://.../passport-mock.jpg" to the real KYC API.
+  const [docType, setDocType] = useState("PASSPORT");
+  const [docRef, setDocRef] = useState("");
+  const [docMime, setDocMime] = useState("image/jpeg");
+  const registerDoc = useMutation({
     mutationFn: (caseId: string) =>
       api.post("kyc", "/v1/kyc/documents", {
         case_id: caseId,
         customer_id: selectedCustomerId!,
-        document_type: "PASSPORT",
-        storage_ref: "s3://kyc-docs/tenant/passport-mock.jpg",
-        mime_type: "image/jpeg",
-        file_size_bytes: 250000,
+        document_type: docType,
+        storage_ref: docRef.trim(),
+        mime_type: docMime,
       }),
     onSuccess: () => {
-      toast.success("Mock Passport ID uploaded successfully");
+      toast.success("Document registered on the KYC case");
+      setDocRef("");
       qc.invalidateQueries({ queryKey: ["customers", "kyc-case", selectedCustomerId] });
     },
     onError: (e) => toast.error(e instanceof ApiException ? e.message : "Document upload failed"),
@@ -624,13 +630,47 @@ export default function CustomerManagement() {
 
                     {/* ACTIONS */}
                     {kycCase.status === "DRAFT" && (
-                      <button
-                        onClick={() => uploadMockDoc.mutate(kycCase.case_id)}
-                        disabled={uploadMockDoc.isPending}
-                        className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold transition text-[11px] shadow-sm cursor-pointer"
+                      <form
+                        className="flex flex-col gap-1.5 border-t border-slate-200/60 pt-2"
+                        onSubmit={(e) => { e.preventDefault(); if (docRef.trim()) registerDoc.mutate(kycCase.case_id); }}
                       >
-                        {uploadMockDoc.isPending ? "Uploading..." : "Upload Identity Passport ID"}
-                      </button>
+                        <label className="text-[10px] font-semibold text-slate-600">Add identity document</label>
+                        <select
+                          value={docType}
+                          onChange={(e) => setDocType(e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded-md text-[11px] bg-white"
+                          aria-label="Document type"
+                        >
+                          {["PASSPORT", "NATIONAL_ID", "DRIVING_LICENCE", "PROOF_OF_ADDRESS", "UTILITY_BILL", "BANK_STATEMENT", "COMPANY_REGISTRATION", "SELFIE"].map((t) => (
+                            <option key={t} value={t}>{t.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}</option>
+                          ))}
+                        </select>
+                        <input
+                          value={docRef}
+                          onChange={(e) => setDocRef(e.target.value)}
+                          placeholder="Storage reference, e.g. s3://bucket/key"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded-md text-[11px] font-mono"
+                          aria-label="Storage reference"
+                          required
+                        />
+                        <select
+                          value={docMime}
+                          onChange={(e) => setDocMime(e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded-md text-[11px] bg-white"
+                          aria-label="File type"
+                        >
+                          <option value="image/jpeg">JPEG image</option>
+                          <option value="image/png">PNG image</option>
+                          <option value="application/pdf">PDF</option>
+                        </select>
+                        <button
+                          type="submit"
+                          disabled={registerDoc.isPending || !docRef.trim()}
+                          className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-bold transition text-[11px] shadow-sm cursor-pointer"
+                        >
+                          {registerDoc.isPending ? "Saving..." : "Register document"}
+                        </button>
+                      </form>
                     )}
 
                     {(kycCase.status === "DRAFT" || kycCase.status === "SUBMITTED" || kycCase.status === "IN_REVIEW") && (
