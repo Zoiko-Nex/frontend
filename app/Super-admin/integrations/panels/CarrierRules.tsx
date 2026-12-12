@@ -71,7 +71,13 @@ function ProviderDefaults({ tenant, connector }: { tenant: string; connector: Co
     queryKey: integrationKeys.part(tenant, connector.connector_id, "result-codes"),
     queryFn: () => integrationApi.listResultCodes(tenant, connector.connector_id),
   });
-  const loaded = (codes.data?.length ?? 0) > 0;
+  const policies = useQuery({
+    queryKey: integrationKeys.part(tenant, connector.connector_id, "rate-policies"),
+    queryFn: () => integrationApi.listRatePolicies(tenant, connector.connector_id),
+  });
+  // Ask before applying whenever anything may already be there, including when
+  // either list failed to load: applying resets hand corrections.
+  const loaded = !codes.isSuccess || !policies.isSuccess || codes.data.length > 0 || policies.data.length > 0;
 
   const apply = useMutation({
     mutationFn: () => integrationApi.applyReferenceData(tenant, connector.connector_id),
@@ -93,7 +99,7 @@ function ProviderDefaults({ tenant, connector }: { tenant: string; connector: Co
         Loads this provider&apos;s result codes and rate limits, as shipped with the integration service. No files needed.
         {loaded && " Loading again resets any code or limit corrected by hand to the shipped values."}
       </p>
-      <button type="button" className="btn btn-primary btn-sm" disabled={apply.isPending || codes.isLoading}
+      <button type="button" className="btn btn-primary btn-sm" disabled={apply.isPending || codes.isLoading || policies.isLoading}
         onClick={() => (loaded ? setConfirm(true) : apply.mutate())}>
         {apply.isPending ? "Loading…" : loaded ? "Reload carrier rules" : "Load carrier rules"}
       </button>
@@ -101,6 +107,7 @@ function ProviderDefaults({ tenant, connector }: { tenant: string; connector: Co
         <Modal title="Reload carrier rules" subtitle="Hand corrections are replaced by the shipped values." onClose={() => setConfirm(false)}
           footer={<button type="button" className="btn btn-primary" disabled={apply.isPending} onClick={() => { setConfirm(false); apply.mutate(); }}>Reload</button>}>
           <p style={{ fontSize: 13 }}>Result codes and rate limits that match the shipped values are left as they are. Codes not in the shipped list are kept.</p>
+          {(codes.isError || policies.isError) && <p style={{ fontSize: 13 }}>The current rules could not be read, so any hand corrections there may be replaced.</p>}
         </Modal>
       )}
     </div>
