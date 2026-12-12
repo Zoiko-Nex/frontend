@@ -10,7 +10,7 @@
  * "Integrations" module.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -4249,17 +4249,23 @@ function LabeledInput({
   actionButton?: React.ReactNode;
   helpText?: string;
 }) {
+  const id = useId();
+  const noteId = `${id}-note`;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <label style={{ fontWeight: 600, color: "var(--ink, #0f172a)", display: "flex", alignItems: "center", gap: 4 }}>
+        <label htmlFor={id} style={{ fontWeight: 600, color: "var(--ink, #0f172a)", display: "flex", alignItems: "center", gap: 4 }}>
           {label}
           {required && <span style={{ color: "#ef4444", fontWeight: "bold" }}>*</span>}
         </label>
         {actionButton}
       </div>
       <input
+        id={id}
         type={type}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error || helpText ? noteId : undefined}
         className={error ? "is-invalid" : ""}
         style={{
           border: error ? "1.5px solid #ef4444" : "1.5px solid #94a3b8",
@@ -4279,12 +4285,12 @@ function LabeledInput({
         onChange={(e) => onChange(e.target.value)}
       />
       {error && (
-        <span style={{ color: "#ef4444", fontSize: 11, fontWeight: 500, marginTop: -2 }}>
+        <span id={noteId} style={{ color: "#ef4444", fontSize: 11, fontWeight: 500, marginTop: -2 }}>
           {error}
         </span>
       )}
       {helpText && !error && (
-        <span style={{ color: "var(--muted, #64748b)", fontSize: 11, marginTop: -2 }}>
+        <span id={noteId} style={{ color: "var(--muted, #64748b)", fontSize: 11, marginTop: -2 }}>
           {helpText}
         </span>
       )}
