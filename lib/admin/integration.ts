@@ -204,6 +204,15 @@ export interface BrandAuthorization {
 }
 
 /** POST …/operations/seed: PARTIAL when some operations failed to register. */
+/** POST /v1/connectors/{id}/reference-data/apply, 200 answer. */
+export interface ReferenceDataApplied {
+  status: "APPLIED";
+  source_document: string;
+  source_version: string;
+  result_codes: { created: number; updated: number; unchanged: number };
+  rate_policies: { set: number; unchanged: number };
+}
+
 export interface SeedResult {
   status: "SEEDED" | "PARTIAL";
   result?: { connector_id: string; registered: string[]; already_present: string[]; failed?: Record<string, string> };
@@ -344,6 +353,10 @@ export const integrationApi = {
   importResultCodes: (tenant: string, id: string, document: unknown) =>
     platformApi.post<{ created: number; updated: number; unchanged: number }>(SVC, `${c(id)}/result-codes/import`,
       document, mutate(tenant)),
+
+  /** Applies the result codes and rate limits the service ships for the connector's provider. */
+  applyReferenceData: (tenant: string, id: string) =>
+    platformApi.post<ReferenceDataApplied>(SVC, `${c(id)}/reference-data/apply`, {}, mutate(tenant)),
 
   listRatePolicies: async (tenant: string, id: string) =>
     (await platformApi.get<{ rate_policies: RatePolicy[] }>(SVC, `${c(id)}/rate-policies`, as(tenant))).rate_policies ?? [],

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
 import { Chip, Field, Modal, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
+import { shipsReferenceData } from "../providerPresets";
 
 /** Reads a JSON file the operator picked (a provider reference document). */
 function useJsonFile(onLoaded: (doc: unknown, name: string) => void) {
@@ -44,11 +45,72 @@ export interface BrandOption {
 export function CarrierRulesPanel({ tenant, connector, brands }: { tenant: string; connector: Connector; brands: BrandOption[] }) {
   return (
     <>
+      {shipsReferenceData(connector.provider_name) && <ProviderDefaults tenant={tenant} connector={connector} />}
       <ResultCodes tenant={tenant} connector={connector} />
       <RatePolicies tenant={tenant} connector={connector} />
       <TestSubscribers tenant={tenant} connector={connector} />
       <BrandAuthorizations tenant={tenant} connector={connector} brands={brands} />
     </>
+  );
+}
+
+/**
+ * One click instead of finding two files in the backend repository: applies
+ * the result codes and rate limits the integration service ships for this
+ * provider. Re-applying resets hand corrections to the shipped values.
+ */
+function ProviderDefaults({ tenant, connector }: { tenant: string; connector: Connector }) {
+  const qc = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const refresh = () => {
+    for (const part of ["result-codes", "rate-policies", "readiness"]) {
+      qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, connector.connector_id, part) });
+    }
+  };
+  const codes = useQuery({
+    queryKey: integrationKeys.part(tenant, connector.connector_id, "result-codes"),
+    queryFn: () => integrationApi.listResultCodes(tenant, connector.connector_id),
+  });
+  const policies = useQuery({
+    queryKey: integrationKeys.part(tenant, connector.connector_id, "rate-policies"),
+    queryFn: () => integrationApi.listRatePolicies(tenant, connector.connector_id),
+  });
+  // Ask before applying whenever anything may already be there, including when
+  // either list failed to load: applying resets hand corrections.
+  const loaded = !codes.isSuccess || !policies.isSuccess || codes.data.length > 0 || policies.data.length > 0;
+
+  const apply = useMutation({
+    mutationFn: () => integrationApi.applyReferenceData(tenant, connector.connector_id),
+    onSuccess: (r) => {
+      const rc = r.result_codes;
+      toast.success(`Carrier rules loaded from ${r.source_document} ${r.source_version}: ` +
+        `${rc.created} codes new, ${rc.updated} changed, ${rc.unchanged} unchanged; ` +
+        `${r.rate_policies.set} rate limits set, ${r.rate_policies.unchanged} unchanged`);
+      refresh();
+    },
+    // A PARTIAL answer means the codes landed and the limits did not, so refresh either way.
+    onError: (e) => { toast.error(errMessage(e, "Could not load the carrier rules")); refresh(); },
+  });
+
+  return (
+    <div className="panel">
+      <h3>Carrier rules for {connector.provider_name}</h3>
+      <p className="psub" style={{ margin: "4px 0 10px" }}>
+        Loads this provider&apos;s result codes and rate limits, as shipped with the integration service. No files needed.
+        {loaded && " Loading again resets any code or limit corrected by hand to the shipped values."}
+      </p>
+      <button type="button" className="btn btn-primary btn-sm" disabled={apply.isPending || codes.isLoading || policies.isLoading}
+        onClick={() => (loaded ? setConfirm(true) : apply.mutate())}>
+        {apply.isPending ? "Loading…" : loaded ? "Reload carrier rules" : "Load carrier rules"}
+      </button>
+      {confirm && (
+        <Modal title="Reload carrier rules" subtitle="Hand corrections are replaced by the shipped values." onClose={() => setConfirm(false)}
+          footer={<button type="button" className="btn btn-primary" disabled={apply.isPending} onClick={() => { setConfirm(false); apply.mutate(); }}>Reload</button>}>
+          <p style={{ fontSize: 13 }}>Result codes and rate limits that match the shipped values are left as they are. Codes not in the shipped list are kept.</p>
+          {(codes.isError || policies.isError) && <p style={{ fontSize: 13 }}>The current rules could not be read, so any hand corrections there may be replaced.</p>}
+        </Modal>
+      )}
+    </div>
   );
 }
 
@@ -77,7 +139,9 @@ function ResultCodes({ tenant, connector }: { tenant: string; connector: Connect
       <h3>Result codes <Chip tone="c-grey">{codes.data?.length ?? 0}</Chip></h3>
       <p className="psub" style={{ margin: "4px 0 10px" }}>
         What each provider code means. Nexus answers refusals with HTTP 200, so without these every answer is UNMAPPED.
-        Import <span className="mono">reference-data/nexus/result-codes.json</span> from the backend repository.
+        {shipsReferenceData(connector.provider_name)
+          ? "Load them with the button above, or import a provider document."
+          : "Import the provider's result-code document."}
       </p>
       {file.input}
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -133,8 +197,9 @@ function RatePolicies({ tenant, connector }: { tenant: string; connector: Connec
     <div className="panel">
       <h3>Rate limits</h3>
       <p className="psub" style={{ margin: "4px 0 10px" }}>
-        The provider&apos;s limits, enforced before every call and across every server. Apply
-        <span className="mono"> reference-data/nexus/rate-policies.json</span>; re-applying keeps budgets already spent.
+        The provider&apos;s limits, enforced before every call and across every server.
+        {shipsReferenceData(connector.provider_name) ? " Load them with the button above, or apply a policy document." : " Apply the provider's policy document."}
+        {" "}Re-applying keeps budgets already spent.
       </p>
       {file.input}
       <button type="button" className="btn btn-primary btn-sm" style={{ marginBottom: 10 }} disabled={apply.isPending} onClick={file.open}>
