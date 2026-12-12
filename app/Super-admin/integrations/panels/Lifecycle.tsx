@@ -80,7 +80,8 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
   const checklist = useActivationChecklist(tenant, connector, env);
 
   const request = useMutation({ mutationFn: () => integrationApi.requestActivation(tenant, connector.connector_id, env),
-    onSuccess: () => { toast.success(`${env} activation requested`); invalidate(); }, onError: fail("Request refused") });
+    // A refusal is shown inline under the checklist, where it stays until the next attempt.
+    onSuccess: () => { toast.success(`${env} activation requested`); invalidate(); } });
   const qualify = useMutation({ mutationFn: (a: Activation) => integrationApi.recordQualification(tenant, a.activation_id, { suite: qual.suite.trim(), digest: qual.digest.trim(), passed: qual.passed }),
     onSuccess: () => { toast.success("Qualification recorded"); invalidate(); }, onError: fail("Qualification refused") });
   const approve = useMutation({ mutationFn: (a: Activation) => integrationApi.approve(tenant, a.activation_id, { role: decision!.role, decision: decision!.decision, note: note.trim() || undefined }),
@@ -110,7 +111,9 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
             <button type="button" className="btn btn-primary btn-sm" disabled={!env || !checklist.ready || request.isPending} onClick={() => request.mutate()}>Request activation</button>
           </div>
           {!env && <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>Choose an environment to see what it needs.</p>}
-          {checklist.error ? <PanelError error={checklist.error} fallback="Could not check what this request needs." /> : null}
+          {checklist.unchecked && (
+            <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>Some requirements could not be checked here; the request will tell you if anything is missing.</p>
+          )}
           <ActivationChecklist checks={checklist.checks} onGoToStep={onGoToStep} />
           {request.error ? <PanelError error={request.error} fallback="Request refused." /> : null}
         </>

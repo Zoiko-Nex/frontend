@@ -8,7 +8,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi } from "@/lib/admin/integration";
 import { platformApi } from "@/lib/admin/platform/client";
 import { Field, Modal, PanelError, inputStyle, useVocabulary } from "./console";
-import { PROVIDER_PRESETS, findPreset } from "./providerPresets";
+import { PROVIDER_PRESETS, findPreset, type ProviderPreset } from "./providerPresets";
 
 const EMPTY = {
   connector_name: "", provider_name: "", connector_type: "", auth_type: "", base_url: "", api_version: "",
@@ -46,15 +46,33 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
     onError: (e) => toast.error(errMessage(e, "Registration refused")),
   });
 
+  // A template fills only fields that are empty or still hold what the previous
+  // template put there, so a value the operator typed is never overwritten;
+  // going back to "Other provider" removes what the template filled.
+  const [keptOwn, setKeptOwn] = useState<string[]>([]);
   const applyPreset = (id: string) => {
+    const previous = findPreset(presetId);
+    const next = findPreset(id);
+    const out = { ...f };
+    const kept: string[] = [];
+    const keys = new Set([...Object.keys(previous?.fields ?? {}), ...Object.keys(next?.fields ?? {})]) as Set<keyof ProviderPreset["fields"]>;
+    for (const k of keys) {
+      const filledByPrevious = !!previous && f[k] === previous.fields[k];
+      const free = !f[k].trim() || filledByPrevious;
+      if (next) {
+        if (free) out[k] = next.fields[k];
+        else if (f[k] !== next.fields[k]) kept.push(k);
+      } else if (filledByPrevious) {
+        out[k] = "";
+      }
+    }
+    const previousName = previous ? `${previous.namePrefix} — ${tenantName}` : "";
+    if (!f.connector_name.trim() || f.connector_name === previousName) {
+      out.connector_name = next ? `${next.namePrefix} — ${tenantName}` : "";
+    }
     setPresetId(id);
-    const preset = findPreset(id);
-    if (!preset) return;
-    setF((cur) => ({
-      ...cur,
-      ...preset.fields,
-      connector_name: cur.connector_name.trim() ? cur.connector_name : `${preset.namePrefix} — ${tenantName}`,
-    }));
+    setF(out);
+    setKeptOwn(kept);
   };
   const preset = findPreset(presetId);
 
@@ -78,7 +96,7 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
     >
       {vocab.error ? <PanelError error={vocab.error} fallback="Could not load the allowed values from integration-ecosystem." /> : null}
       <Field label="Provider template" hint={preset
-        ? `Settings filled from ${preset.source}. Check them; any field can still be changed.`
+        ? `Settings filled from ${preset.source}. Check them; any field can still be changed.${keptOwn.length ? ` Kept what you had entered for: ${keptOwn.join(", ")}.` : ""}`
         : "Pick a known provider to fill its technical settings, or leave blank to enter them yourself."}>
         <select style={inputStyle} value={presetId} onChange={(e) => applyPreset(e.target.value)}>
           <option value="">Other provider — enter settings</option>
