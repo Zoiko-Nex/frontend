@@ -224,7 +224,7 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
         {current === "callbacks" && <CallbacksPanel tenant={tenant} connector={c} />}
         {current === "operations" && <OperationsPanel tenant={tenant} connector={c} />}
         {current === "readiness" && <ReadinessPanel tenant={tenant} connector={c} />}
-        {current === "activation" && <ActivationPanel tenant={tenant} connector={c} approvalRoles={vocab.data?.approval_roles ?? []} />}
+        {current === "activation" && <ActivationPanel tenant={tenant} connector={c} approvalRoles={vocab.data?.approval_roles ?? []} onGoToStep={(s) => writeParams({ step: s })} />}
         {current === "calls" && <CallsPanel tenant={tenant} connector={c} />}
       </div>
     </div>

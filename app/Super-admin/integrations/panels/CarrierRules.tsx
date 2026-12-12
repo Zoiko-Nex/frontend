@@ -264,20 +264,23 @@ function BrandAuthorizations({ tenant, connector, brands }: { tenant: string; co
       <p className="psub" style={{ margin: "4px 0 10px" }}>
         A sub-brand provisions through its parent brand&apos;s connector only once T-Mobile has approved its Third-Party Reseller application.
       </p>
-      <form onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate(); }}>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-          <Field label="Sub-brand" hint={brands.length === 0 ? "This tenant has no brands registered in identity." : undefined}>
-            <select style={inputStyle} value={form.authorized_brand} onChange={(e) => setForm({ ...form, authorized_brand: e.target.value })}>
-              <option value="">— select a brand —</option>
-              {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Carrier approval reference"><input style={inputStyle} value={form.authorization_reference} onChange={(e) => setForm({ ...form, authorization_reference: e.target.value })} /></Field>
-          <Field label="Approved on"><input style={inputStyle} type="date" value={form.authorized_on} onChange={(e) => setForm({ ...form, authorized_on: e.target.value })} /></Field>
-          <Field label="Expires on (optional)"><input style={inputStyle} type="date" value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} /></Field>
-        </div>
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!ready || add.isPending}>Record approval</button>
-      </form>
+      <details>
+        <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600 }}>Record a sub-brand approval (only if a brand here sells under its own name)</summary>
+        <form onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate(); }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <Field label="Sub-brand" hint={brands.length === 0 ? "This tenant has no brands registered in identity." : undefined}>
+              <select style={inputStyle} value={form.authorized_brand} onChange={(e) => setForm({ ...form, authorized_brand: e.target.value })}>
+                <option value="">— select a brand —</option>
+                {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Carrier approval reference"><input style={inputStyle} value={form.authorization_reference} onChange={(e) => setForm({ ...form, authorization_reference: e.target.value })} /></Field>
+            <Field label="Approved on"><input style={inputStyle} type="date" value={form.authorized_on} onChange={(e) => setForm({ ...form, authorized_on: e.target.value })} /></Field>
+            <Field label="Expires on (optional)"><input style={inputStyle} type="date" value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} /></Field>
+          </div>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!ready || add.isPending}>Record approval</button>
+        </form>
+      </details>
       <div className="tablewrap" style={{ marginTop: 10 }}>
         <table>
           <thead><tr><th>Sub-brand</th><th>Reference</th><th>Approved</th><th>Expires</th><th /></tr></thead>

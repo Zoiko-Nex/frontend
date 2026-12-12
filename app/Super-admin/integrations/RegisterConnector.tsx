@@ -8,6 +8,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi } from "@/lib/admin/integration";
 import { platformApi } from "@/lib/admin/platform/client";
 import { Field, Modal, PanelError, inputStyle, useVocabulary } from "./console";
+import { PROVIDER_PRESETS, findPreset } from "./providerPresets";
 
 const EMPTY = {
   connector_name: "", provider_name: "", connector_type: "", auth_type: "", base_url: "", api_version: "",
@@ -18,8 +19,10 @@ const EMPTY = {
 /**
  * Registers a connector in the selected tenant. Every option comes from the
  * backend's vocabulary — the wizard this replaces offered tenancy modes the
- * API refused — and nothing is pre-filled: the commercial topology is a legal
- * declaration, and production activation is refused until it is complete.
+ * API refused. A known provider can be picked from PROVIDER_PRESETS, which
+ * fills its transport settings only; the commercial topology is never
+ * pre-filled: it is a legal declaration, and production activation is refused
+ * until it is complete.
  */
 export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated }: {
   tenant: string;
@@ -29,6 +32,7 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
 }) {
   const vocab = useVocabulary();
   const [f, setF] = useState(EMPTY);
+  const [presetId, setPresetId] = useState("");
   const [registrationKey] = useState(() => platformApi.uuid());
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -41,6 +45,18 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
     onSuccess: (r) => { toast.success("Connector registered (DRAFT)"); onCreated(r.connector_id); },
     onError: (e) => toast.error(errMessage(e, "Registration refused")),
   });
+
+  const applyPreset = (id: string) => {
+    setPresetId(id);
+    const preset = findPreset(id);
+    if (!preset) return;
+    setF((cur) => ({
+      ...cur,
+      ...preset.fields,
+      connector_name: cur.connector_name.trim() ? cur.connector_name : `${preset.namePrefix} — ${tenantName}`,
+    }));
+  };
+  const preset = findPreset(presetId);
 
   const ready = f.connector_name.trim() && f.provider_name.trim() && f.connector_type && f.auth_type && f.uat_mode;
   const select = (k: keyof typeof EMPTY, options: string[] | undefined) => (
@@ -61,6 +77,14 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
       </button>}
     >
       {vocab.error ? <PanelError error={vocab.error} fallback="Could not load the allowed values from integration-ecosystem." /> : null}
+      <Field label="Provider template" hint={preset
+        ? `Settings filled from ${preset.source}. Check them; any field can still be changed.`
+        : "Pick a known provider to fill its technical settings, or leave blank to enter them yourself."}>
+        <select style={inputStyle} value={presetId} onChange={(e) => applyPreset(e.target.value)}>
+          <option value="">Other provider — enter settings</option>
+          {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+      </Field>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
         <Field label="Name"><input style={inputStyle} value={f.connector_name} onChange={set("connector_name")} placeholder="e.g. Nexus — Zoiko Mobile" /></Field>
         <Field label="Provider" hint="Matches an adapter, e.g. nexus."><input style={inputStyle} value={f.provider_name} onChange={set("provider_name")} /></Field>
@@ -71,18 +95,20 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
         <Field label="Timeout (ms)"><input style={inputStyle} inputMode="numeric" value={f.timeout_ms} onChange={set("timeout_ms")} /></Field>
         <Field label="UAT mode" hint="PRODUCTION_TEST_SUBSCRIBERS for a provider with no sandbox (MVNOC Nexus).">{select("uat_mode", vocab.data?.uat_modes)}</Field>
       </div>
-      <div className="sectitle">Commercial topology (§4.1) — may be completed later</div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
-        <Field label="Tenancy mode">{select("tenancy_mode", vocab.data?.tenancy_modes)}</Field>
-        <Field label="Credential scope">{select("credential_scope", vocab.data?.credential_scopes)}</Field>
-        <Field label="Contracting entity"><input style={inputStyle} value={f.contracting_entity} onChange={set("contracting_entity")} /></Field>
-        <Field label="Funds flow"><input style={inputStyle} value={f.funds_flow_mode} onChange={set("funds_flow_mode")} /></Field>
-        <Field label="Merchant / payee role">{select("merchant_or_payee_role", vocab.data?.merchant_or_payee_roles)}</Field>
-        <Field label="Regulated role"><input style={inputStyle} value={f.regulated_role} onChange={set("regulated_role")} /></Field>
-        <Field label="Data processing role">{select("data_processing_role", vocab.data?.data_processing_roles)}</Field>
-        <Field label="Revenue presentation">{select("revenue_presentation", vocab.data?.revenue_presentations)}</Field>
-        <Field label="Arrangement version"><input style={inputStyle} value={f.arrangement_version} onChange={set("arrangement_version")} /></Field>
-      </div>
+      <details>
+        <summary className="sectitle" style={{ cursor: "pointer", display: "list-item" }}>Commercial topology — optional now, required before production go-live</summary>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+          <Field label="Tenancy mode">{select("tenancy_mode", vocab.data?.tenancy_modes)}</Field>
+          <Field label="Credential scope">{select("credential_scope", vocab.data?.credential_scopes)}</Field>
+          <Field label="Contracting entity"><input style={inputStyle} value={f.contracting_entity} onChange={set("contracting_entity")} /></Field>
+          <Field label="Funds flow"><input style={inputStyle} value={f.funds_flow_mode} onChange={set("funds_flow_mode")} /></Field>
+          <Field label="Merchant / payee role">{select("merchant_or_payee_role", vocab.data?.merchant_or_payee_roles)}</Field>
+          <Field label="Regulated role"><input style={inputStyle} value={f.regulated_role} onChange={set("regulated_role")} /></Field>
+          <Field label="Data processing role">{select("data_processing_role", vocab.data?.data_processing_roles)}</Field>
+          <Field label="Revenue presentation">{select("revenue_presentation", vocab.data?.revenue_presentations)}</Field>
+          <Field label="Arrangement version"><input style={inputStyle} value={f.arrangement_version} onChange={set("arrangement_version")} /></Field>
+        </div>
+      </details>
     </Modal>
   );
 }

@@ -8,7 +8,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
 import { Field, KV, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
 
-const TOPOLOGY: { key: keyof Connector; label: string }[] = [
+export const TOPOLOGY: { key: keyof Connector; label: string }[] = [
   { key: "tenancy_mode", label: "Tenancy mode" },
   { key: "contracting_entity", label: "Contracting entity" },
   { key: "credential_scope", label: "Credential scope" },
@@ -126,7 +126,18 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
     onError: (e) => toast.error(errMessage(e, "Could not revoke the credential")),
   });
 
-  const ready = !!form.environment && (isJwt ? !!form.username.trim() && !!form.password && /^https:\/\/\S+$/.test(form.login_url.trim()) : !!form.value);
+  // Why "Store credential" is disabled, in the order the form is filled in.
+  const missing: string[] = [];
+  if (!form.environment) missing.push("choose an environment");
+  if (isJwt) {
+    if (!form.username.trim()) missing.push("enter the username");
+    if (!form.password) missing.push("enter the password");
+    if (!form.login_url.trim()) missing.push("enter the login URL");
+    else if (!/^https:\/\/\S+$/.test(form.login_url.trim())) missing.push("make the login URL a single https:// address with no spaces");
+  } else if (!form.value) {
+    missing.push("enter the secret");
+  }
+  const ready = missing.length === 0;
 
   return (
     <div className="panel">
@@ -181,6 +192,7 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
         <button type="submit" className="btn btn-primary btn-sm" disabled={!ready || submit.isPending}>
           {submit.isPending ? "Storing…" : "Store credential"}
         </button>
+        {!ready && <p style={{ fontSize: 12, opacity: 0.7, marginTop: 6 }}>To store it: {missing.join(", ")}.</p>}
       </form>
 
       {revoke && (

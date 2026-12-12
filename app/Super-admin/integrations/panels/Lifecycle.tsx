@@ -9,6 +9,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { platformApi } from "@/lib/admin/platform/client";
 import { integrationApi, integrationKeys, type Activation, type Connector, type InvokeResult } from "@/lib/admin/integration";
 import { Field, KV, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
+import { ActivationChecklist, useActivationChecklist, type SetupStep } from "./ActivationChecklist";
 
 /** Step 6 — what still stands between this connector and live service. */
 export function ReadinessPanel({ tenant, connector }: { tenant: string; connector: Connector }) {
@@ -52,7 +53,12 @@ export function ReadinessPanel({ tenant, connector }: { tenant: string; connecto
  * qualification, independent approvals, then a checker who is none of them.
  * Controls are shown only where the backend would accept the action.
  */
-export function ActivationPanel({ tenant, connector, approvalRoles }: { tenant: string; connector: Connector; approvalRoles: string[] }) {
+export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }: {
+  tenant: string;
+  connector: Connector;
+  approvalRoles: string[];
+  onGoToStep: (step: SetupStep) => void;
+}) {
   const qc = useQueryClient();
   const key = integrationKeys.part(tenant, connector.connector_id, "activations");
   const acts = useQuery({ queryKey: key, queryFn: () => integrationApi.listActivations(tenant, connector.connector_id) });
@@ -71,6 +77,7 @@ export function ActivationPanel({ tenant, connector, approvalRoles }: { tenant: 
   const [note, setNote] = useState("");
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const checklist = useActivationChecklist(tenant, connector, env);
 
   const request = useMutation({ mutationFn: () => integrationApi.requestActivation(tenant, connector.connector_id, env),
     onSuccess: () => { toast.success(`${env} activation requested`); invalidate(); }, onError: fail("Request refused") });
@@ -99,9 +106,13 @@ export function ActivationPanel({ tenant, connector, approvalRoles }: { tenant: 
               : "SANDBOX opens UAT. PRODUCTION puts the connector into live service."}
           </p>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <VocabSelect list="environments" label="Environment" value={env} onChange={setEnv} />
-            <button type="button" className="btn btn-primary btn-sm" disabled={!env || request.isPending} onClick={() => request.mutate()}>Request activation</button>
+            <VocabSelect list="environments" label="Environment" value={env} onChange={(v) => { setEnv(v); request.reset(); }} />
+            <button type="button" className="btn btn-primary btn-sm" disabled={!env || !checklist.ready || request.isPending} onClick={() => request.mutate()}>Request activation</button>
           </div>
+          {!env && <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>Choose an environment to see what it needs.</p>}
+          {checklist.error ? <PanelError error={checklist.error} fallback="Could not check what this request needs." /> : null}
+          <ActivationChecklist checks={checklist.checks} onGoToStep={onGoToStep} />
+          {request.error ? <PanelError error={request.error} fallback="Request refused." /> : null}
         </>
       ) : (
         <>
