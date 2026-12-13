@@ -1517,7 +1517,7 @@ export default function DashboardsPage() {
           port: 8092,
           method: "POST",
           path: "/v1/invoices",
-          headers: { "X-Tenant-ID": portalTenantId() },
+          headers: { "X-Tenant-ID": portalTenantId(), "Idempotency-Key": crypto.randomUUID() },
           body: {
             account_id: custPortalAccountId,
             customer_id: custPortalCustomerId,
@@ -1543,24 +1543,29 @@ export default function DashboardsPage() {
 
       const invoiceId = resultDraft.data?.id;
 
-      // 2. Issue the invoice
-      const resIssue = await fetch("/api/proxy", {
+      // 2. Submit it for approval. Issuing is maker-checker (backend #109):
+      // a different user approves and issues it from Billing, so this run
+      // cannot issue the invoice it created.
+      const resSubmit = await fetch("/api/proxy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           port: 8092,
           method: "POST",
-          path: `/v1/invoices/${invoiceId}/issue`,
-          headers: { "X-Tenant-ID": portalTenantId() },
+          path: `/v1/invoices/${invoiceId}/submit`,
+          headers: { "X-Tenant-ID": portalTenantId(), "Idempotency-Key": crypto.randomUUID() },
           body: {}
         })
       });
-      const resultIssue = await resIssue.json();
-      if (!resIssue.ok || resultIssue.status !== 200) {
-        throw new Error(resultIssue.data?.message || resultIssue.error || "Failed to issue the invoice.");
+      const resultSubmit = await resSubmit.json();
+      if (!resSubmit.ok || resultSubmit.status !== 200) {
+        throw new Error(resultSubmit.data?.message || resultSubmit.error || "Failed to submit the invoice for approval.");
       }
 
-      setPortalMessage({ text: `Billing run succeeded! Invoice issued: ${invoiceId}`, type: "success" });
+      setPortalMessage({
+        text: `Billing run created invoice ${invoiceId} and submitted it for approval. A different user must approve and issue it in Billing.`,
+        type: "success"
+      });
       fetchPortalInvoices(custPortalAccountId);
     } catch (err: any) {
       setPortalMessage({ text: err.message || "Billing cycle execution failed.", type: "error" });

@@ -271,6 +271,16 @@ export default function BillingManagement() {
     onError: fail("Could not add the line item"),
   });
 
+  const submitInvoice = useMutation({
+    mutationFn: (id: string) =>
+      api.post("billing", `/v1/invoices/${id}/submit`, {}, { idempotencyKey: api.uuid() }),
+    onSuccess: () => {
+      toast.success("Invoice submitted — a different user must approve and issue it");
+      qc.invalidateQueries({ queryKey: ["billing", "invoices"] });
+    },
+    onError: fail("Could not submit the invoice"),
+  });
+
   const issueInvoice = useMutation({
     mutationFn: (id: string) =>
       api.post("billing", `/v1/invoices/${id}/issue`, {}, { idempotencyKey: api.uuid() }),
@@ -374,6 +384,7 @@ export default function BillingManagement() {
   };
 
   const onInvoiceAction = (invoice: Invoice, action: string) => {
+    if (action === "SUBMIT") submitInvoice.mutate(invoice.id);
     if (action === "ISSUE") issueInvoice.mutate(invoice.id);
     if (action === "CANCEL") setCancelFor(invoice);
   };
@@ -522,7 +533,7 @@ export default function BillingManagement() {
                         <TransitionButtons
                           table={INVOICE_TRANSITIONS}
                           status={inv.status}
-                          pending={issueInvoice.isPending}
+                          pending={submitInvoice.isPending || issueInvoice.isPending}
                           onAction={(action) => onInvoiceAction(inv, action)}
                           className="justify-end"
                         />
