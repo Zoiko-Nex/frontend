@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector, type Operation } from "@/lib/admin/integration";
-import { Modal, StatusChip, TableState } from "../console";
+import { Lead, Modal, StatusChip, TableState } from "../console";
 import DocAnalyserModal from "../mvno/DocAnalyser";
 
 /** The one forward step each certification state allows (§11.1). */
@@ -58,28 +58,30 @@ export function OperationsPanel({ tenant, connector }: { tenant: string; connect
   return (
     <div className="panel">
       <h3>Operations <span className="chip c-grey">{certified}/{rows.length} certified</span></h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        An operation is callable only once registered; in production only once certified. Certify read-only operations first —
-        they cannot change a subscriber.
-      </p>
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <button type="button" className="btn btn-primary btn-sm" disabled={seed.isPending} onClick={() => seed.mutate()}>
-          {seed.isPending ? "Registering…" : "Register provider catalogue"}
+      <Lead>
+        The provider calls this connector may make. Only registered operations can be called, and in production only certified
+        ones. Certify read-only operations first.
+      </Lead>
+      <div className="ix-row" style={{ marginBottom: 12 }}>
+        <button type="button" className={`btn btn-sm ${rows.length === 0 && ops.isSuccess ? "btn-primary" : "btn-sec"}`} disabled={seed.isPending} onClick={() => seed.mutate()}>
+          {seed.isPending ? "Registering…" : rows.length > 0 ? "Register missing operations" : "Register provider catalogue"}
         </button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDocsOpen(true)}>Propose from provider docs…</button>
       </div>
-      <div className="tablewrap" style={{ maxHeight: 420, overflow: "auto" }}>
+      <div className="tablewrap" style={{ maxHeight: 460, overflow: "auto" }}>
         <table>
-          <thead><tr><th>Operation</th><th>Call</th><th>Kind</th><th>Certification</th><th /></tr></thead>
+          <thead><tr><th>Operation</th><th>Kind</th><th>Certification</th><th /></tr></thead>
           <tbody>
-            <TableState colSpan={5} loading={ops.isLoading} error={ops.error} empty={rows.length === 0}
-              emptyLabel="No operations registered — nothing can be called." />
+            <TableState colSpan={4} loading={ops.isLoading} error={ops.error} empty={rows.length === 0}
+              emptyLabel="No operations registered, so nothing can be called." />
             {rows.map((op) => {
               const next = nextStep(op);
               return (
                 <tr key={op.operation_id}>
-                  <td className="strong mono" style={{ fontSize: 12 }}>{op.operation_name}</td>
-                  <td className="mono" style={{ fontSize: 11 }}>{op.http_method} {op.path_template}</td>
+                  <td>
+                    <div className="strong mono" style={{ fontSize: 12 }}>{op.operation_name}</div>
+                    <div className="mono" style={{ fontSize: 10.5, opacity: 0.6, marginTop: 2 }}>{op.http_method} {op.path_template}</div>
+                  </td>
                   <td>{op.is_retryable ? <span className="chip c-green">read</span> : <span className="chip c-amber">write</span>}</td>
                   <td><StatusChip status={op.certification_status} />{op.certified_by && <div style={{ fontSize: 10, opacity: 0.6 }}>{op.certified_by}</div>}</td>
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>

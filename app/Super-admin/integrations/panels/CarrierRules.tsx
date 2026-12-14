@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector, type CreatedCallbackEndpoint } from "@/lib/admin/integration";
-import { Chip, Field, Modal, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
+import { Chip, Disclosure, Field, Lead, Modal, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
 import { presetForProvider, shipsReferenceData } from "../providerPresets";
 import { CallbackUrlDialog } from "./Callbacks";
 
@@ -48,10 +48,9 @@ export function CarrierRulesPanel({ tenant, connector, brands }: { tenant: strin
   return (
     <>
       {shipsReferenceData(connector.provider_name) && <ApplyProviderSetup tenant={tenant} connector={connector} />}
-      {shipsReferenceData(connector.provider_name) && <ProviderDefaults tenant={tenant} connector={connector} />}
+      <TestSubscribers tenant={tenant} connector={connector} />
       <ResultCodes tenant={tenant} connector={connector} />
       <RatePolicies tenant={tenant} connector={connector} />
-      <TestSubscribers tenant={tenant} connector={connector} />
       <BrandAuthorizations tenant={tenant} connector={connector} brands={brands} />
     </>
   );
@@ -159,17 +158,30 @@ function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: 
     setRunning(false);
   };
 
+  // Same query keys as the panels below, so this reads their cached lists.
+  const codes = useQuery({ queryKey: integrationKeys.part(tenant, id, "result-codes"), queryFn: () => integrationApi.listResultCodes(tenant, id) });
+  const policies = useQuery({ queryKey: integrationKeys.part(tenant, id, "rate-policies"), queryFn: () => integrationApi.listRatePolicies(tenant, id) });
+  const rulesLoaded = (codes.data?.length ?? 0) > 0 && (policies.data?.length ?? 0) > 0;
+
   return (
     <div className="panel">
-      <h3>Apply {providerLabel} setup</h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        Runs, in order: load carrier rules, register the provider catalogue (operations), create the callback endpoint if
-        there is none. Anything already in place is left as it is. Credentials, test SIMs and the commercial topology are
-        still entered by you.
-      </p>
-      <button type="button" className="btn btn-primary btn-sm" disabled={running} onClick={run}>
-        {running ? "Applying…" : `Apply ${providerLabel} setup`}
-      </button>
+      <h3>{providerLabel} standard setup</h3>
+      <Lead>
+        One click loads the carrier rules, registers the operation list and creates the callback endpoint. Anything already in
+        place is left as it is.
+      </Lead>
+      {codes.isSuccess && policies.isSuccess && (
+        <p className="ix-note" style={{ marginTop: 0, marginBottom: 10 }}>
+          {rulesLoaded
+            ? `Carrier rules loaded: ${codes.data.length} result codes, ${policies.data.length} rate limits.`
+            : "Carrier rules are not loaded yet."}
+        </p>
+      )}
+      <div className="ix-row">
+        <button type="button" className={`btn btn-sm ${rulesLoaded ? "btn-sec" : "btn-primary"}`} disabled={running} onClick={run}>
+          {running ? "Applying…" : `Apply ${providerLabel} setup`}
+        </button>
+      </div>
       {steps && (
         <ul style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "flex", flexDirection: "column", gap: 8 }}>
           {steps.map((st) => (
@@ -181,6 +193,9 @@ function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: 
           ))}
         </ul>
       )}
+      <Disclosure label="Reload carrier rules">
+        <ProviderDefaults tenant={tenant} connector={connector} />
+      </Disclosure>
       {created && <CallbackUrlDialog created={created} onClose={() => setCreated(null)} />}
     </div>
   );
@@ -225,15 +240,14 @@ function ProviderDefaults({ tenant, connector }: { tenant: string; connector: Co
   });
 
   return (
-    <div className="panel">
-      <h3>Carrier rules for {connector.provider_name}</h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        Loads this provider&apos;s result codes and rate limits, as shipped with the integration service. No files needed.
+    <div>
+      <p className="ix-note" style={{ marginTop: 0, marginBottom: 10 }}>
+        Loads only the result codes and rate limits shipped for {connector.provider_name}.
         {loaded && " Loading again resets any code or limit corrected by hand to the shipped values."}
       </p>
-      <button type="button" className="btn btn-primary btn-sm" disabled={apply.isPending || codes.isLoading || policies.isLoading}
+      <button type="button" className="btn btn-ghost btn-sm" disabled={apply.isPending || codes.isLoading || policies.isLoading}
         onClick={() => (loaded ? setConfirm(true) : apply.mutate())}>
-        {apply.isPending ? "Loading…" : loaded ? "Reload carrier rules" : "Load carrier rules"}
+        {apply.isPending ? "Loading…" : loaded ? "Reload carrier rules…" : "Load carrier rules"}
       </button>
       {confirm && (
         <Modal title="Reload carrier rules" subtitle="Hand corrections are replaced by the shipped values." onClose={() => setConfirm(false)}
@@ -266,22 +280,24 @@ function ResultCodes({ tenant, connector }: { tenant: string; connector: Connect
   const rows = (codes.data ?? []).filter((c) =>
     !filter || `${c.code} ${c.message} ${c.outcome_class}`.toLowerCase().includes(filter.toLowerCase()));
 
+  const total = codes.data?.length ?? 0;
+  const shipped = shipsReferenceData(connector.provider_name);
+  const importButton = (
+    <button type="button" className={`btn btn-sm ${!shipped && total === 0 ? "btn-primary" : "btn-ghost"}`} disabled={importDoc.isPending} onClick={file.open}>
+      {importDoc.isPending ? "Importing…" : "Import document…"}
+    </button>
+  );
+
   return (
     <div className="panel">
-      <h3>Result codes <Chip tone="c-grey">{codes.data?.length ?? 0}</Chip></h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        What each provider code means. Nexus answers refusals with HTTP 200, so without these every answer is UNMAPPED.
-        {shipsReferenceData(connector.provider_name)
-          ? "Load them with the button above, or import a provider document."
-          : "Import the provider's result-code document."}
-      </p>
+      <h3>Result codes <Chip tone="c-grey">{total}</Chip></h3>
+      <Lead>What each provider answer code means. Without them, provider answers cannot be interpreted.</Lead>
       {file.input}
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        <button type="button" className="btn btn-primary btn-sm" disabled={importDoc.isPending} onClick={file.open}>
-          {importDoc.isPending ? "Importing…" : "Import document…"}
-        </button>
-        <input aria-label="Filter result codes" placeholder="Filter: code, message, class" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ flex: 1 }} />
-      </div>
+      {codes.isSuccess && total === 0 && <p className="ix-warn" style={{ marginTop: 0, marginBottom: 10 }}>None loaded yet.{shipped ? " Use the standard setup above." : ""}</p>}
+      {shipped ? <Disclosure label="Import a provider document instead">{importButton}</Disclosure> : <div className="ix-row">{importButton}</div>}
+      {codes.error ? <TableErrorLine error={codes.error} /> : total > 0 && (
+      <Disclosure label={`Show codes (${total})`}>
+      <input aria-label="Filter result codes" placeholder="Filter: code, message, class" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: "100%", marginBottom: 10 }} />
       <div className="tablewrap" style={{ maxHeight: 320, overflow: "auto" }}>
         <table>
           <thead><tr><th>Code</th><th>Class</th><th>Message</th><th>What to do</th></tr></thead>
@@ -299,8 +315,14 @@ function ResultCodes({ tenant, connector }: { tenant: string; connector: Connect
           </tbody>
         </table>
       </div>
+      </Disclosure>
+      )}
     </div>
   );
+}
+
+function TableErrorLine({ error }: { error: unknown }) {
+  return <p role="alert" className="ix-warn">{errMessage(error, "Could not load this list.")}</p>;
 }
 
 function RatePolicies({ tenant, connector }: { tenant: string; connector: Connector }) {
@@ -325,25 +347,31 @@ function RatePolicies({ tenant, connector }: { tenant: string; connector: Connec
   const file = useJsonFile((doc) => apply.mutate(doc));
   const [confirm, setConfirm] = useState<string | null>(null);
 
-  return (
-    <div className="panel">
-      <h3>Rate limits</h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        The provider&apos;s limits, enforced before every call and across every server.
-        {shipsReferenceData(connector.provider_name) ? " Load them with the button above, or apply a policy document." : " Apply the provider's policy document."}
-        {" "}Re-applying keeps budgets already spent.
-      </p>
-      {file.input}
-      <button type="button" className="btn btn-primary btn-sm" style={{ marginBottom: 10 }} disabled={apply.isPending} onClick={file.open}>
+  const rows = policies.data ?? [];
+  const shipped = shipsReferenceData(connector.provider_name);
+  const applyButton = (
+    <>
+      <button type="button" className={`btn btn-sm ${!shipped && rows.length === 0 ? "btn-primary" : "btn-ghost"}`} disabled={apply.isPending} onClick={file.open}>
         {apply.isPending ? "Applying…" : "Apply policy document…"}
       </button>
+      <span className="ix-note" style={{ margin: 0 }}>Re-applying keeps budgets already spent.</span>
+    </>
+  );
+
+  return (
+    <div className="panel">
+      <h3>Rate limits <Chip tone="c-grey">{rows.length}</Chip></h3>
+      <Lead>The provider&apos;s request limits, enforced before every call.</Lead>
+      {file.input}
+      {policies.isSuccess && rows.length === 0 && <p className="ix-warn" style={{ marginTop: 0, marginBottom: 10 }}>None set, so the provider&apos;s limits are not enforced.</p>}
+      {shipped ? <Disclosure label="Apply a policy document instead"><div className="ix-row">{applyButton}</div></Disclosure> : <div className="ix-row">{applyButton}</div>}
+      {policies.error ? <TableErrorLine error={policies.error} /> : rows.length > 0 && (
+      <Disclosure label={`Show limits (${rows.length})`}>
       <div className="tablewrap">
         <table>
           <thead><tr><th>Policy</th><th>Limit</th><th>Applies to</th><th>Source</th><th /></tr></thead>
           <tbody>
-            <TableState colSpan={5} loading={policies.isLoading} error={policies.error} empty={(policies.data ?? []).length === 0}
-              emptyLabel="No rate policies — the provider's limits are not enforced." />
-            {(policies.data ?? []).map((p) => (
+            {rows.map((p) => (
               <tr key={p.rate_policy_id}>
                 <td className="strong">{p.policy_name}<div className="mono" style={{ fontSize: 10, opacity: 0.6 }}>v{p.version} · {p.scope}</div></td>
                 <td className="mono">{p.max_requests} / {p.window_seconds}s{p.min_interval_seconds > 0 && ` · ≥${p.min_interval_seconds}s apart`}</td>
@@ -355,6 +383,8 @@ function RatePolicies({ tenant, connector }: { tenant: string; connector: Connec
           </tbody>
         </table>
       </div>
+      </Disclosure>
+      )}
       {confirm && (
         <Modal title="Remove rate policy" subtitle="The provider's limit stops being enforced." onClose={() => setConfirm(null)}
           footer={<button type="button" className="btn btn-danger" disabled={remove.isPending} onClick={() => { remove.mutate(confirm); setConfirm(null); }}>Remove</button>}>
@@ -392,30 +422,25 @@ function TestSubscribers({ tenant, connector }: { tenant: string; connector: Con
   });
 
   const isUAT = connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS";
-  return (
-    <div className="panel">
-      <h3>UAT test SIMs</h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        {isUAT
-          ? "This provider has no test environment: before go-live, calls may only change these SIMs. Register Zoiko inventory SIMs by MSISDN and ICCID."
-          : "Used only when the connector's UAT mode is PRODUCTION_TEST_SUBSCRIBERS."}
-        {" "}The number is stored as a keyed hash; only the last four digits are shown.
-      </p>
+  const rows = subs.data ?? [];
+  const body = (
+    <>
       <form style={{ display: "grid", gridTemplateColumns: "120px 1fr 1fr 160px auto", gap: 8, alignItems: "end", marginBottom: 10 }}
         onSubmit={(e) => { e.preventDefault(); if (form.identifier_type && form.identifier.trim() && form.label.trim()) add.mutate(); }}>
         <VocabSelect list="subscriber_identifier_types" label="Identifier type" value={form.identifier_type} onChange={(v) => setForm({ ...form, identifier_type: v })} />
         <input aria-label="Identifier" placeholder="number" value={form.identifier} onChange={(e) => setForm({ ...form, identifier: e.target.value })} />
         <input aria-label="Label" placeholder="label, e.g. UAT SIM 3" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
         <input aria-label="Expires (end of day, your time)" title="Expires at the end of this day, your time" type="date" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} />
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!form.identifier_type || !form.identifier.trim() || !form.label.trim() || add.isPending}>Register</button>
+        <button type="submit" className={`btn btn-sm ${isUAT && rows.length === 0 ? "btn-primary" : "btn-sec"}`} disabled={!form.identifier_type || !form.identifier.trim() || !form.label.trim() || add.isPending}>Register</button>
       </form>
+      {subs.isLoading ? <p className="ix-note">Loading…</p> : subs.error ? <TableErrorLine error={subs.error} /> : rows.length === 0 ? (
+        <p className={isUAT ? "ix-warn" : "ix-note"}>No test SIMs yet.{isUAT ? " Testing cannot start without at least one." : ""}</p>
+      ) : (
       <div className="tablewrap">
         <table>
           <thead><tr><th>Type</th><th>Ends</th><th>Label</th><th>Expires</th><th>Added by</th><th /></tr></thead>
           <tbody>
-            <TableState colSpan={6} loading={subs.isLoading} error={subs.error} empty={(subs.data ?? []).length === 0}
-              emptyLabel="No test SIMs registered." />
-            {(subs.data ?? []).map((s) => (
+            {rows.map((s) => (
               <tr key={s.test_subscriber_id}>
                 <td className="mono">{s.identifier_type}</td>
                 <td className="mono">…{s.identifier_last4}</td>
@@ -428,6 +453,25 @@ function TestSubscribers({ tenant, connector }: { tenant: string; connector: Con
           </tbody>
         </table>
       </div>
+      )}
+      <p className="ix-note">Numbers are stored hashed; only the last four digits are shown.</p>
+    </>
+  );
+
+  return (
+    <div className="panel">
+      <h3>Test SIMs <Chip tone="c-grey">{rows.length}</Chip></h3>
+      {isUAT ? (
+        <>
+          <Lead>This provider has no test environment: until go-live, calls may only touch these SIMs.</Lead>
+          {body}
+        </>
+      ) : (
+        <>
+          <Lead>Not needed: this connector tests in the provider&apos;s own sandbox.</Lead>
+          <Disclosure label="Manage test SIMs anyway">{body}</Disclosure>
+        </>
+      )}
     </div>
   );
 }
@@ -455,14 +499,32 @@ function BrandAuthorizations({ tenant, connector, brands }: { tenant: string; co
   const ready = form.authorized_brand.trim() && form.authorization_reference.trim() && form.authorized_on;
   const [confirmRevoke, setConfirmRevoke] = useState<{ id: string; brand: string } | null>(null);
 
+  const rows = auths.data ?? [];
   return (
     <div className="panel">
-      <h3>Sub-brand approvals</h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        A sub-brand provisions through its parent brand&apos;s connector only once T-Mobile has approved its Third-Party Reseller application.
-      </p>
-      <details>
-        <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600 }}>Record a sub-brand approval (only if a brand here sells under its own name)</summary>
+      <h3>Sub-brand approvals <Chip tone="c-grey">{rows.length}</Chip></h3>
+      <Lead>Only needed if a brand here sells under its own name: it can provision once the carrier has approved it.</Lead>
+      {auths.isLoading ? <p className="ix-note">Loading…</p> : auths.error ? <TableErrorLine error={auths.error} /> : rows.length === 0 ? (
+        <p className="ix-note" style={{ marginTop: 0 }}>None recorded, so only the parent brand can provision.</p>
+      ) : (
+      <div className="tablewrap">
+        <table>
+          <thead><tr><th>Sub-brand</th><th>Reference</th><th>Approved</th><th>Expires</th><th /></tr></thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.brand_authorization_id}>
+                <td>{brandName(a.authorized_brand)}</td>
+                <td>{a.authorization_reference}</td>
+                <td className="mono">{a.authorized_on}</td>
+                <td className="mono">{a.expires_on ?? "—"}</td>
+                <td style={{ textAlign: "right" }}><button type="button" className="btn btn-ghost btn-sm" aria-label={`Revoke approval for ${brandName(a.authorized_brand)}`} onClick={() => setConfirmRevoke({ id: a.brand_authorization_id, brand: brandName(a.authorized_brand) })}>Revoke</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      )}
+      <Disclosure label="Record a sub-brand approval">
         <form onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate(); }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <Field label="Sub-brand" hint={brands.length === 0 ? "This tenant has no brands registered in identity." : undefined}>
@@ -475,27 +537,9 @@ function BrandAuthorizations({ tenant, connector, brands }: { tenant: string; co
             <Field label="Approved on"><input style={inputStyle} type="date" value={form.authorized_on} onChange={(e) => setForm({ ...form, authorized_on: e.target.value })} /></Field>
             <Field label="Expires on (optional)"><input style={inputStyle} type="date" value={form.expires_on} onChange={(e) => setForm({ ...form, expires_on: e.target.value })} /></Field>
           </div>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!ready || add.isPending}>Record approval</button>
+          <button type="submit" className="btn btn-sec btn-sm" disabled={!ready || add.isPending}>Record approval</button>
         </form>
-      </details>
-      <div className="tablewrap" style={{ marginTop: 10 }}>
-        <table>
-          <thead><tr><th>Sub-brand</th><th>Reference</th><th>Approved</th><th>Expires</th><th /></tr></thead>
-          <tbody>
-            <TableState colSpan={5} loading={auths.isLoading} error={auths.error} empty={(auths.data ?? []).length === 0}
-              emptyLabel="No sub-brand approvals: only the parent brand can provision." />
-            {(auths.data ?? []).map((a) => (
-              <tr key={a.brand_authorization_id}>
-                <td>{brandName(a.authorized_brand)}</td>
-                <td>{a.authorization_reference}</td>
-                <td className="mono">{a.authorized_on}</td>
-                <td className="mono">{a.expires_on ?? "—"}</td>
-                <td style={{ textAlign: "right" }}><button type="button" className="btn btn-ghost btn-sm" aria-label={`Revoke approval for ${brandName(a.authorized_brand)}`} onClick={() => setConfirmRevoke({ id: a.brand_authorization_id, brand: brandName(a.authorized_brand) })}>Revoke</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      </Disclosure>
       {confirmRevoke && (
         <Modal title={`Revoke approval for ${confirmRevoke.brand}`} subtitle="The sub-brand stops being able to provision through this connector immediately." onClose={() => setConfirmRevoke(null)}
           footer={<button type="button" className="btn btn-danger" disabled={revoke.isPending} onClick={() => revoke.mutate(confirmRevoke.id)}>Revoke</button>}>

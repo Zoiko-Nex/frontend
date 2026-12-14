@@ -8,7 +8,7 @@ import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { platformApi } from "@/lib/admin/platform/client";
 import { integrationApi, integrationKeys, type Activation, type Connector, type InvokeResult } from "@/lib/admin/integration";
-import { Field, KV, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
+import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
 import { ActivationChecklist, useActivationChecklist, type SetupStep } from "./ActivationChecklist";
 
 /** Step 6 — what still stands between this connector and live service. */
@@ -22,28 +22,35 @@ export function ReadinessPanel({ tenant, connector }: { tenant: string; connecto
     return <div className="panel"><h3>Readiness</h3><PanelError error={r.error} fallback="No readiness report for this provider." /></div>;
   }
   const rep = r.data.readiness;
+  const blocked = rep.gates.filter((g) => (g.blockers?.length ?? 0) > 0).length;
   return (
     <div className="panel">
       <h3>Readiness <StatusChip status={rep.activatable ? "READY_TO_ASSESS" : "BLOCKED"} /></h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        Computed from this connector&apos;s configuration and the code ({rep.idd} v{rep.idd_version}). Nothing here can mark a gate
-        passed — that takes evidence recorded against the provider.
-      </p>
-      <KV k="Operations">{r.data.operations_certified} of {r.data.operations_registered} certified · {rep.operations_catalogued} catalogued</KV>
-      <KV k="Result codes">{rep.verified_result_codes}</KV>
+      <Lead>
+        What still stands between this connector and live service.{" "}
+        {blocked > 0 ? `${blocked} of ${rep.gates.length} checks have something open.` : "No check has anything open."}
+      </Lead>
       {rep.why_not && <KV k="First blocker"><span style={{ color: "var(--danger)" }}>{rep.why_not}</span></KV>}
+      <KV k="Operations">{r.data.operations_certified} of {r.data.operations_registered} certified</KV>
       <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
         {rep.gates.map((g) => (
           <details key={g.id} style={{ border: "1px solid var(--line, #e2e8f0)", borderRadius: 8, padding: "8px 10px" }}>
             <summary style={{ cursor: "pointer", display: "flex", gap: 8, alignItems: "center" }}>
-              <span className="mono strong">{g.id}</span> {g.name} <StatusChip status={g.status} />
-              {(g.blockers?.length ?? 0) > 0 && <span style={{ fontSize: 11, opacity: 0.7 }}>{g.blockers!.length} blocker{g.blockers!.length === 1 ? "" : "s"}</span>}
+              <span className="mono" style={{ fontSize: 11, opacity: 0.55 }}>{g.id}</span>
+              <span className="strong" style={{ fontSize: 13 }}>{g.name}</span> <StatusChip status={g.status} />
+              {(g.blockers?.length ?? 0) > 0 && <span style={{ fontSize: 11, opacity: 0.7 }}>{g.blockers!.length} open</span>}
             </summary>
             {(g.blockers ?? []).map((b) => <p key={b} style={{ fontSize: 12, color: "var(--danger)", margin: "6px 0" }}>✗ {b}</p>)}
             {(g.done ?? []).map((d) => <p key={d} style={{ fontSize: 12, margin: "6px 0", opacity: 0.8 }}>✓ {d}</p>)}
           </details>
         ))}
       </div>
+      <Disclosure label="How this is worked out">
+        <p className="ix-note" style={{ marginTop: 0 }}>
+          Computed from this connector&apos;s setup. Nothing here can mark a check passed: that takes evidence recorded against the
+          provider. {rep.operations_catalogued} operations catalogued, {rep.verified_result_codes} verified result codes.
+        </p>
+      </Disclosure>
     </div>
   );
 }
@@ -101,13 +108,13 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
       {acts.error ? <PanelError error={acts.error} fallback="Could not load activation requests." /> : null}
       {acts.isLoading ? <p style={{ fontSize: 12, opacity: 0.6 }}>Loading…</p> : !open ? (
         <>
-          <p className="psub" style={{ margin: "4px 0 10px" }}>
+          <Lead>
             {connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS"
-              ? "SANDBOX opens UAT on production, confined to the registered test SIMs. PRODUCTION puts the connector into live service."
-              : "SANDBOX opens UAT. PRODUCTION puts the connector into live service."}
-          </p>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <VocabSelect list="environments" label="Environment" value={env} onChange={(v) => { setEnv(v); request.reset(); }} />
+              ? "SANDBOX opens testing on production, limited to the registered test SIMs. PRODUCTION puts the connector into live service."
+              : "SANDBOX opens testing. PRODUCTION puts the connector into live service."}
+          </Lead>
+          <div className="ix-row">
+            <VocabSelect list="environments" label="Environment" style={{ width: 200 }} value={env} onChange={(v) => { setEnv(v); request.reset(); }} />
             <button type="button" className="btn btn-primary btn-sm" disabled={!env || !checklist.ready || request.isPending} onClick={() => request.mutate()}>Request activation</button>
           </div>
           {!env && <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>Choose an environment to see what it needs.</p>}
@@ -166,11 +173,12 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
               </tbody>
             </table>
           </div>
-          <p style={{ fontSize: 11, opacity: 0.7 }}>Each role is decided once, by a different person; the maker cannot decide any. Roles: {approvalRoles.join(", ")}.</p>
+          <p className="ix-note">Each role is decided once, by a different person; the person who opened the request cannot decide any.</p>
+          {approvalRoles.length > 0 && <Disclosure label="All approval roles"><p className="ix-note" style={{ marginTop: 0 }}>{approvalRoles.join(", ")}</p></Disclosure>}
 
           <div className="sectitle" style={{ marginTop: 12 }}>3 · Activate</div>
-          <p style={{ fontSize: 12 }}>By a checker who is neither the maker nor any approver.</p>
-          <div style={{ display: "flex", gap: 8 }}>
+          <p className="ix-note" style={{ marginTop: 0, marginBottom: 10 }}>By someone who neither opened the request nor approved it.</p>
+          <div className="ix-row">
             <button type="button" className="btn btn-primary btn-sm" disabled={!qualified || !allApproved || activate.isPending} onClick={() => activate.mutate(open)}>
               {open.environment === "SANDBOX" ? "Open UAT" : "Activate"}
             </button>
@@ -180,14 +188,13 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
       )}
 
       {history.length > 0 && (
-        <>
-          <div className="sectitle" style={{ marginTop: 14 }}>History</div>
+        <Disclosure label={`Earlier requests (${history.length})`}>
           {history.map((a) => (
             <KV key={a.activation_id} k={new Date(a.created_at).toLocaleDateString()}>
               <span className="mono">{a.environment}</span> <StatusChip status={a.state} /> {a.reject_reason && <span style={{ fontSize: 11 }}>{a.reject_reason}</span>}
             </KV>
           ))}
-        </>
+        </Disclosure>
       )}
 
       {decision && open && (
@@ -235,7 +242,7 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
       // again replays this call instead of sending a second write.
       const status = e instanceof ApiException ? e.status : 0;
       if (status === 0 || status === 502 || status === 503 || status === 504) {
-        toast.warning("No answer received — the call may have reached the provider. Check the ledger below before anything else; calling again replays this same call.");
+        toast.warning("No answer received — the call may have reached the provider. Check the call history below before anything else; calling again replays this same call.");
         qc.invalidateQueries({ queryKey: key });
         return;
       }
@@ -246,6 +253,7 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
   return (
     <div className="panel">
       <h3>Calls</h3>
+      <Lead>Make a call to the provider through this connector, and see every call made.</Lead>
       <form onSubmit={(e) => { e.preventDefault(); if (operation && !parseError) invoke.mutate(); }}>
         <Field label="Operation">
           <select style={inputStyle} value={operation} onChange={(e) => { const v = e.target.value; changeCall(() => setOperation(v)); }}>
@@ -255,7 +263,7 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
             ))}
           </select>
         </Field>
-        <Field label="Payload (JSON)" hint={connector.status === "SANDBOX" ? "UAT: every MSISDN/ICCID must be a registered test SIM." : undefined}>
+        <Field label="Payload (JSON)" hint={connector.status === "SANDBOX" ? "Testing: every MSISDN and ICCID must be a registered test SIM." : undefined}>
           <textarea style={{ ...inputStyle, fontFamily: "monospace" }} rows={5} value={payload} onChange={(e) => { const v = e.target.value; changeCall(() => setPayload(v)); }} />
         </Field>
         {parseError && <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>{parseError}</p>}
@@ -273,12 +281,13 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
         </div>
       )}
 
-      <div className="sectitle" style={{ marginTop: 14 }}>Ledger</div>
+      <div className="sectitle" style={{ marginTop: 20 }}>Call history</div>
+      {!calls.isLoading && !calls.error && (calls.data ?? []).length === 0 ? <p className="ix-note">No calls yet.</p> : (
       <div className="tablewrap" style={{ maxHeight: 320, overflow: "auto" }}>
         <table>
           <thead><tr><th>When</th><th>Operation</th><th>Outcome</th><th>Provider</th><th>Transaction</th></tr></thead>
           <tbody>
-            <TableState colSpan={5} loading={calls.isLoading} error={calls.error} empty={(calls.data ?? []).length === 0} emptyLabel="No calls yet." />
+            <TableState colSpan={5} loading={calls.isLoading} error={calls.error} empty={false} />
             {(calls.data ?? []).map((c) => (
               <tr key={c.invocation_id}>
                 <td className="mono" style={{ fontSize: 11 }}>{new Date(c.created_at).toLocaleString()}</td>
@@ -291,6 +300,7 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }
