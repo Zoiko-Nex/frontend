@@ -521,6 +521,8 @@ export default function SuperAdminPage() {
     brandId?: string;
     emailPreviewHtml?: string;
   } | null>(null);
+  /** The onboarding form's temporary password is masked until the operator asks to see it. */
+  const [showTempPassword, setShowTempPassword] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSentSuccess, setEmailSentSuccess] = useState(false);
   const [emailPreviewModalOpen, setEmailPreviewModalOpen] = useState(false);
@@ -869,6 +871,7 @@ export default function SuperAdminPage() {
       }
       toast.success(`${res.tenantName} onboarded successfully`);
       setForm({ name: "", domain_suffix: "", brand_name: "", brand_code: "", admin_email: "", admin_name: "", admin_password: "", send_email: true });
+      setShowTempPassword(false);
       setTouched({});
     },
     onError: (e) => {
@@ -3726,6 +3729,7 @@ export default function SuperAdminPage() {
           onClose={() => {
             setOnboardError(null);
             setFormErrors({});
+            setShowTempPassword(false);
             setOnboardOpen(false);
           }}
           maxWidth={580}
@@ -3845,15 +3849,42 @@ export default function SuperAdminPage() {
               }}
               placeholder="Min 12 chars (or generate securely)"
               error={formErrors.admin_password}
+              type={showTempPassword ? "text" : "password"}
+              autoComplete="new-password"
               actionButton={
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={generateSecurePassword}
-                  style={{ fontSize: 11, color: "#0284c7", fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #bae6fd", borderRadius: 6, background: "#f0f9ff" }}
-                >
-                  ⚡ Generate Password
-                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => setShowTempPassword((v) => !v)}
+                    aria-pressed={showTempPassword}
+                    style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #cbd5e1", borderRadius: 6 }}
+                  >
+                    {showTempPassword ? "Hide" : "Show"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    disabled={!form.admin_password}
+                    onClick={() => {
+                      navigator.clipboard.writeText(form.admin_password).then(
+                        () => toast.success("Password copied"),
+                        () => toast.error("Copy failed"),
+                      );
+                    }}
+                    style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #cbd5e1", borderRadius: 6 }}
+                  >
+                    Copy
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={generateSecurePassword}
+                    style={{ fontSize: 11, color: "#0284c7", fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #bae6fd", borderRadius: 6, background: "#f0f9ff" }}
+                  >
+                    ⚡ Generate Password
+                  </button>
+                </div>
               }
               helpText="Must be at least 12 characters. The user will be required to change it on first login."
             />
@@ -4023,14 +4054,18 @@ export default function SuperAdminPage() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#fef3c7", padding: "8px 12px", borderRadius: 6, border: "1px solid #fde68a" }}>
                 <div>
                   <div style={{ fontSize: 10, color: "#92400e", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>Temporary Password</div>
-                  <div className="mono" style={{ fontSize: 14, fontWeight: 700, color: "#78350f" }}>{credentials.adminPassword}</div>
+                  {/* Not shown again here: it was visible (on request) in the form, and
+                      the copy button below is the only way to take it from this screen. */}
+                  <div className="mono" aria-label="Temporary password hidden" style={{ fontSize: 14, fontWeight: 700, color: "#78350f" }}>••••••••••••</div>
                 </div>
                 <button
                   className="btn btn-xs"
                   style={{ background: "#d97706", color: "#ffffff", border: "none", cursor: "pointer", padding: "4px 8px", borderRadius: 4, fontWeight: 600 }}
                   onClick={() => {
-                    navigator.clipboard.writeText(credentials.adminPassword);
-                    toast.success("Password copied");
+                    navigator.clipboard.writeText(credentials.adminPassword).then(
+                      () => toast.success("Password copied"),
+                      () => toast.error("Copy failed"),
+                    );
                   }}
                 >
                   Copy Password
@@ -4236,6 +4271,7 @@ function LabeledInput({
   required,
   error,
   type = "text",
+  autoComplete,
   actionButton,
   helpText,
 }: {
@@ -4246,6 +4282,7 @@ function LabeledInput({
   required?: boolean;
   error?: string;
   type?: string;
+  autoComplete?: string;
   actionButton?: React.ReactNode;
   helpText?: string;
 }) {
@@ -4263,6 +4300,7 @@ function LabeledInput({
       <input
         id={id}
         type={type}
+        autoComplete={autoComplete}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || helpText ? noteId : undefined}
