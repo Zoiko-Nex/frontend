@@ -75,7 +75,7 @@ const SERVICE_DOMAIN: Record<string, string> = {
 };
 
 // Only tabs that map cleanly to one gated domain get whole-tab locking;
-// Dashboard/Services/Deployment/Sandbox/Documentation/Support stay visible
+// Dashboard/Services/Documentation stay visible
 // to everyone (Services is gated per-card instead, via SERVICE_DOMAIN).
 const TAB_DOMAIN: Record<string, string> = {
   Trust: "evidence",
@@ -979,7 +979,6 @@ export default function DashboardsPage() {
   // was showing precisely when nothing was known yet.
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [serviceTotal, setServiceTotal] = useState<number | null>(null);
-  const [logs, setLogs] = useState<string[]>([]);
   const [me, setMe] = useState<Me | null>(null);
   const [meLoaded, setMeLoaded] = useState(false);
 
@@ -1849,19 +1848,7 @@ export default function DashboardsPage() {
       );
     };
 
-    const fetchLogs = async () => {
-      try {
-        const logsRes = await fetch("/api/logs");
-        if (logsRes.ok) {
-          const logsData = await logsRes.json() as string[];
-          setLogs(logsData);
-        }
-      } catch (err) {
-        console.warn("Backend logs fetching bypassed:", err);
-      }
-    };
-
-    const tick = () => { void checkBackendServices(); void fetchLogs(); };
+    const tick = () => { void checkBackendServices(); };
 
     tick();
     // 4s meant 18 proxied requests every 4 seconds against every open dashboard.
@@ -2024,7 +2011,7 @@ export default function DashboardsPage() {
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-blue-300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
                 <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">
-                  Helios Mobile {sessionData.tenantId && `(${sessionData.tenantId.substring(0, 6)})`}
+                  {sessionData.tenantId ? `Tenant ${sessionData.tenantId.substring(0, 8)}` : "Tenant"}
                 </div>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" className={`text-slate-400 transition-transform duration-200 ${tenantInfoOpen ? "rotate-180" : ""}`} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
@@ -2034,18 +2021,9 @@ export default function DashboardsPage() {
                 <div className="absolute top-[calc(100%+8px)] left-0 w-72 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
                   <div className="p-4 border-b border-white/10">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">Active Tenant</div>
-                    <div className="text-white text-sm font-bold">Helios Mobile</div>
-                    <div className="text-slate-400 text-[11px] font-mono mt-1">{sessionData.tenantId || "1a2b3c"}</div>
+                    <div className="text-slate-400 text-[11px] font-mono mt-1 break-all">{sessionData.tenantId || "—"}</div>
                   </div>
                   <div className="p-3 space-y-1">
-                    <div className="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-white/5 transition cursor-pointer">
-                      <span className="text-slate-300 text-xs">Region</span>
-                      <span className="text-white text-xs font-medium">US-West-2</span>
-                    </div>
-                    <div className="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-white/5 transition cursor-pointer">
-                      <span className="text-slate-300 text-xs">Plan</span>
-                      <span className="text-lime-300 text-xs font-semibold">Enterprise</span>
-                    </div>
                     <div className="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-white/5 transition cursor-pointer">
                       <span className="text-slate-300 text-xs">Services</span>
                       <span className="text-white text-xs font-medium">
@@ -2216,11 +2194,9 @@ export default function DashboardsPage() {
                   {[
                     { label: "Getting Started Guide", icon: "📘", tabKey: "Documentation" },
                     { label: "API Reference", icon: "🔗", tabKey: "Documentation" },
-                    { label: "Contact Support", icon: "💬", tabKey: "Support" },
-                    { label: "Keyboard Shortcuts", icon: "⌨️", tabKey: "" },
-                    { label: "What's New (v4.2)", icon: "🆕", tabKey: "" },
-                  ].map(item => (
-                    <button key={item.label} onClick={() => { if (item.tabKey) setCurrentTab(item.tabKey); setHelpOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-white/5 rounded-lg transition flex items-center gap-3 cursor-pointer">
+                    { label: "Contact Support", icon: "💬", href: "/contact-us" },
+                  ].map((item: { label: string; icon: string; tabKey?: string; href?: string }) => (
+                    <button key={item.label} onClick={() => { if (item.href) window.open(item.href, "_blank", "noopener"); else if (item.tabKey) setCurrentTab(item.tabKey); setHelpOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-white/5 rounded-lg transition flex items-center gap-3 cursor-pointer">
                       <span className="text-sm">{item.icon}</span>
                       <span className="text-slate-200 text-xs font-medium">{item.label}</span>
                     </button>
@@ -2323,9 +2299,6 @@ export default function DashboardsPage() {
                       </div>
                     ))
                   )}
-                </div>
-                <div className="p-3 border-t border-white/10">
-                  <button onClick={() => { setCurrentTab("Support"); setNotificationsOpen(false); }} className="w-full text-center text-xs text-sky-400 font-semibold hover:text-sky-300 transition py-1 cursor-pointer">View All Notifications →</button>
                 </div>
               </div>
             )}
@@ -2502,19 +2475,13 @@ export default function DashboardsPage() {
           {/* Sidebar Footer */}
           <div className="px-3 pt-3.5 pb-3 border-t-[0.80px] border-slate-200 flex flex-col gap-1.5 mt-auto">
             <div className="pb-[0.60px] flex flex-col justify-start items-start">
-              <a href="#" className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">Trust Center</a>
+              <a href="/trust" target="_blank" rel="noopener noreferrer" className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4 hover:text-slate-700 hover:underline">Trust Center</a>
             </div>
             <div className="pb-[0.60px] flex flex-col justify-start items-start">
-              <a href="#" className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">Privacy</a>
-            </div>
-            <div className="pb-[0.60px] flex flex-col justify-start items-start">
-              <a href="#" className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">Status page</a>
-            </div>
-            <div className="pb-[0.60px] flex flex-col justify-start items-start">
-              <a href="#" className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">Support SLA</a>
+              <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4 hover:text-slate-700 hover:underline">Privacy</a>
             </div>
             <div className="pt-[1.60px] flex flex-col justify-start items-start">
-              <div className="text-slate-500 text-[10px] font-normal font-['IBM_Plex_Mono'] leading-4">Portal v4.2 · Helios tenant</div>
+              <div className="text-slate-500 text-[10px] font-normal font-['IBM_Plex_Mono'] leading-4">Operator portal</div>
             </div>
           </div>
         </aside>
@@ -2544,11 +2511,11 @@ export default function DashboardsPage() {
                     <div className="justify-center text-slate-800 text-2xl font-bold font-['Plus_Jakarta_Sans'] leading-9">Your ZoikoNex Operator<br />Workspace.</div>
                   </div>
                   <div className="w-[614.88px] max-w-[614.88px] flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Monitor deployment, manage your 18 services, review support, and track account health.</div>
+                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Check service health and open any of your 18 domain workspaces.</div>
                   </div>
                   <div className="self-stretch pt-2.5 inline-flex justify-start items-start">
-                    <button className="min-h-10 px-4 py-3 bg-[#1d64b8] hover:bg-[#154e93] transition rounded-[10px] outline outline-1 outline-offset-[-1px] outline-transparent flex justify-center items-center gap-2">
-                      <div className="text-center justify-center text-white text-sm font-bold font-['Plus_Jakarta_Sans']">Review deployment health</div>
+                    <button type="button" onClick={() => setCurrentTab("Services")} className="min-h-10 px-4 py-3 bg-[#1d64b8] hover:bg-[#154e93] transition rounded-[10px] outline outline-1 outline-offset-[-1px] outline-transparent flex justify-center items-center gap-2">
+                      <div className="text-center justify-center text-white text-sm font-bold font-['Plus_Jakarta_Sans']">Review service health</div>
                       <div className="size-4 relative overflow-hidden flex items-center justify-center">
                         <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
                       </div>
@@ -2559,18 +2526,20 @@ export default function DashboardsPage() {
                 <div className="self-stretch pt-0.5 inline-flex justify-center items-start gap-3">
                   <div className="flex-1 px-4 py-3.5 bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex flex-col justify-start items-start gap-1.5">
                     <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-500 text-[9.50px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">ACCOUNT HEALTH</div>
+                      <div className="self-stretch justify-center text-slate-500 text-[9.50px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">SERVICE HEALTH</div>
                     </div>
                     <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-800 text-base font-extrabold font-['Plus_Jakarta_Sans'] leading-6">Healthy · 86</div>
-                    </div>
-                  </div>
-                  <div className="flex-1 px-4 py-3.5 bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex flex-col justify-start items-start gap-1.5">
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-500 text-[9.50px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">DEPLOYMENT</div>
-                    </div>
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-800 text-base font-extrabold font-['Plus_Jakarta_Sans'] leading-6">Go-Live · 82%</div>
+                      {/* Derived from the live service checks. This tile used to
+                          show a fixed "Healthy · 86" for every tenant. */}
+                      <div className="self-stretch justify-center text-slate-800 text-base font-extrabold font-['Plus_Jakarta_Sans'] leading-6">
+                        {onlineCount === null || serviceTotal === null
+                          ? "—"
+                          : onlineCount === serviceTotal
+                            ? "Healthy"
+                            : onlineCount === 0
+                              ? "Down"
+                              : `Degraded · ${serviceTotal - onlineCount} down`}
+                      </div>
                     </div>
                   </div>
                   <div className="flex-1 px-4 py-3.5 bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex flex-col justify-start items-start gap-1.5">
@@ -2583,16 +2552,11 @@ export default function DashboardsPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex-1 px-4 py-3.5 bg-white rounded-xl outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex flex-col justify-start items-start gap-1.5">
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-500 text-[9.50px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">OPEN TICKETS</div>
-                    </div>
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-800 text-base font-extrabold font-['Plus_Jakarta_Sans'] leading-6">2</div>
-                    </div>
-                  </div>
                 </div>
 
+                {/* Shown only when the live checks find services down. It used to
+                    always say "Payment gateway test is failing" for every tenant. */}
+                {onlineCount !== null && serviceTotal !== null && onlineCount < serviceTotal && (
                 <div className="self-stretch px-4 py-4 bg-white rounded-2xl border-l-[2.40px] border-r-[0.80px] border-t-[0.80px] border-b-[0.80px] border-yellow-600 inline-flex justify-start items-center gap-3.5">
                   <div className="size-9 py-2.5 bg-orange-100 rounded-[10px] inline-flex flex-col justify-start items-center justify-center">
                     <div className="size-5 relative overflow-hidden flex justify-center items-center">
@@ -2600,15 +2564,18 @@ export default function DashboardsPage() {
                     </div>
                   </div>
                   <div className="flex-1 inline-flex flex-col justify-start items-start gap-0.5">
-                    <div className="justify-center text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">1 item needs attention</div>
+                    <div className="justify-center text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">
+                      {serviceTotal - onlineCount === 1 ? "1 service is not reachable" : `${serviceTotal - onlineCount} services are not reachable`}
+                    </div>
                     <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="self-stretch justify-center text-slate-600 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-5">Payment gateway test is failing in pre-production and may block go-live.</div>
+                      <div className="self-stretch justify-center text-slate-600 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-5">Open Services to see which ones and when they were last checked.</div>
                     </div>
                   </div>
-                  <button className="px-3 py-1.5 bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-300 flex justify-center items-center hover:bg-slate-50 transition cursor-pointer">
+                  <button type="button" onClick={() => setCurrentTab("Services")} className="px-3 py-1.5 bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-300 flex justify-center items-center hover:bg-slate-50 transition cursor-pointer">
                     <div className="text-center justify-center text-slate-800 text-xs font-bold font-['Plus_Jakarta_Sans'] leading-5">Review</div>
                   </button>
                 </div>
+                )}
 
                 {/* Domain Workspaces Grid — All 18 TM Forum Aligned Microservice Domains */}
                 <div className="self-stretch flex flex-col justify-start items-start gap-3.5 w-full mt-2">
@@ -3305,44 +3272,6 @@ export default function DashboardsPage() {
               </div>
             )}
 
-            {/* Dashboard Tab */}
-            {currentTab === "Dashboard" && (
-              <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
-                <div className="self-stretch inline-flex justify-start items-center">
-                  <div className="w-[1132px] h-20 relative">
-                    <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
-                        Dashboard
-                      </div>
-                    </div>
-                    <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
-                      <div className="w-[902px] justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-                        Operational dashboard and key tenant activity statistics.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full mt-4">
-                  <div className="bg-white/5 backdrop-blur-md p-6 rounded-xl border border-slate-200/50 shadow-sm">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Tenant Health</span>
-                    <h3 className="text-3xl font-extrabold text-slate-800 mt-2">100% Online</h3>
-                    <p className="text-xs text-slate-500 mt-1">All TM Forum cores connected</p>
-                  </div>
-                  <div className="bg-white/5 backdrop-blur-md p-6 rounded-xl border border-slate-200/50 shadow-sm">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Active Subscribers</span>
-                    <h3 className="text-3xl font-extrabold text-slate-800 mt-2">124,592</h3>
-                    <p className="text-xs text-slate-500 mt-1">Across all registered brands</p>
-                  </div>
-                  <div className="bg-white/5 backdrop-blur-md p-6 rounded-xl border border-slate-200/50 shadow-sm">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Data Ingested</span>
-                    <h3 className="text-3xl font-extrabold text-slate-800 mt-2">42.8 GB</h3>
-                    <p className="text-xs text-slate-500 mt-1">Real-time CDR rating mediation</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {/* Trust Vault Tab */}
             {currentTab === "Trust" && (canAccess(TAB_DOMAIN.Trust) ? (
               <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
@@ -3486,368 +3415,6 @@ export default function DashboardsPage() {
                       </div>
                     </div>
                   ))}
-                </div>
-              </div>
-            )}
-
-            {/* Deployment Tab */}
-            {currentTab === "Deployment" && (
-              <div className="self-stretch flex flex-col justify-start items-start gap-4 w-full font-sans transition-all duration-300">
-                <div className="self-stretch inline-flex justify-between items-center">
-                  <div className="inline-flex flex-col justify-start items-start gap-1">
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">Deployment readiness</div>
-                    </div>
-                    <div className="w-full max-w-[717.36px] pt-px flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Stage-driven, controlled implementation across environments and integrations.</div>
-                    </div>
-                  </div>
-                  <div className="px-2 py-[2.80px] bg-indigo-50 rounded-md outline outline-1 outline-sky-700/30 flex justify-start items-center gap-1.5">
-                    <svg className="w-3 h-3 text-sky-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                    <div className="justify-center text-sky-700 text-xs font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">MODEL: DEDICATED CLOUD</div>
-                  </div>
-                </div>
-
-                {/* Progress Bar Container */}
-                <div className="self-stretch px-5 pt-6 pb-5 bg-white rounded-2xl outline outline-1 outline-slate-200 flex flex-col justify-start items-start gap-1 shadow-sm">
-                  <div className="self-stretch pb-1 flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">Current stage</div>
-                  </div>
-                  <div className="self-stretch pb-3.5 inline-flex flex-wrap justify-start items-start gap-2">
-                    {["Discovery", "Architecture", "Integration", "Sandbox", "POC", "Contracting", "Build", "QA", "Pre-Production"].map(stage => (
-                      <div key={stage} className="px-3 py-1.5 bg-stone-100 rounded-full outline outline-1 outline-lime-500/30">
-                        <div className="justify-center text-lime-600 text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">{stage}</div>
-                      </div>
-                    ))}
-                    <div className="px-3 py-1.5 bg-sky-700 rounded-full outline outline-1 outline-sky-700">
-                      <div className="justify-center text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">Go-Live</div>
-                    </div>
-                    <div className="px-3 py-1.5 bg-white rounded-full outline outline-1 outline-slate-300">
-                      <div className="justify-center text-slate-500 text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">Hypercare</div>
-                    </div>
-                  </div>
-                  <div className="self-stretch h-2 bg-slate-100 rounded-full overflow-hidden w-full relative">
-                    <div className="absolute left-0 top-0 h-full bg-gradient-to-r from-sky-700 to-lime-500 w-[82%] rounded-full"></div>
-                  </div>
-                  <div className="self-stretch pt-2 flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-600 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">82% ready · 9 of 11 milestones complete · 1 blocker</div>
-                  </div>
-                </div>
-
-                {/* Grid Content */}
-                <div className="self-stretch grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-                  {/* Milestones */}
-                  <div className="px-5 py-5 bg-white rounded-2xl outline outline-1 outline-slate-200 flex flex-col gap-1.5 shadow-sm">
-                    <div className="justify-center text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans'] leading-6 mb-2">Milestones</div>
-                    <div className="flex flex-col">
-                      {[
-                        { name: "Discovery & scoping", date: "Completed Apr 2", status: "done" },
-                        { name: "Architecture review", date: "Completed Apr 18", status: "done" },
-                        { name: "Integration mapping", date: "Completed May 5", status: "done" },
-                        { name: "Sandbox validation", date: "Completed May 20", status: "done" },
-                        { name: "POC sign-off", date: "Completed Jun 2", status: "done" },
-                        { name: "Contracting", date: "Completed Jun 10", status: "done" },
-                        { name: "Build", date: "Completed Jun 18", status: "done" },
-                        { name: "QA", date: "Completed Jun 22", status: "done" },
-                        { name: "Data migration dry-run", date: "Completed Jun 24", status: "done" },
-                        { name: "Payment gateway certification", date: "Blocked — sandbox test failing", status: "blocked" },
-                        { name: "Go-live readiness review", date: "In progress", status: "progress" }
-                      ].map((item, i) => (
-                        <div key={i} className={`py-3 ${i !== 10 ? 'border-b border-slate-200' : ''} flex items-center gap-3`}>
-                          <div className={`w-6 h-6 rounded-xl flex justify-center items-center ${item.status === 'done' ? 'bg-stone-100 text-lime-600' : item.status === 'blocked' ? 'bg-rose-50 text-red-500' : 'bg-indigo-50 text-sky-700'}`}>
-                            {item.status === 'done' && <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                            {item.status === 'blocked' && <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
-                            {item.status === 'progress' && <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans']">{item.name}</span>
-                            <span className="text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans']">{item.date}</span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col gap-4">
-                    {/* Integration Readiness */}
-                    <div className="px-5 py-5 bg-white rounded-2xl outline outline-1 outline-slate-200 shadow-sm flex flex-col gap-2.5">
-                      <div className="justify-center text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans'] leading-6">Integration readiness</div>
-                      <div className="flex flex-col">
-                        {[
-                          { name: "Carrier / network", status: "READY", color: "lime" },
-                          { name: "Tax engine", status: "READY", color: "lime" },
-                          { name: "Payment gateway", status: "BLOCKED", color: "red" },
-                          { name: "KYC provider", status: "READY", color: "lime" },
-                          { name: "eSIM / RSP", status: "READY", color: "lime" },
-                          { name: "CRM", status: "READY", color: "lime" },
-                          { name: "Data warehouse", status: "IN PROGRESS", color: "yellow" }
-                        ].map((item, i) => (
-                          <div key={i} className={`py-2.5 ${i !== 6 ? 'border-b border-slate-200' : ''} flex justify-between items-center`}>
-                            <div className="text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans']">{item.name}</div>
-                            <div className={`px-2 py-1 rounded-md outline outline-1 flex items-center gap-1.5 ${item.color === 'lime' ? 'bg-stone-100 outline-lime-500/30 text-lime-600' :
-                              item.color === 'red' ? 'bg-rose-50 outline-red-500/40 text-red-500' :
-                                'bg-orange-50 outline-yellow-600/40 text-yellow-600'
-                              }`}>
-                              {item.color === 'lime' && <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                              {item.color === 'red' && <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>}
-                              {item.color === 'yellow' && <svg className="w-2.5 h-2.5 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>}
-                              <span className="text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase tracking-wide">{item.status}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Go-Live Checklist */}
-                    <div className="self-stretch px-5 py-5 bg-white rounded-2xl outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex flex-col justify-start items-start gap-2.5">
-                      <div className="self-stretch flex flex-col justify-start items-start">
-                        <div className="self-stretch justify-center text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans'] leading-6">Go-live checklist</div>
-                      </div>
-                      <div className="self-stretch flex flex-col justify-start items-start">
-                        <div className="self-stretch py-2.5 border-b-[0.80px] border-slate-200 inline-flex justify-start items-start gap-2.5">
-                          <div className="w-6 h-5 pl-1 pr-[3px] pt-px pb-[3px]">
-                            <img src="/image/dashboard/green-check.svg" className="w-full h-full object-contain" alt="" />
-                          </div>
-                          <div className="justify-center text-slate-500 text-xs font-semibold font-['Plus_Jakarta_Sans'] line-through leading-5">Security sign-off</div>
-                        </div>
-                        <div className="self-stretch py-2.5 border-b-[0.80px] border-slate-200 inline-flex justify-start items-start gap-2.5">
-                          <div className="w-6 h-5 pl-1 pr-[3px] pt-px pb-[3px]">
-                            <img src="/image/dashboard/green-check.svg" className="w-full h-full object-contain" alt="" />
-                          </div>
-                          <div className="justify-center text-slate-500 text-xs font-semibold font-['Plus_Jakarta_Sans'] line-through leading-5">Data migration plan</div>
-                        </div>
-                        <div className="self-stretch py-2.5 border-b-[0.80px] border-slate-200 inline-flex justify-start items-start gap-2.5">
-                          <div className="w-6 h-5 pl-1 pr-[3px] pt-px pb-[3px]">
-                            <img src="/image/dashboard/green-check.svg" className="w-full h-full object-contain" alt="" />
-                          </div>
-                          <div className="justify-center text-slate-500 text-xs font-semibold font-['Plus_Jakarta_Sans'] line-through leading-5">Revenue assurance baseline</div>
-                        </div>
-                        <div className="self-stretch py-2.5 border-b-[0.80px] border-slate-200 inline-flex justify-start items-start gap-2.5">
-                          <div className="w-6 h-5 pl-1 pr-[3px] pt-px pb-[3px] inline-flex flex-col justify-start items-start">
-                            <div className="size-4 bg-white rounded-sm border border-neutral-500"></div>
-                          </div>
-                          <div className="justify-center text-slate-800 text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-5">Support readiness</div>
-                        </div>
-                        <div className="self-stretch py-2.5 inline-flex justify-start items-start gap-2.5">
-                          <div className="w-6 h-5 pl-1 pr-[3px] pt-px pb-[3px] inline-flex flex-col justify-start items-start">
-                            <div className="size-4 bg-white rounded-sm border border-neutral-500"></div>
-                          </div>
-                          <div className="justify-center text-slate-800 text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-5">Rollback plan</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Sandbox Tab */}
-            {currentTab === "Sandbox" && (
-              <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
-                <div className="self-stretch inline-flex justify-between items-center">
-                  <div className="inline-flex flex-col justify-start items-start gap-1">
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">Evaluation Workspace</div>
-                    </div>
-                    <div className="w-full pt-px flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">A bounded, controlled sandbox for technical validation. No production data without an approved secure<br />channel.</div>
-                    </div>
-                  </div>
-                  <div className="px-3 py-1.5 bg-orange-50 rounded outline outline-1 outline-yellow-600/30 flex justify-start items-center gap-1.5">
-                    <svg className="w-3 h-3 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                    <div className="justify-center text-yellow-600 text-xs font-bold font-['IBM_Plex_Mono'] uppercase tracking-wider">EXPIRES IN 71 DAYS</div>
-                  </div>
-                </div>
-
-                <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-5 mt-2">
-                  {/* Sandbox Tenant */}
-                  <div className="px-6 py-6 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-4">
-                    <div className="text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans'] mb-2">Sandbox tenant</div>
-
-                    <div className="flex justify-between items-center py-3 border-b border-slate-100">
-                      <span className="text-slate-500 text-sm">Name</span>
-                      <span className="text-slate-800 text-sm font-bold font-mono">helios-eval-01</span>
-                    </div>
-                    <div className="flex justify-between items-center py-3 border-b border-slate-100">
-                      <span className="text-slate-500 text-sm">Region</span>
-                      <span className="text-slate-800 text-sm font-bold font-mono">EU-West</span>
-                    </div>
-                    <div className="flex justify-between items-center py-3 border-b border-slate-100">
-                      <span className="text-slate-500 text-sm">Status</span>
-                      <div className="px-2 py-1 bg-stone-100 rounded text-lime-600 text-xs font-bold flex items-center gap-1">
-                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                        ACTIVE
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center py-3">
-                      <span className="text-slate-500 text-sm">Access level</span>
-                      <span className="text-slate-800 text-sm font-bold">Technical Evaluator</span>
-                    </div>
-
-                    <div className="mt-4 flex flex-col gap-2">
-                      <span className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">API ACCESS</span>
-                      <div className="flex items-center gap-2 p-2 bg-slate-50 border border-slate-200 rounded-lg">
-                        <span className="font-mono text-slate-800 text-sm flex-1 pl-2">zk_sbx_••••••••••••••••••••••••</span>
-                        <button className="px-4 py-1.5 bg-white border border-slate-200 rounded text-slate-600 text-xs font-bold shadow-sm">Reveal</button>
-                        <button className="px-4 py-1.5 bg-white border border-slate-200 rounded text-slate-600 text-xs font-bold shadow-sm">Rotate</button>
-                      </div>
-                      <span className="text-slate-500 text-xs mt-1">Rate limit: 600 req/min · keys are masked after first reveal in production.</span>
-                    </div>
-                  </div>
-
-                  {/* Test flows */}
-                  <div className="px-6 py-6 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2">
-                    <div className="text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans']">Test flows</div>
-                    <div className="text-slate-500 text-sm mb-4">Run sample telecom scenarios end-to-end.</div>
-
-                    {[
-                      "Usage ingestion — rating",
-                      "Rating — billing run",
-                      "Tax calculation",
-                      "Payment simulation",
-                      "Webhook delivery",
-                      "Evidence ledger verify"
-                    ].map((flow, idx) => (
-                      <div key={idx} className="flex justify-between items-center py-3 border-b border-slate-100 last:border-0">
-                        <span className="text-slate-600 text-sm">{flow}</span>
-                        <div className="flex items-center gap-2">
-                          <div className="px-2 py-1 bg-slate-100 rounded text-slate-500 text-xs font-bold font-mono flex items-center gap-1 uppercase">
-                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" /></svg>
-                            IDLE
-                          </div>
-                          <button className="px-4 py-1.5 bg-white border border-slate-200 rounded text-slate-700 text-xs font-bold shadow-sm hover:bg-slate-50">Run</button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* POC Checklist */}
-                  <div className="px-6 py-6 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-4">
-                    <div className="flex justify-between items-center">
-                      <div className="text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans']">POC checklist</div>
-                      <div className="text-slate-400 text-sm font-mono">38%</div>
-                    </div>
-
-                    <div className="h-2 bg-slate-100 rounded-full w-full relative mb-2">
-                      <div className="absolute left-0 top-0 h-full bg-lime-500 w-[38%] rounded-full"></div>
-                    </div>
-
-                    <div className="flex flex-col">
-                      {[
-                        { name: "Sandbox tenant provisioned", done: true },
-                        { name: "API keys generated", done: true },
-                        { name: "Ingest sample CDRs", done: true },
-                        { name: "Validate rating scenario", done: false },
-                        { name: "Validate billing run", done: false },
-                        { name: "Tax & payment simulation", done: false },
-                        { name: "Webhook integration test", done: false },
-                        { name: "Evidence pack reviewed", done: false },
-                      ].map((item, idx) => (
-                        <div key={idx} className="flex items-center gap-3 py-3 border-b border-slate-100 last:border-0">
-                          <div className={`w-5 h-5 rounded flex justify-center items-center border ${item.done ? 'bg-stone-100 border-lime-300 text-lime-600' : 'bg-white border-slate-300'}`}>
-                            {item.done && <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                          </div>
-                          <span className={`text-sm ${item.done ? 'text-slate-500 line-through' : 'text-slate-700 font-semibold'}`}>{item.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Evidence Pack */}
-                  <div className="px-6 py-6 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2 h-fit">
-                    <div className="text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans']">Evidence pack</div>
-                    <div className="text-slate-500 text-sm mb-4">Generate an evaluation evidence pack from completed tests and findings.</div>
-
-                    <div className="text-slate-500 text-sm mb-4">No evidence pack generated yet.</div>
-
-                    <button className="w-full py-2.5 bg-[#1d64b8] text-white rounded-lg font-bold text-sm shadow-sm hover:bg-[#154e93] transition mb-2">
-                      Generate evidence pack
-                    </button>
-                    <button className="w-full py-2.5 bg-white border border-slate-200 text-slate-700 rounded-lg font-bold text-sm shadow-sm hover:bg-slate-50 transition">
-                      Schedule architecture review
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Support Tab */}
-            {currentTab === "Support" && (
-              <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
-                <div className="self-stretch inline-flex justify-between items-center">
-                  <div className="inline-flex flex-col justify-start items-start gap-1">
-                    <div className="self-stretch flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">Support & success</div>
-                    </div>
-                    <div className="w-full pt-px flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Open tickets, track SLAs, and reach your account team.</div>
-                    </div>
-                  </div>
-                  <button className="px-4 py-2.5 bg-[#1d64b8] text-white rounded-lg font-bold text-sm shadow-sm hover:bg-[#154e93] transition flex items-center gap-2">
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-                    Open a ticket
-                  </button>
-                </div>
-
-                <div className="w-full grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-                  <div className="bg-white/5 backdrop-blur-md p-5 rounded-xl border border-slate-200/50 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">OPEN TICKETS</span>
-                    <span className="text-2xl font-extrabold text-slate-800 mt-2">2</span>
-                  </div>
-                  <div className="bg-white/5 backdrop-blur-md p-5 rounded-xl border border-slate-200/50 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">SLA TIER</span>
-                    <span className="text-xl font-bold text-slate-800 mt-2">Enterprise</span>
-                  </div>
-                  <div className="bg-white/5 backdrop-blur-md p-5 rounded-xl border border-slate-200/50 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">P1 RESPONSE</span>
-                    <span className="text-xl font-bold text-slate-800 mt-2">1 hour</span>
-                  </div>
-                  <div className="bg-white/5 backdrop-blur-md p-5 rounded-xl border border-slate-200/50 shadow-sm flex flex-col justify-between">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">HYPERCARE</span>
-                    <span className="text-xl font-bold text-slate-800 mt-2">Active</span>
-                  </div>
-                </div>
-
-                <div className="w-full bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-4">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm text-slate-600">
-                      <thead className="bg-white text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200">
-                        <tr>
-                          <th className="px-6 py-4">ID</th>
-                          <th className="px-6 py-4">SUBJECT</th>
-                          <th className="px-6 py-4">SEVERITY</th>
-                          <th className="px-6 py-4">MODULE</th>
-                          <th className="px-6 py-4">STATUS</th>
-                          <th className="px-6 py-4">UPDATED</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 font-sans">
-                        <tr>
-                          <td className="px-6 py-4 font-mono text-xs text-slate-500">ZK-4821</td>
-                          <td className="px-6 py-4 font-bold text-slate-800">Invoice template v3 migration question</td>
-                          <td className="px-6 py-4"><span className="px-2 py-0.5 bg-orange-50 text-orange-600 border border-orange-200 rounded text-[10px] font-bold font-mono">↑ P2</span></td>
-                          <td className="px-6 py-4 text-slate-500">Billing & Invoicing</td>
-                          <td className="px-6 py-4"><span className="px-2 py-0.5 bg-sky-50 text-sky-600 border border-sky-200 rounded-md text-[10px] font-bold font-mono">OPEN</span></td>
-                          <td className="px-6 py-4 text-slate-500">2h ago</td>
-                        </tr>
-                        <tr>
-                          <td className="px-6 py-4 font-mono text-xs text-slate-500">ZK-4799</td>
-                          <td className="px-6 py-4 font-bold text-slate-800">Webhook retries after timeout</td>
-                          <td className="px-6 py-4"><span className="px-2 py-0.5 bg-slate-50 text-slate-600 border border-slate-200 rounded text-[10px] font-bold font-mono">↑ P3</span></td>
-                          <td className="px-6 py-4 text-slate-500">API Gateway</td>
-                          <td className="px-6 py-4">
-                            <div className="px-2 py-[2.80px] bg-indigo-500/10 rounded-md outline outline-1 outline-offset-[-1px] outline-indigo-500/40 inline-flex justify-start items-center gap-[5px]">
-                              <div className="size-2.5 relative overflow-hidden">
-                                <div className="w-[1.38px] h-[2.75px] left-[5.50px] top-[3.67px] absolute outline outline-[1.19px] outline-offset-[-0.60px] outline-indigo-500"></div>
-                              </div>
-                              <div className="justify-center text-indigo-500 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">IN PROGRESS</div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-slate-500">1d ago</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
                 </div>
               </div>
             )}
@@ -4001,40 +3568,24 @@ export default function DashboardsPage() {
                   <MfaSecurity canManageTenantPolicy />
                 </div>
 
-                <div className="self-stretch pt-1 grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Single Sign-on */}
-                  <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
-                    <div className="pb-2.5">
-                      <h3 className="text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">Single sign-on</h3>
-                    </div>
-                    <div className="py-3 border-b border-slate-200 flex justify-between items-center">
-                      <div className="flex flex-col">
-                        <span className="text-slate-800 text-xs font-bold leading-5">SAML / OIDC</span>
-                        <span className="text-slate-500 text-xs leading-4">Okta connected</span>
-                      </div>
-                      <div className="px-2 py-1 bg-stone-200 rounded outline outline-1 outline-lime-500/30 flex items-center gap-1">
-                        <svg className="w-2.5 h-2.5 text-lime-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-                        <span className="text-slate-500 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase tracking-wide">ON</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Tenant profile */}
+                <div className="self-stretch pt-1 grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Tenant profile. Only what the session actually knows: the
+                      card used to show "Acme Telecom Corporation" for every
+                      tenant with a long ID, a fixed "EU-West" residency, and an
+                      SSO card claiming "Okta connected" (no SSO federation exists). */}
                   <div className="px-5 pt-5 pb-7 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
                     <div className="pb-2.5">
                       <h3 className="text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">Tenant profile</h3>
                     </div>
                     <div className="py-2.5 border-b border-slate-200 flex justify-between items-center">
                       <span className="text-slate-600 text-xs leading-5">Tenant</span>
-                      <span className="text-slate-800 text-xs font-semibold leading-5">{sessionData.tenantId ? (sessionData.tenantId.length > 20 ? "Acme Telecom Corporation" : sessionData.tenantId) : "Acme Telecom Corporation"}</span>
-                    </div>
-                    <div className="py-2.5 border-b border-slate-200 flex justify-between items-center">
-                      <span className="text-slate-600 text-xs leading-5">Residency</span>
-                      <span className="text-slate-800 text-xs font-semibold leading-5">EU-West</span>
+                      <span className="text-slate-800 text-xs font-semibold leading-5 font-mono" title={sessionData.tenantId || undefined}>
+                        {sessionData.tenantId ? (sessionData.tenantId.length > 20 ? `${sessionData.tenantId.slice(0, 8)}…${sessionData.tenantId.slice(-4)}` : sessionData.tenantId) : "—"}
+                      </span>
                     </div>
                     <div className="py-2.5 flex justify-between items-center">
                       <span className="text-slate-600 text-xs leading-5">Brands</span>
-                      <span className="text-slate-800 text-xs font-semibold leading-5">{brands.length || 1}</span>
+                      <span className="text-slate-800 text-xs font-semibold leading-5">{brands.length}</span>
                     </div>
                   </div>
 
@@ -4172,49 +3723,6 @@ export default function DashboardsPage() {
             ) : (
               <LockedPanel label="Reporting & Regulatory" />            ))}
 
-
-            {/* Live Integration Logs Terminal */}
-            {currentTab === "Services" && (
-              <section className="self-stretch mt-10 bg-slate-900 border border-slate-800 rounded-2xl p-6 font-mono text-slate-300 w-full shadow-lg">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex gap-1.5">
-                      <span className="w-3 h-3 rounded-full bg-rose-500/80"></span>
-                      <span className="w-3 h-3 rounded-full bg-amber-500/80"></span>
-                      <span className="w-3 h-3 rounded-full bg-emerald-500/80"></span>
-                    </div>
-                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider ml-1">Live Integration Logs</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 font-sans">
-                    <span className="size-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                    Streaming
-                  </div>
-                </div>
-
-                <div className="h-64 overflow-y-auto flex flex-col gap-1 text-[11px] leading-5">
-                  {logs.length > 0 ? (
-                    logs.map((log, idx) => {
-                      let lineClass = "text-slate-300";
-                      if (log.includes("ERROR") || log.includes("status\":4") || log.includes("status\":5") || log.includes("status\": 4") || log.includes("status\": 5")) {
-                        lineClass = "text-rose-400";
-                      } else if (log.includes("level\":\"WARN\"")) {
-                        lineClass = "text-amber-400";
-                      } else if (log.includes("level\":\"INFO\"") || log.includes("status\":2") || log.includes("status\": 2") || log.includes("gRPC server starting")) {
-                        lineClass = "text-emerald-400/90";
-                      }
-
-                      return (
-                        <div key={idx} className={`hover:bg-slate-800/40 px-2 py-0.5 rounded transition ${lineClass} break-all`}>
-                          {log}
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <div className="text-slate-500 italic text-center pt-24">No live logs received from backend. Check docker compose status.</div>
-                  )}
-                </div>
-              </section>
-            )}
 
           </div>
 
