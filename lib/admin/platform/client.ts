@@ -28,7 +28,7 @@
  *      data", which is the single most misleading failure this console can
  *      produce.
  *
- * Everything else — proxy transport, the 200-wrapping envelope, silent refresh
+ * Everything else — proxy transport, the proxy envelope, silent refresh
  * on 401 — mirrors the tenant client deliberately, so the two behave the same
  * way when they can.
  */
@@ -36,6 +36,7 @@
 import { getService, type ServiceDef } from "../services";
 import { ApiException, genUuid } from "../client";
 import { getPlatformSession, setPlatformSession, clearPlatformSession, type PlatformSession } from "./session";
+import { readProxyEnvelope } from "@/lib/proxy-envelope";
 
 /**
  * The only services whose middleware honours an X-Tenant-ID override from a
@@ -87,8 +88,7 @@ async function tryRefresh(session: PlatformSession): Promise<PlatformSession | n
         body: { refresh_token: session.refreshToken },
       }),
     });
-    if (!res.ok) return null;
-    const payload = await res.json();
+    const payload = await readProxyEnvelope(res);
     if (!payload.ok || !payload.data?.access_token) return null;
 
     const next: PlatformSession = {
@@ -166,8 +166,7 @@ async function request<T>(
       }),
       signal: opts.signal,
     });
-    if (!res.ok) throw new Error("Proxy failed");
-    return res.json() as Promise<{ status: number; ok: boolean; data: unknown }>;
+    return readProxyEnvelope<unknown>(res);
   };
 
   let payload: { status: number; ok: boolean; data: any };
@@ -232,8 +231,7 @@ export async function probeHealth(serviceKey: string, signal?: AbortSignal): Pro
       body: JSON.stringify({ port: svc.port, method: "GET", path: "/health" }),
       signal,
     });
-    if (!res.ok) return "down";
-    const payload = await res.json();
+    const payload = await readProxyEnvelope(res);
     if (payload.ok) return "live";
     // The proxy reached the service but it answered non-2xx — reachable but unhealthy.
     return payload.status >= 400 && payload.status < 600 ? "degraded" : "down";

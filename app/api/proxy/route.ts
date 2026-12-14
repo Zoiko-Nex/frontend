@@ -1,53 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import { PORT_TO_LIVE_URL, SERVICES, type ServiceDef } from "@/lib/admin/services";
 
-const PORT_TO_LIVE_URL: Record<number, string> = {
-  8080: "https://identity.api.zoikonex.com",
-  8081: "https://customer.api.zoikonex.com",
-  8082: "https://catalogue.api.zoikonex.com",
-  8083: "https://ordering.api.zoikonex.com",
-  8084: "https://finance.api.zoikonex.com",
-  8085: "https://rating.api.zoikonex.com",
-  8086: "https://settlement.api.zoikonex.com",
-  8087: "https://assurance.api.zoikonex.com",
-  8089: "https://tax.api.zoikonex.com",
-  8090: "https://fraud.api.zoikonex.com",
-  8091: "https://kyc.api.zoikonex.com",
-  8092: "https://billing.api.zoikonex.com",
-  8093: "https://evidence.api.zoikonex.com",
-  8094: "https://usage.api.zoikonex.com",
-  8095: "https://dunning.api.zoikonex.com",
-  8096: "https://payments.api.zoikonex.com",
-  8097: "https://integration.api.zoikonex.com",
-  8098: "https://reporting.api.zoikonex.com",
-  8099: "https://forms.api.zoikonex.com",
-};
-
-// Port → override env var. These MUST match lib/admin/services.ts, because the
-// browser client and this proxy resolve base URLs independently and would
-// otherwise disagree about which host serves a port.
-const PORT_TO_ENV_VAR: Record<number, string> = {
-  8080: "NEXT_PUBLIC_SVC_IDENTITY",
-  8081: "NEXT_PUBLIC_SVC_CUSTOMER",
-  8082: "NEXT_PUBLIC_SVC_CATALOGUE",
-  8083: "NEXT_PUBLIC_SVC_ORDER",
-  8084: "NEXT_PUBLIC_SVC_FINANCE",
-  8085: "NEXT_PUBLIC_SVC_RATING",
-  8086: "NEXT_PUBLIC_SVC_PARTNER",
-  8087: "NEXT_PUBLIC_SVC_REVENUE_ASSURANCE",
-  8089: "NEXT_PUBLIC_SVC_TAX",
-  8090: "NEXT_PUBLIC_SVC_FRAUD",
-  8091: "NEXT_PUBLIC_SVC_KYC",
-  8092: "NEXT_PUBLIC_SVC_BILLING",
-  8093: "NEXT_PUBLIC_SVC_EVIDENCE",
-  8094: "NEXT_PUBLIC_SVC_USAGE",
-  8095: "NEXT_PUBLIC_SVC_DUNNING",
-  8096: "NEXT_PUBLIC_SVC_PAYMENTS",
-  8097: "NEXT_PUBLIC_SVC_INTEGRATION",
-  8098: "NEXT_PUBLIC_SVC_REPORTING",
-  8099: "NEXT_PUBLIC_SVC_REQUEST_FORMS",
-};
+// Only the known backend services can be reached through this proxy. The port →
+// env var / deployed host mapping comes from lib/admin/services.ts so the browser
+// client and this proxy cannot disagree about which host serves a port.
+const SERVICES_BY_PORT = new Map<number, ServiceDef>(
+  Object.values(SERVICES as Record<string, ServiceDef>).map((svc) => [svc.port, svc]),
+);
 
 const BLOCKED_HEADERS = new Set(["connection", "content-length", "cookie", "host", "origin", "referer"]);
+
+// Statuses that cannot carry a body (the envelope is always sent) become 200;
+// the real code is still in the envelope.
+function httpStatusFor(upstreamStatus: number): number {
+  if ([101, 204, 205, 304].includes(upstreamStatus)) return 200;
+  if (upstreamStatus < 200 || upstreamStatus > 599) return 502;
+  return upstreamStatus;
+}
 
 function isLocalhostUrl(url: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(url);
@@ -86,10 +55,10 @@ export async function POST(req: NextRequest) {
       else port = 8080;
     }
 
-    const envVar = PORT_TO_ENV_VAR[port];
-    const configuredUrl = envVar ? process.env[envVar] : null;
-    const liveUrl = PORT_TO_LIVE_URL[port];
-    baseUrl = configuredUrl || liveUrl || `http://localhost:${port}`;
+    // Unknown ports are refused; there is no fallback host.
+    const svc = SERVICES_BY_PORT.get(port);
+    const liveUrl = svc ? PORT_TO_LIVE_URL[svc.port] : undefined;
+    baseUrl = (svc && process.env[svc.envVar]) || liveUrl || "";
 
     // A caller-supplied path is concatenated onto the resolved host below, so it is
     // constrained here. `//host` would otherwise read as protocol-relative and `..`
@@ -97,7 +66,10 @@ export async function POST(req: NextRequest) {
     // host itself stays inside the allow-list either way, but neither is a shape any
     // legitimate caller sends.
     if (!baseUrl || !path.startsWith("/") || path.startsWith("//") || path.includes("..")) {
-      return NextResponse.json({ status: 400, ok: false, data: { message: "Unknown service port or invalid path." } });
+      return NextResponse.json(
+        { status: 400, ok: false, data: { message: "Unknown service port or invalid path." } },
+        { status: 400 },
+      );
     }
 
     const headers = new Headers();
@@ -146,13 +118,16 @@ export async function POST(req: NextRequest) {
       console.error(`[Proxy Error] Upstream returned non-OK status: ${upstream.status} for ${method} ${baseUrl}${path}. Response:`, data);
     }
 
-    return NextResponse.json({ status: upstream.status, ok: upstream.ok, data });
+    // The HTTP status is the upstream one, so browser tools, monitoring and tests
+    // see backend failures. The body keeps the { status, ok, data } envelope;
+    // callers read it with readProxyEnvelope (lib/proxy-envelope.ts).
+    return NextResponse.json({ status: upstream.status, ok: upstream.ok, data }, { status: httpStatusFor(upstream.status) });
   } catch (error) {
     console.error(`[Proxy Exception] Failed to fetch upstream ${method} ${baseUrl}${path}:`, error);
     return NextResponse.json({
       status: 502,
       ok: false,
       data: { message: error instanceof Error ? error.message : "Proxy request failed." },
-    });
+    }, { status: 502 });
   }
 }
