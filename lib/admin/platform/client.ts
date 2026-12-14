@@ -215,27 +215,3 @@ export const platformApi = {
   delWithBody: <T>(svc: string, path: string, body: unknown, opts?: PlatformApiOpts) => request<T>("DELETE", svc, path, body, opts),
   uuid: genUuid,
 };
-
-/**
- * Liveness probe for the domain-health grid. Deliberately not routed through
- * `request` — /health is public on every service, needs no token, and a 401 or
- * a 500 are equally "this service answered", which is all the grid claims.
- */
-export async function probeHealth(serviceKey: string, signal?: AbortSignal): Promise<"live" | "degraded" | "down"> {
-  const svc = getService(serviceKey);
-  if (!svc) return "down";
-  try {
-    const res = await fetch("/api/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ port: svc.port, method: "GET", path: "/health" }),
-      signal,
-    });
-    const payload = await readProxyEnvelope(res);
-    if (payload.ok) return "live";
-    // The proxy reached the service but it answered non-2xx — reachable but unhealthy.
-    return payload.status >= 400 && payload.status < 600 ? "degraded" : "down";
-  } catch {
-    return "down";
-  }
-}

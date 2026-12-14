@@ -14,7 +14,8 @@ import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { platformApi, probeHealth, CROSS_TENANT_SERVICES } from "@/lib/admin/platform/client";
+import { platformApi, CROSS_TENANT_SERVICES } from "@/lib/admin/platform/client";
+import { fetchHealthSnapshot, HEALTH_CACHE_MS, HEALTH_REFRESH_MS } from "@/lib/admin/health";
 import { getPlatformSession, clearPlatformSession } from "@/lib/admin/platform/session";
 import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { errMessage, shortId } from "@/lib/admin/envelope";
@@ -592,19 +593,14 @@ export default function SuperAdminPage() {
     }
   }, [focusTenant, tenants]);
 
+  // One request for the server's shared snapshot (app/api/health/route.ts),
+  // not one /health probe per service from every open tab.
   const healthQ = useQuery({
     queryKey: ["platform", "health"],
     enabled,
-    refetchInterval: 60_000,
-    queryFn: async () => {
-      const results = await Promise.all(
-        SERVICE_KEYS.map(async (k) => {
-          const state = await probeHealth(k);
-          return [k, state] as const;
-        }),
-      );
-      return Object.fromEntries(results) as Record<ServiceKey, "live" | "degraded" | "down">;
-    },
+    staleTime: HEALTH_CACHE_MS,
+    refetchInterval: HEALTH_REFRESH_MS,
+    queryFn: async ({ signal }) => (await fetchHealthSnapshot(signal)).services,
   });
   const health = healthQ.data;
   const liveCount = health ? Object.values(health).filter((v) => v === "live").length : 0;
@@ -3116,8 +3112,9 @@ export default function SuperAdminPage() {
                     <div className="crumb">Platform / <b>Platform Health</b></div>
                     <div className="ptitle">Domain Health</div>
                     <div className="psub">
-                      Each card is a live <span className="mono">GET /health</span> against that service, re-probed
-                      every 60 seconds. &quot;Degraded&quot; means the service answered but not with a 2xx.
+                      Each card is that service&apos;s <span className="mono">GET /health</span>, probed by the server at most
+                      every 30 seconds and shared by every open console. &quot;Degraded&quot; means the service answered but
+                      not with a 2xx.
                     </div>
                   </div>
                   <button className="btn btn-sec" onClick={() => qc.invalidateQueries({ queryKey: ["platform", "health"] })}>

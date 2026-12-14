@@ -1,44 +1,60 @@
 import { NextResponse } from "next/server";
+import { SERVICES, serviceBaseUrl, type ServiceDef, type ServiceKey } from "@/lib/admin/services";
+import { HEALTH_CACHE_MS, type HealthSnapshot, type HealthState } from "@/lib/admin/health";
 
-const HEALTH_ENDPOINTS: Record<string, string> = {
-  "identity-tenancy":                  "https://identity.api.zoikonex.com/health",
-  "customer-account":                  "https://customer.api.zoikonex.com/health",
-  "product-catalogue-commercial":      "https://catalogue.api.zoikonex.com/health",
-  "order-management-provisioning":     "https://ordering.api.zoikonex.com/health",
-  "finance-fabric-ledger":             "https://finance.api.zoikonex.com/health",
-  "rating-charging":                   "https://rating.api.zoikonex.com/health",
-  "partner-settlement":                "https://settlement.api.zoikonex.com/health",
-  "revenue-assurance":                 "https://assurance.api.zoikonex.com/health",
-  "tax-jurisdiction":                  "https://tax.api.zoikonex.com/health",
-  "fraud-risk":                        "https://fraud.api.zoikonex.com/health",
-  "custmr-lfc-kyc":                    "https://kyc.api.zoikonex.com/health",
-  "billing-invoice":                   "https://billing.api.zoikonex.com/health",
-  "evidence-ledger":                   "https://evidence.api.zoikonex.com/health",
-  "usage-ingestion-mediation":         "https://usage.api.zoikonex.com/health",
-  "dunning-collections-disputes":      "https://dunning.api.zoikonex.com/health",
-  "payments":                          "https://payments.api.zoikonex.com/health",
-  "integration-ecosystem":             "https://integration.api.zoikonex.com/health",
-  "reporting-regulatory":              "https://reporting.api.zoikonex.com/health",
-};
+/**
+ * One shared health snapshot for every open console.
+ *
+ * The consoles used to probe each service's /health from every browser tab on
+ * every page load and again on a timer. This route probes them once, keeps the
+ * result for HEALTH_CACHE_MS, and lets concurrent requests wait on the same
+ * probe instead of starting their own. The cache is per server instance.
+ */
+
+const PROBE_TIMEOUT_MS = 4_000;
+
+let cached: { at: number; snapshot: HealthSnapshot } | null = null;
+let inflight: Promise<HealthSnapshot> | null = null;
+
+async function probe(svc: ServiceDef): Promise<HealthState> {
+  try {
+    const res = await fetch(`${serviceBaseUrl(svc)}/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    return res.ok ? "live" : "degraded";
+  } catch {
+    return "down";
+  }
+}
+
+async function probeAll(): Promise<HealthSnapshot> {
+  const entries = await Promise.all(
+    (Object.entries(SERVICES) as [ServiceKey, ServiceDef][]).map(
+      async ([key, svc]) => [key, await probe(svc)] as const,
+    ),
+  );
+  return {
+    checked_at: new Date().toISOString(),
+    services: Object.fromEntries(entries) as Record<ServiceKey, HealthState>,
+  };
+}
 
 export async function GET() {
-  const results = await Promise.allSettled(
-    Object.entries(HEALTH_ENDPOINTS).map(async ([name, url]) => {
-      try {
-        const res = await fetch(url, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(4000) });
-        return { name, ok: res.ok };
-      } catch {
-        return { name, ok: false };
-      }
-    })
-  );
-
-  const status: Record<string, boolean> = {};
-  for (const result of results) {
-    if (result.status === "fulfilled") {
-      status[result.value.name] = result.value.ok;
+  if (!cached || Date.now() - cached.at >= HEALTH_CACHE_MS) {
+    if (!inflight) {
+      inflight = probeAll()
+        .then((snapshot) => {
+          cached = { at: Date.now(), snapshot };
+          return snapshot;
+        })
+        .finally(() => {
+          inflight = null;
+        });
     }
+    await inflight;
   }
 
-  return NextResponse.json(status);
+  return NextResponse.json(cached!.snapshot, { headers: { "cache-control": "no-store" } });
 }
