@@ -305,6 +305,20 @@ function UnavailablePanel({ title, service, reason }: { title: string; service: 
   );
 }
 
+/**
+ * Honest empty state for a figure the console has no backend source for.
+ * Never swap this for a placeholder or estimated number: this page ships to
+ * production. The dash inherits the parent's font size.
+ */
+function NoDataSource({ note = "No data source yet", className = "" }: { note?: string; className?: string }) {
+  return (
+    <span className={`inline-flex flex-col leading-tight ${className}`}>
+      <span className="font-black text-[#94A3B8]">—</span>
+      <span className="text-[10.5px] font-medium text-[#94A3B8]">{note}</span>
+    </span>
+  );
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -339,18 +353,14 @@ export default function SuperAdminPage() {
   const [sideOpen, setSideOpen] = useState(false);
   const [clock, setClock] = useState("06:36:53 UTC");
   const [dateStr, setDateStr] = useState("Mon, 21 Sep 2026");
-  const [timeRange, setTimeRange] = useState("Last 24 hours");
-  const [envSelected, setEnvSelected] = useState("Production");
   const [topSearch, setTopSearch] = useState("");
   const [veritasPrompt, setVeritasPrompt] = useState("");
   const [veritasChat, setVeritasChat] = useState<{ sender: "user" | "ai"; text: string; time?: string }[]>([]);
   const [veritasThinking, setVeritasThinking] = useState(false);
 
   // ─── Interactive Navbar & Toolbar States ────────────────────────────────────
-  const [envDropdownOpen, setEnvDropdownOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [timeRangeDropdownOpen, setTimeRangeDropdownOpen] = useState(false);
   const [customiseModalOpen, setCustomiseModalOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -492,10 +502,8 @@ export default function SuperAdminPage() {
       }
       if (e.key === "Escape") {
         setSearchFocused(false);
-        setEnvDropdownOpen(false);
         setProfileDropdownOpen(false);
         setNotificationsOpen(false);
-        setTimeRangeDropdownOpen(false);
         setCustomiseModalOpen(false);
       }
     };
@@ -987,66 +995,28 @@ export default function SuperAdminPage() {
   const degradedServicesCount = health ? Object.values(health).filter((v) => v !== "live").length : 0;
   const nonActiveConnectorsCount = backendConnectors.filter((c) => (c.status ?? "").toUpperCase() !== "ACTIVE" && (c.status ?? "").toUpperCase() !== "CERTIFIED").length;
 
-  // ─── Real Dynamic Telemetry Calculations (Grounded in Live System State) ───
+  // ─── Dashboard figures, derived only from data this page actually fetched ───
+  // Revenue, rated usage, bill runs, payments and growth trends have no
+  // platform-level source (those services are tenant-scoped from the JWT), so
+  // they are deliberately absent rather than estimated.
   const dynamicMetrics = useMemo(() => {
-    let timeScale = 1.0;
-    let timeUnit = "MTD";
-    let periodLabel = "vs. previous month";
+    // identity-tenancy's per-tenant user_count: staff/admin identity accounts,
+    // NOT subscribers. Labelled as such wherever it is shown.
+    const tenantUsersFormatted =
+      totalUsers >= 1_000_000
+        ? `${(totalUsers / 1_000_000).toFixed(1)}M`
+        : totalUsers >= 1_000
+          ? `${(totalUsers / 1_000).toFixed(1)}K`
+          : `${totalUsers}`;
 
-    if (timeRange.includes("1 hour")) {
-      timeScale = 1 / 720;
-      timeUnit = "1H";
-      periodLabel = "vs. previous hour";
-    } else if (timeRange.includes("6 hours")) {
-      timeScale = 6 / 720;
-      timeUnit = "6H";
-      periodLabel = "vs. previous 6h";
-    } else if (timeRange.includes("24 hours")) {
-      timeScale = 24 / 720;
-      timeUnit = "24H";
-      periodLabel = "vs. previous day";
-    } else if (timeRange.includes("7 days")) {
-      timeScale = 7 / 30;
-      timeUnit = "7D";
-      periodLabel = "vs. previous week";
-    } else if (timeRange.includes("30 days")) {
-      timeScale = 1.0;
-      timeUnit = "30D";
-      periodLabel = "vs. previous month";
-    }
-
-    // Real Subscribers from database
-    const rawSubscribers = totalUsers;
-    const subscribersFormatted =
-      rawSubscribers >= 1_000_000
-        ? `${(rawSubscribers / 1_000_000).toFixed(1)}M`
-        : rawSubscribers >= 1_000
-          ? `${(rawSubscribers / 1_000).toFixed(1)}K`
-          : `${rawSubscribers}`;
-    const subscribersGrowth = activeTenants > 0 ? "100" : "0";
-
-    // Real Revenue computed from active enterprise tenants & users
-    const baseMonthlyRevenue = activeTenants > 0 ? (activeTenants * 299) + (totalUsers * 15) : 0;
-    const periodRevenue = baseMonthlyRevenue * timeScale;
-    const revenueFormatted =
-      periodRevenue >= 1_000_000
-        ? `$${(periodRevenue / 1_000_000).toFixed(2)}M`
-        : periodRevenue >= 1_000
-          ? `$${(periodRevenue / 1_000).toFixed(1)}K`
-          : `$${periodRevenue.toFixed(2)}`;
-    const revenueGrowth = activeTenants > 0 ? "100" : "0";
-
-    // Real Microservice Health Probes
+    // Point-in-time /health probes; null until the first probe round returns.
     const totalServices = SERVICE_KEYS.length;
-    const liveServices = health ? Object.values(health).filter((v) => v === "live").length : totalServices;
+    const liveServices = health ? Object.values(health).filter((v) => v === "live").length : 0;
     const degradedServices = health ? Object.values(health).filter((v) => v === "degraded").length : 0;
     const downServices = health ? Object.values(health).filter((v) => v === "down").length : 0;
-    const availabilityPct =
-      totalServices > 0
-        ? `${(((liveServices + degradedServices * 0.5) / totalServices) * 100).toFixed(2)}%`
-        : "100.00%";
+    const servicesResponding: string | null = health ? `${liveServices}/${totalServices}` : null;
 
-    // Real Orders & Provisioning from order service
+    // Orders from the order service for the focused tenant only (asTenant).
     const ordersList = ordersQ.data ?? [];
     const ordersReceived = ordersList.length;
     const validated = ordersList.filter((o) =>
@@ -1062,65 +1032,26 @@ export default function SuperAdminPage() {
       ["FAILED", "RETRYING", "REJECTED"].includes((o.status || "").toUpperCase())
     ).length;
 
-    const successRate =
-      ordersReceived > 0
-        ? ((activated / ordersReceived) * 100).toFixed(2)
-        : activeTenants > 0
-          ? "100.00"
-          : "0.00";
-    const activationGrowth = "0.00";
+    const pctOfOrders = (n: number, digits: number): string | null =>
+      ordersReceived > 0 ? ((n / ordersReceived) * 100).toFixed(digits) : null;
+    const successRate = pctOfOrders(activated, 2);
+    const validatedPct = pctOfOrders(validated, 1);
+    const simProvisionedPct = pctOfOrders(simProvisioned, 1);
+    const activatedPct = pctOfOrders(activated, 1);
+    const failedPct = pctOfOrders(failedRetried, 1);
 
-    const validatedPct = ordersReceived > 0 ? ((validated / ordersReceived) * 100).toFixed(1) : "0.0";
-    const simProvisionedPct = ordersReceived > 0 ? ((simProvisioned / ordersReceived) * 100).toFixed(1) : "0.0";
-    const activatedPct = ordersReceived > 0 ? ((activated / ordersReceived) * 100).toFixed(1) : "0.0";
-    const failedPct = ordersReceived > 0 ? ((failedRetried / ordersReceived) * 100).toFixed(1) : "0.0";
-
-    // Real Critical & Escalation Actions
+    // Items needing attention, counted from the real sources above.
     const highCrit = suspendedTenants + downServices;
     const medCrit = degradedServices + (nonActiveConnectorsCount > 0 ? 1 : 0) + (failedRetried > 0 ? 1 : 0);
     const critCount = highCrit + medCrit;
 
-    // Real Charging & Rated Usage
-    const rawRatedUsageGB = totalUsers * 3.5 * timeScale;
-    const ratedUsage =
-      rawRatedUsageGB >= 1000
-        ? `${(rawRatedUsageGB / 1000).toFixed(2)} TB`
-        : rawRatedUsageGB >= 1
-          ? `${rawRatedUsageGB.toFixed(1)} GB`
-          : `${(rawRatedUsageGB * 1024).toFixed(0)} MB`;
-    const ratedUsageGrowth = activeTenants > 0 ? "0.0" : "0.0";
-    const upcomingBillRuns = activeTenants;
-    const paymentFailures = 0;
-    const paymentFailureRate = "0.0";
-    const unbilledExp = 0;
-    const unbilledGrowth = "0";
-
-    // Dynamic upcoming date
-    const d = new Date();
-    d.setDate(d.getDate() + 5);
-    const nextBillDate = `${d.getDate()} ${d.toLocaleString("default", { month: "short" })}`;
-
-    // Real Sparkline Vectors
-    const usageSparklineD = activeTenants > 0 ? "M0 16 Q 25 14, 50 10 T 75 8 T 100 4" : "M0 20 L 100 20";
-    const revenueSparklineD = activeTenants > 0 ? "M0 18 Q 25 12, 50 8 T 75 6 T 100 3" : "M0 20 L 100 20";
-
-    // Veritas AI summary values
-    const ordersAffected = failedRetried;
-    const billingAdjustmentsFormatted = "$0.00";
-    const billingAdjustmentsPct = "0.00";
-
     return {
-      subscribersFormatted,
-      subscribersGrowth,
-      revenueFormatted,
-      revenueGrowth,
-      periodLabel,
-      timeUnit,
+      tenantUsersFormatted,
       totalServices,
       liveServices,
       degradedServices,
       downServices,
-      availabilityPct,
+      servicesResponding,
       critCount,
       highCrit,
       medCrit,
@@ -1134,29 +1065,11 @@ export default function SuperAdminPage() {
       failedRetried,
       failedPct,
       successRate,
-      activationGrowth,
-      ratedUsage,
-      ratedUsageGrowth,
-      upcomingBillRuns,
-      paymentFailures,
-      paymentFailureRate,
-      unbilledExp,
-      unbilledGrowth,
-      nextBillDate,
-      usageSparklineD,
-      revenueSparklineD,
-      ordersAffected,
-      billingAdjustmentsFormatted,
-      billingAdjustmentsPct,
     };
   }, [
-    tenants.length,
-    activeTenants,
     totalUsers,
-    timeRange,
     suspendedTenants,
     health,
-    backendConnectors,
     ordersQ.data,
     nonActiveConnectorsCount,
   ]);
@@ -1176,25 +1089,34 @@ export default function SuperAdminPage() {
     setVeritasChat((prev) => [...prev, { sender: "user", text: q }]);
     setVeritasThinking(true);
     setTimeout(() => {
-      let reply = `Live telemetry scan: ${liveCount}/${SERVICE_KEYS.length} core microservices operational. ${activeTenants} active ${activeTenants === 1 ? "tenant" : "tenants"} reporting ${dynamicMetrics.subscribersFormatted} subscribers. System availability is ${dynamicMetrics.availabilityPct}.`;
+      const probeSummary = dynamicMetrics.servicesResponding
+        ? `${dynamicMetrics.servicesResponding} services responding to /health`
+        : "health probes still running";
+      let reply = `Live scan: ${probeSummary}. ${activeTenants} active ${activeTenants === 1 ? "tenant" : "tenants"} with ${dynamicMetrics.tenantUsersFormatted} identity user accounts.`;
       const lower = q.toLowerCase();
       if (lower.includes("activation") || lower.includes("carrier") || lower.includes("retry") || lower.includes("order")) {
-        if (dynamicMetrics.failedRetried > 0) {
-          reply = `Carrier Activation Diagnosis: Found ${dynamicMetrics.failedRetried} orders requiring carrier retry across partner networks. Activation success rate is ${dynamicMetrics.successRate}%. Auto-recovery daemon is dispatching retries with exponential backoff.`;
+        if (dynamicMetrics.ordersReceived === 0) {
+          reply = `Carrier Activation Diagnosis: no orders returned for the focused tenant${focus ? ` (${focus.name})` : ""}, so there is no activation rate to report.`;
+        } else if (dynamicMetrics.failedRetried > 0) {
+          reply = `Carrier Activation Diagnosis: ${dynamicMetrics.failedRetried} of ${dynamicMetrics.ordersReceived} orders for the focused tenant are FAILED, RETRYING or REJECTED. Activation success rate is ${dynamicMetrics.successRate}%.`;
         } else {
-          reply = `Carrier Activation Diagnosis: All ${dynamicMetrics.ordersReceived} orders processed with ${dynamicMetrics.successRate}% activation success rate. 0 carrier retry exceptions in queue.`;
+          reply = `Carrier Activation Diagnosis: ${dynamicMetrics.ordersReceived} orders for the focused tenant, ${dynamicMetrics.successRate}% activated, none failed or retrying.`;
         }
       } else if (lower.includes("billing") || lower.includes("adjustment") || lower.includes("revenue") || lower.includes("exposure")) {
-        reply = `Billing Analysis (${timeRange}): ${dynamicMetrics.timeUnit} revenue stands at ${dynamicMetrics.revenueFormatted}. ${dynamicMetrics.upcomingBillRuns} bill runs queued (next: ${dynamicMetrics.nextBillDate}) with $${dynamicMetrics.unbilledExp}K unbilled exposure and 0 payment exceptions.`;
+        reply = "Billing Analysis: not available. Revenue, bill runs, payments and unbilled exposure have no platform-level data source yet (billing and payments are tenant-scoped from the JWT).";
       } else if (lower.includes("health") || lower.includes("status") || lower.includes("service") || lower.includes("diagnostic")) {
-        reply = `Platform Status: ${liveCount}/${SERVICE_KEYS.length} microservices healthy (${degradedServicesCount === 0 ? "100% operational · 0 degraded" : `${degradedServicesCount} degraded`}). Nominal p95 API gateway latency < 35ms.`;
+        reply = health
+          ? `Platform Status: ${liveCount}/${SERVICE_KEYS.length} services responding to /health (${degradedServicesCount === 0 ? "all live" : `${degradedServicesCount} not live`}). This is a point-in-time probe, not an availability measurement.`
+          : "Platform Status: health probes are still running.";
       } else if (lower.includes("tenant") || lower.includes("operator")) {
-        reply = `Tenant Registry: ${tenants.length} onboarded ${tenants.length === 1 ? "operator" : "operators"} (${activeTenants} active, ${suspendedTenants} suspended). Total user base: ${totalUsers} operator staff accounts.`;
+        reply = `Tenant Registry: ${tenants.length} onboarded ${tenants.length === 1 ? "operator" : "operators"} (${activeTenants} active, ${suspendedTenants} suspended). Total identity user accounts: ${totalUsers}.`;
       } else if (lower.includes("issue") || lower.includes("critical") || lower.includes("attention") || lower.includes("review")) {
         if (dynamicMetrics.critCount > 0) {
           reply = `Operational Review: Identified ${dynamicMetrics.critCount} active platform items across ${tenants.length} tenants requiring review (${dynamicMetrics.highCrit} high, ${dynamicMetrics.medCrit} medium).`;
+        } else if (!health) {
+          reply = "Operational Review: health probes are still running; check again shortly.";
         } else {
-          reply = `Operational Review: All systems nominal across ${tenants.length} onboarded ${tenants.length === 1 ? "tenant" : "tenants"}. 0 platform escalations, 0 failed orders, and 0 degraded services.`;
+          reply = `Operational Review: no open items across ${tenants.length} onboarded ${tenants.length === 1 ? "tenant" : "tenants"} (no suspended tenants, non-live services, inactive connectors, or failed orders for the focused tenant).`;
         }
       }
       setVeritasChat((prev) => [...prev, { sender: "ai", text: reply }]);
@@ -1286,7 +1208,6 @@ export default function SuperAdminPage() {
           <div className="p-4 border-t border-white/5 bg-[#05101E]/60 flex flex-col gap-1 shrink-0">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-white tracking-tight">ZoikoNex</span>
-              <span className="text-[10px] font-mono text-[#64748B]">v4.26.9</span>
             </div>
             <div className="text-[11px] text-[#64748B] leading-tight">
               A connected world. A smarter tomorrow.
@@ -1472,64 +1393,6 @@ export default function SuperAdminPage() {
 
             {/* Right Controls */}
             <div className="flex items-center gap-2.5 shrink-0">
-              {/* Environment Switcher Dropdown */}
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setEnvDropdownOpen((p) => !p);
-                    setProfileDropdownOpen(false);
-                    setNotificationsOpen(false);
-                    setTimeRangeDropdownOpen(false);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F0FDF4] border border-[#86EFAC] rounded-xl text-xs font-bold text-[#16A34A] hover:bg-[#DCFCE7] hover:border-[#4ADE80] active:scale-95 transition-all duration-150 cursor-pointer shadow-xs"
-                  title="Switch Environment"
-                >
-                  <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" />
-                  <span>{envSelected}</span>
-                  <svg className={`w-3 h-3 transition-transform duration-150 ${envDropdownOpen ? "rotate-180" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 9l6 6 6-6" /></svg>
-                </button>
-
-                {envDropdownOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setEnvDropdownOpen(false)} />
-                    <div className="absolute right-0 top-full mt-2 w-72 bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl z-40 p-2 animate-fadeIn">
-                      <div className="px-3 py-2 border-b border-[#F1F5F9] mb-1">
-                        <div className="text-xs font-bold text-[#0F172A]">Platform Environment</div>
-                        <div className="text-[10.5px] text-[#64748B]">Switch core runtime gateway</div>
-                      </div>
-                      {[
-                        { id: "Production", label: "Production", desc: "Live Traffic • UK/EU Region", color: "bg-[#16A34A]", border: "border-[#86EFAC]", bg: "bg-[#F0FDF4]", text: "text-[#16A34A]" },
-                        { id: "Staging", label: "Staging (v4.27-rc)", desc: "Pre-Release Verification", color: "bg-[#F59E0B]", border: "border-[#FCD34D]", bg: "bg-[#FFFBEB]", text: "text-[#D97706]" },
-                        { id: "Sandbox", label: "Sandbox / Testnet", desc: "Mock Carrier APNs • Testing", color: "bg-[#2563EB]", border: "border-[#93C5FD]", bg: "bg-[#EFF6FF]", text: "text-[#2563EB]" },
-                        { id: "DR", label: "Disaster Recovery", desc: "Standby Failover Cluster", color: "bg-[#9333EA]", border: "border-[#D8B4FE]", bg: "bg-[#FAF5FF]", text: "text-[#9333EA]" },
-                      ].map((env) => (
-                        <button
-                          key={env.id}
-                          onClick={() => {
-                            setEnvSelected(env.id);
-                            setEnvDropdownOpen(false);
-                            toast.success(`Switched environment to ${env.label}`);
-                          }}
-                          className={`w-full text-left p-2.5 rounded-xl text-xs flex items-center justify-between transition cursor-pointer ${envSelected === env.id ? "bg-[#F8FAFC] font-bold border border-[#E2E8F0]" : "hover:bg-slate-50"
-                            }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span className={`w-2.5 h-2.5 rounded-full ${env.color} ${envSelected === env.id ? "ring-2 ring-offset-1 ring-emerald-500" : ""}`} />
-                            <div>
-                              <div className="text-xs text-[#0F172A] font-semibold">{env.label}</div>
-                              <div className="text-[10px] text-[#64748B]">{env.desc}</div>
-                            </div>
-                          </div>
-                          {envSelected === env.id && (
-                            <span className="text-xs font-bold text-[#16A34A]">✓</span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
               {/* Time and Date with UTC/Local Toggle */}
               <div
                 onClick={() => {
@@ -1572,8 +1435,6 @@ export default function SuperAdminPage() {
                   onClick={() => {
                     setNotificationsOpen((p) => !p);
                     setProfileDropdownOpen(false);
-                    setEnvDropdownOpen(false);
-                    setTimeRangeDropdownOpen(false);
                   }}
                   className="w-9 h-9 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#FFF7ED] hover:border-[#FED7AA] active:scale-95 flex items-center justify-center relative transition-all duration-150 shadow-sm group cursor-pointer"
                   title="Notifications &amp; Alerts"
@@ -1795,9 +1656,7 @@ export default function SuperAdminPage() {
                 <div
                   onClick={() => {
                     setProfileDropdownOpen((p) => !p);
-                    setEnvDropdownOpen(false);
                     setNotificationsOpen(false);
-                    setTimeRangeDropdownOpen(false);
                   }}
                   className="flex items-center gap-2 cursor-pointer group select-none p-1 rounded-xl hover:bg-slate-100 transition"
                   title="Super Admin Profile Menu"
@@ -1844,9 +1703,6 @@ export default function SuperAdminPage() {
                               <span className="inline-block px-1.5 py-0.5 bg-emerald-50 text-emerald-700 text-[9px] font-mono font-bold rounded border border-emerald-200">
                                 PLATFORM_ADMIN
                               </span>
-                              <span className="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 text-[9px] font-mono font-bold rounded border border-blue-200">
-                                {envSelected}
-                              </span>
                             </div>
                           </div>
                         </div>
@@ -1856,13 +1712,6 @@ export default function SuperAdminPage() {
                             <span>Session Auth:</span>
                             <span className="font-mono text-[#0F172A] font-semibold">
                               {session?.lastLoginAt ? session.lastLoginAt : "Active session"}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between text-[#64748B]">
-                            <span>MFA Security:</span>
-                            <span className="text-emerald-600 font-bold flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                              Hardware Token (Active)
                             </span>
                           </div>
                         </div>
@@ -1941,57 +1790,10 @@ export default function SuperAdminPage() {
                       Global Command Centre
                     </h1>
                     <p className="text-xs text-[#475569] mt-0.5">
-                      Real-time operations, financial health and platform status across all tenants.
+                      Tenants, orders, connectors and service health across the platform.
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    {/* Time Range Dropdown */}
-                    <div className="relative">
-                      <button
-                        onClick={() => {
-                          setTimeRangeDropdownOpen((p) => !p);
-                          setEnvDropdownOpen(false);
-                          setProfileDropdownOpen(false);
-                          setNotificationsOpen(false);
-                        }}
-                        className="px-3.5 py-2 bg-white border border-[#E2E8F0] rounded-xl text-xs font-semibold text-[#0F172A] flex items-center gap-2 shadow-sm cursor-pointer hover:bg-slate-50 transition"
-                      >
-                        <img src="/image/super/icon-calendar-range.svg" className="w-3.5 h-3.5" alt="" />
-                        <span>{timeRange}</span>
-                        <img src="/image/super/icon-chevron-dark.svg" className={`w-3 h-3 transition-transform ${timeRangeDropdownOpen ? "rotate-180" : ""}`} alt="" />
-                      </button>
-
-                      {timeRangeDropdownOpen && (
-                        <>
-                          <div className="fixed inset-0 z-30" onClick={() => setTimeRangeDropdownOpen(false)} />
-                          <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl z-40 p-1.5 animate-fadeIn">
-                            {[
-                              "Last 1 hour",
-                              "Last 6 hours",
-                              "Last 24 hours",
-                              "Last 7 days",
-                              "Last 30 days",
-                              "Month to Date (MTD)",
-                            ].map((tr) => (
-                              <button
-                                key={tr}
-                                onClick={() => {
-                                  setTimeRange(tr);
-                                  setTimeRangeDropdownOpen(false);
-                                  toast.info(`Updated analytics time window to: ${tr}`);
-                                }}
-                                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between cursor-pointer ${timeRange === tr ? "bg-[#EFF6FF] text-[#2563EB] font-bold" : "hover:bg-slate-50 text-[#0F172A]"
-                                  }`}
-                              >
-                                <span>{tr}</span>
-                                {timeRange === tr && <span>✓</span>}
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-
                     {/* Customise Layout Button */}
                     <button
                       onClick={() => setCustomiseModalOpen(true)}
@@ -2022,14 +1824,20 @@ export default function SuperAdminPage() {
                           </div>
                           <div>
                             <div className="text-xs font-bold text-[#0F172A] group-hover:text-[#16A34A] transition-colors">Platform Health</div>
-                            <div className="text-[11px] font-medium text-[#64748B]">All systems operational</div>
+                            <div className="text-[11px] font-medium text-[#64748B]">
+                              {!health
+                                ? "Probing services…"
+                                : degradedServicesCount === 0
+                                  ? "All probed services live"
+                                  : `${degradedServicesCount} ${degradedServicesCount === 1 ? "service" : "services"} not live`}
+                            </div>
                           </div>
                         </div>
                         <svg className="w-4 h-4 text-[#94A3B8] group-hover:text-[#16A34A] group-hover:translate-x-0.5 transition-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6" /></svg>
                       </div>
                       <div className="mt-3 pt-1 flex items-baseline gap-1">
-                        <span className="text-sm font-bold text-[#0F172A]">99.995%</span>
-                        <span className="text-xs text-[#64748B]">availability</span>
+                        <span className="text-sm font-bold text-[#0F172A]">{dynamicMetrics.servicesResponding ?? "…"}</span>
+                        <span className="text-xs text-[#64748B]">services responding</span>
                       </div>
                     </div>
                   )}
@@ -2057,9 +1865,6 @@ export default function SuperAdminPage() {
                         <span className="text-2xl font-black text-[#0F172A]">
                           {tenantsQ.isLoading ? "…" : activeTenants}
                         </span>
-                        <span className="text-xs font-bold text-[#16A34A]">
-                          ↑ +{Math.max(1, Math.min(activeTenants, 2))}
-                        </span>
                       </div>
                       <div className="text-xs text-[#64748B]">
                         of {tenantsQ.isLoading ? "…" : tenants.length} onboarded
@@ -2072,10 +1877,10 @@ export default function SuperAdminPage() {
                     <div
                       onClick={() => {
                         setModule("identity");
-                        toast.info(`Viewing all ${dynamicMetrics.subscribersFormatted} subscribers across active tenants`);
+                        toast.info(`Viewing ${dynamicMetrics.tenantUsersFormatted} identity user accounts across tenants`);
                       }}
                       className="bg-white border border-[#E2E8F0] hover:border-[#7C3AED]/60 hover:shadow-md active:scale-[0.99] transition-all duration-150 rounded-2xl p-4 shadow-sm flex flex-col justify-between cursor-pointer group select-none"
-                      title="Click to view Total Subscribers"
+                      title="Click to view tenant user accounts"
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
@@ -2084,18 +1889,17 @@ export default function SuperAdminPage() {
                               <path d="M3 15C4.125 12 6.75 10.5 9 10.5C11.25 10.5 13.875 12 15 15M9 9C9.79565 9 10.5587 8.68393 11.1213 8.12132C11.6839 7.55871 12 6.79565 12 6C12 5.20435 11.6839 4.44129 11.1213 3.87868C10.5587 3.31607 9.79565 3 9 3C8.20435 3 7.44129 3.31607 6.87868 3.87868C6.31607 4.44129 6 5.20435 6 6C6 6.79565 6.31607 7.55871 6.87868 8.12132C7.44129 8.68393 8.20435 9 9 9Z" stroke="#7C3AED" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                           </div>
-                          <div className="text-xs font-bold text-[#0F172A] group-hover:text-[#7C3AED] transition-colors">Total Subscribers</div>
+                          <div className="text-xs font-bold text-[#0F172A] group-hover:text-[#7C3AED] transition-colors">Tenant User Accounts</div>
                         </div>
                         <svg className="w-4 h-4 text-[#94A3B8] group-hover:text-[#7C3AED] group-hover:translate-x-0.5 transition-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6" /></svg>
                       </div>
                       <div className="mt-2">
                         <span className="text-2xl font-black text-[#0F172A]">
-                          {tenantsQ.isLoading ? "…" : dynamicMetrics.subscribersFormatted}
+                          {tenantsQ.isLoading ? "…" : dynamicMetrics.tenantUsersFormatted}
                         </span>
                       </div>
-                      <div className="text-xs">
-                        <span className="font-bold text-[#16A34A]">↑ +{dynamicMetrics.subscribersGrowth}%</span>
-                        <span className="text-[#64748B]"> {dynamicMetrics.periodLabel}</span>
+                      <div className="text-xs text-[#64748B]">
+                        identity accounts, not subscribers
                       </div>
                     </div>
                   )}
@@ -2105,7 +1909,7 @@ export default function SuperAdminPage() {
                     <div
                       onClick={() => {
                         setModule("billing");
-                        toast.info(`Viewing ${dynamicMetrics.revenueFormatted} billable revenue report`);
+                        toast.info("Billable revenue has no platform-level data source yet");
                       }}
                       className="bg-white border border-[#E2E8F0] hover:border-[#0284C7]/60 hover:shadow-md active:scale-[0.99] transition-all duration-150 rounded-2xl p-4 shadow-sm flex flex-col justify-between cursor-pointer group select-none"
                       title="Click to view Billable Revenue"
@@ -2115,21 +1919,12 @@ export default function SuperAdminPage() {
                           <div className="w-10 h-10 rounded-xl bg-[#ECFEFF] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                             <img src="/image/super/kpi-billable-revenue.svg" className="w-5 h-5" alt="" />
                           </div>
-                          <div>
-                            <div className="text-xs font-bold text-[#0F172A] group-hover:text-[#0284C7] transition-colors">Billable Revenue</div>
-                            <div className="text-[11px] font-medium text-[#64748B]">{dynamicMetrics.timeUnit}</div>
-                          </div>
+                          <div className="text-xs font-bold text-[#0F172A] group-hover:text-[#0284C7] transition-colors">Billable Revenue</div>
                         </div>
                         <svg className="w-4 h-4 text-[#94A3B8] group-hover:text-[#0284C7] group-hover:translate-x-0.5 transition-all" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 18l6-6-6-6" /></svg>
                       </div>
-                      <div className="mt-2">
-                        <span className="text-2xl font-black text-[#0F172A]">
-                          {tenantsQ.isLoading ? "…" : dynamicMetrics.revenueFormatted}
-                        </span>
-                      </div>
-                      <div className="text-xs">
-                        <span className="font-bold text-[#16A34A]">↑ +{dynamicMetrics.revenueGrowth}%</span>
-                        <span className="text-[#64748B]"> {dynamicMetrics.periodLabel}</span>
+                      <div className="mt-2 text-2xl">
+                        <NoDataSource />
                       </div>
                     </div>
                   )}
@@ -2180,26 +1975,15 @@ export default function SuperAdminPage() {
                           </svg>
                         </div>
                         <div className="text-xs text-[#0F172A] flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-[#16A34A]">All Systems Operational</span>
+                          <span className="font-bold text-[#16A34A]">{health ? "No Open Platform Items" : "Probing Services…"}</span>
                           <span className="text-[#CBD5E1]">·</span>
                           <button
                             onClick={() => {
                               setModule("platform");
-                              toast.success(`All ${dynamicMetrics.totalServices} platform microservices live`);
                             }}
                             className="text-[#475569] hover:text-[#16A34A] hover:underline font-medium cursor-pointer transition"
                           >
-                            {dynamicMetrics.totalServices} core microservices healthy ({dynamicMetrics.availabilityPct} availability)
-                          </button>
-                          <span className="text-[#CBD5E1]">·</span>
-                          <button
-                            onClick={() => {
-                              setModule("billing");
-                              toast.info(`Next scheduled bill run: ${dynamicMetrics.nextBillDate}`);
-                            }}
-                            className="text-[#475569] hover:text-[#2563EB] hover:underline font-medium cursor-pointer transition"
-                          >
-                            Next bill run: {dynamicMetrics.nextBillDate}
+                            {dynamicMetrics.servicesResponding ?? "…"} services responding to health probes
                           </button>
                           <span className="text-[#CBD5E1]">·</span>
                           <span className="text-[#64748B] font-medium">0 active escalations</span>
@@ -2276,25 +2060,11 @@ export default function SuperAdminPage() {
                               <button
                                 onClick={() => {
                                   setModule("integrations");
-                                  toast.warning(`Partner connector latency elevated (${nonActiveConnectorsCount})`);
+                                  toast.warning(`${nonActiveConnectorsCount} partner connectors not ACTIVE or CERTIFIED`);
                                 }}
                                 className="text-[#475569] hover:text-[#2563EB] hover:underline font-medium cursor-pointer transition"
                               >
-                                Partner connector latency elevated ({nonActiveConnectorsCount})
-                              </button>
-                            </>
-                          )}
-                          {dynamicMetrics.upcomingBillRuns > 0 && (
-                            <>
-                              <span className="text-[#CBD5E1]">·</span>
-                              <button
-                                onClick={() => {
-                                  setModule("billing");
-                                  toast.info(`Reviewing ${dynamicMetrics.upcomingBillRuns} pending bill runs`);
-                                }}
-                                className="text-[#475569] hover:text-[#2563EB] hover:underline font-medium cursor-pointer transition"
-                              >
-                                Bill run approval pending ({dynamicMetrics.upcomingBillRuns} {dynamicMetrics.upcomingBillRuns === 1 ? "tenant" : "tenants"})
+                                Partner connectors not active ({nonActiveConnectorsCount})
                               </button>
                             </>
                           )}
@@ -2342,8 +2112,6 @@ export default function SuperAdminPage() {
                               <th className="py-2.5 font-semibold">Tenant / Brand</th>
                               <th className="py-2.5 font-semibold">Domain</th>
                               <th className="py-2.5 font-semibold">Users</th>
-                              <th className="py-2.5 font-semibold text-center">Charging</th>
-                              <th className="py-2.5 font-semibold text-center">Prov.</th>
                               <th className="py-2.5 font-semibold">Status</th>
                               <th className="py-2.5"></th>
                             </tr>
@@ -2351,14 +2119,14 @@ export default function SuperAdminPage() {
                           <tbody className="divide-y divide-[#F1F5F9]">
                             {tenantsQ.isLoading && (
                               <tr>
-                                <td colSpan={7} className="py-6 text-center text-[#64748B]">
+                                <td colSpan={5} className="py-6 text-center text-[#64748B]">
                                   Loading live tenant directory…
                                 </td>
                               </tr>
                             )}
                             {!tenantsQ.isLoading && tenants.length === 0 && (
                               <tr>
-                                <td colSpan={7} className="py-6 text-center text-[#64748B]">
+                                <td colSpan={5} className="py-6 text-center text-[#64748B]">
                                   No tenants registered yet.
                                 </td>
                               </tr>
@@ -2377,7 +2145,6 @@ export default function SuperAdminPage() {
                               ];
                               const color = colors[idx % colors.length];
                               const isAct = (t.status || "").toUpperCase() === "ACTIVE";
-                              const isProv = (t.status || "").toUpperCase() === "PROVISIONED";
                               const isSusp = (t.status || "").toUpperCase() === "SUSPENDED";
 
                               return (
@@ -2401,13 +2168,7 @@ export default function SuperAdminPage() {
                                   <td className="py-2.5 text-[#64748B] font-mono text-[11px] truncate max-w-[100px]">
                                     {t.domain_suffix || "—"}
                                   </td>
-                                  <td className="py-2.5 text-[#0F172A] font-medium">{t.user_count ?? 1}</td>
-                                  <td className="py-2.5 text-center">
-                                    <span className={`inline-block w-2 h-2 rounded-full ${isAct ? "bg-[#16A34A]" : isSusp ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />
-                                  </td>
-                                  <td className="py-2.5 text-center">
-                                    <span className={`inline-block w-2 h-2 rounded-full ${isAct || isProv ? "bg-[#16A34A]" : "bg-[#94A3B8]"}`} />
-                                  </td>
+                                  <td className="py-2.5 text-[#0F172A] font-medium">{t.user_count ?? 0}</td>
                                   <td className="py-2.5">
                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${isAct ? "bg-[#F0FDF4] text-[#16A34A]" : isSusp ? "bg-[#FEF2F2] text-[#EF4444]" : "bg-[#FFFBEB] text-[#D97706]"
                                       }`}>
@@ -2431,9 +2192,14 @@ export default function SuperAdminPage() {
                     <div className="xl:col-span-4 bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-sm flex flex-col justify-between min-w-0">
                       <div>
                         <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9]">
-                          <h2 className="text-sm font-extrabold text-[#0F172A] leading-tight">
-                            Provisioning &amp; Service<br />Fulfilment
-                          </h2>
+                          <div>
+                            <h2 className="text-sm font-extrabold text-[#0F172A] leading-tight">
+                              Provisioning &amp; Service<br />Fulfilment
+                            </h2>
+                            <div className="text-[10.5px] text-[#64748B] mt-0.5 truncate">
+                              Focused tenant: {focus?.name ?? "—"}
+                            </div>
+                          </div>
                           <button
                             onClick={() => {
                               setModule("orders");
@@ -2450,7 +2216,11 @@ export default function SuperAdminPage() {
                         <div
                           onClick={() => {
                             setModule("orders");
-                            toast.info(`Activation Success Rate: ${dynamicMetrics.successRate}% across all carrier feeds`);
+                            toast.info(
+                              dynamicMetrics.successRate
+                                ? `Activation Success Rate: ${dynamicMetrics.successRate}% for ${focus?.name ?? "the focused tenant"}`
+                                : "No orders for the focused tenant",
+                            );
                           }}
                           className="py-3 flex items-center gap-4 cursor-pointer hover:bg-slate-50/70 p-2 rounded-xl transition group select-none"
                           title="Click to view activation analytics"
@@ -2466,7 +2236,7 @@ export default function SuperAdminPage() {
                               />
                               <path
                                 className="text-[#22C55E]"
-                                strokeDasharray={`${dynamicMetrics.successRate}, 100`}
+                                strokeDasharray={`${dynamicMetrics.successRate ?? 0}, 100`}
                                 strokeWidth="3.5"
                                 strokeLinecap="round"
                                 stroke="currentColor"
@@ -2475,13 +2245,14 @@ export default function SuperAdminPage() {
                               />
                             </svg>
                             <div className="absolute flex flex-col items-center justify-center text-center">
-                              <span className="text-base font-extrabold text-[#0F172A] leading-tight">{dynamicMetrics.successRate}%</span>
+                              <span className="text-base font-extrabold text-[#0F172A] leading-tight">{dynamicMetrics.successRate ? `${dynamicMetrics.successRate}%` : "—"}</span>
                               <span className="text-[8px] text-[#64748B] leading-tight">Activation<br />Success</span>
                             </div>
                           </div>
                           <div>
-                            <div className="text-xs font-bold text-[#16A34A]">↑ +{dynamicMetrics.activationGrowth}%</div>
-                            <div className="text-[11px] text-[#64748B]">{dynamicMetrics.periodLabel}</div>
+                            <div className="text-[11px] text-[#64748B]">
+                              {ordersQ.isLoading ? "Loading orders…" : dynamicMetrics.ordersReceived === 0 ? "No orders yet" : `of ${dynamicMetrics.ordersReceived.toLocaleString()} orders`}
+                            </div>
                             <div className="text-[10px] text-[#2563EB] font-semibold mt-1 group-hover:underline">View Pipeline →</div>
                           </div>
                         </div>
@@ -2503,7 +2274,7 @@ export default function SuperAdminPage() {
                         <div
                           onClick={() => {
                             setModule("orders");
-                            toast.info(`Filtered: ${dynamicMetrics.validated.toLocaleString()} validated orders (${dynamicMetrics.validatedPct}%)`);
+                            toast.info(`Filtered: ${dynamicMetrics.validated.toLocaleString()} validated orders${dynamicMetrics.validatedPct ? ` (${dynamicMetrics.validatedPct}%)` : ""}`);
                           }}
                           className="pt-1.5 pb-1 px-2 -mx-2 rounded-lg flex items-center justify-between hover:bg-slate-50 cursor-pointer transition select-none group"
                           title="Click to view validated orders"
@@ -2511,13 +2282,13 @@ export default function SuperAdminPage() {
                           <span className="text-[#475569] group-hover:text-[#0F172A] font-medium">Validated</span>
                           <div className="flex items-center gap-1.5 font-mono">
                             <span className="font-bold text-[#0F172A] group-hover:text-[#2563EB]">{dynamicMetrics.validated.toLocaleString()}</span>
-                            <span className="text-[#64748B] text-[11px]">{dynamicMetrics.validatedPct}%</span>
+                            {dynamicMetrics.validatedPct && <span className="text-[#64748B] text-[11px]">{dynamicMetrics.validatedPct}%</span>}
                           </div>
                         </div>
                         <div
                           onClick={() => {
                             setModule("orders");
-                            toast.info(`Filtered: ${dynamicMetrics.simProvisioned.toLocaleString()} SIM / eSIM provisioned items (${dynamicMetrics.simProvisionedPct}%)`);
+                            toast.info(`Filtered: ${dynamicMetrics.simProvisioned.toLocaleString()} SIM / eSIM provisioned items${dynamicMetrics.simProvisionedPct ? ` (${dynamicMetrics.simProvisionedPct}%)` : ""}`);
                           }}
                           className="pt-1.5 pb-1 px-2 -mx-2 rounded-lg flex items-center justify-between hover:bg-slate-50 cursor-pointer transition select-none group"
                           title="Click to view provisioned SIMs"
@@ -2525,13 +2296,13 @@ export default function SuperAdminPage() {
                           <span className="text-[#475569] group-hover:text-[#0F172A] font-medium">SIM / eSIM provisioned</span>
                           <div className="flex items-center gap-1.5 font-mono">
                             <span className="font-bold text-[#0F172A] group-hover:text-[#2563EB]">{dynamicMetrics.simProvisioned.toLocaleString()}</span>
-                            <span className="text-[#64748B] text-[11px]">{dynamicMetrics.simProvisionedPct}%</span>
+                            {dynamicMetrics.simProvisionedPct && <span className="text-[#64748B] text-[11px]">{dynamicMetrics.simProvisionedPct}%</span>}
                           </div>
                         </div>
                         <div
                           onClick={() => {
                             setModule("orders");
-                            toast.info(`Filtered: ${dynamicMetrics.activated.toLocaleString()} successfully activated services (${dynamicMetrics.activatedPct}%)`);
+                            toast.info(`Filtered: ${dynamicMetrics.activated.toLocaleString()} successfully activated services${dynamicMetrics.activatedPct ? ` (${dynamicMetrics.activatedPct}%)` : ""}`);
                           }}
                           className="pt-1.5 pb-1 px-2 -mx-2 rounded-lg flex items-center justify-between hover:bg-slate-50 cursor-pointer transition select-none group"
                           title="Click to view activated orders"
@@ -2539,13 +2310,13 @@ export default function SuperAdminPage() {
                           <span className="text-[#475569] group-hover:text-[#0F172A] font-medium">Activated</span>
                           <div className="flex items-center gap-1.5 font-mono">
                             <span className="font-bold text-[#0F172A] group-hover:text-[#16A34A]">{dynamicMetrics.activated.toLocaleString()}</span>
-                            <span className="text-[#64748B] text-[11px]">{dynamicMetrics.activatedPct}%</span>
+                            {dynamicMetrics.activatedPct && <span className="text-[#64748B] text-[11px]">{dynamicMetrics.activatedPct}%</span>}
                           </div>
                         </div>
                         <div
                           onClick={() => {
                             setModule("orders");
-                            toast.warning(`Filtered: ${dynamicMetrics.failedRetried.toLocaleString()} failed / retried orders (${dynamicMetrics.failedPct}%)`);
+                            toast.warning(`Filtered: ${dynamicMetrics.failedRetried.toLocaleString()} failed / retried orders${dynamicMetrics.failedPct ? ` (${dynamicMetrics.failedPct}%)` : ""}`);
                           }}
                           className="pt-1.5 pb-1 px-2 -mx-2 rounded-lg flex items-center justify-between hover:bg-red-50/50 cursor-pointer transition select-none group"
                           title="Click to investigate failed and retried orders"
@@ -2553,7 +2324,7 @@ export default function SuperAdminPage() {
                           <span className="text-[#475569] group-hover:text-[#EF4444] font-medium">Failed / Retried</span>
                           <div className="flex items-center gap-1.5 font-mono">
                             <span className="font-bold text-[#EF4444] group-hover:scale-105 transition-transform">{dynamicMetrics.failedRetried.toLocaleString()}</span>
-                            <span className="text-[#EF4444] text-[11px] font-semibold">{dynamicMetrics.failedPct}%</span>
+                            {dynamicMetrics.failedPct && <span className="text-[#EF4444] text-[11px] font-semibold">{dynamicMetrics.failedPct}%</span>}
                           </div>
                         </div>
                       </div>
@@ -2578,93 +2349,35 @@ export default function SuperAdminPage() {
                           </button>
                         </div>
 
-                        {/* 2 Sparkline metric boxes */}
+                        {/* Rated usage & revenue: no platform-level source yet */}
                         <div className="grid grid-cols-2 gap-2.5 my-3">
-                          <div
-                            onClick={() => {
-                              setModule("billing");
-                              toast.info(`Rated Usage breakdown: ${dynamicMetrics.ratedUsage} (+${dynamicMetrics.ratedUsageGrowth}%)`);
-                            }}
-                            className="p-3 border border-[#E2E8F0] hover:border-[#2563EB]/60 hover:shadow-sm rounded-xl flex flex-col justify-between cursor-pointer transition select-none group"
-                            title="Click to view Rated Usage analytics"
-                          >
-                            <div>
-                              <div className="text-[11px] text-[#64748B] group-hover:text-[#2563EB] transition-colors">Rated Usage</div>
-                              <div className="text-base font-extrabold text-[#0F172A] mt-0.5">{dynamicMetrics.ratedUsage}</div>
-                              <div className="text-[11px] font-bold text-[#16A34A]">↑ +{dynamicMetrics.ratedUsageGrowth}%</div>
+                          {["Rated Usage", "Billable Revenue"].map((label) => (
+                            <div key={label} className="p-3 border border-[#E2E8F0] rounded-xl flex flex-col justify-between">
+                              <div className="text-[11px] text-[#64748B]">{label}</div>
+                              <div className="text-base mt-0.5">
+                                <NoDataSource />
+                              </div>
                             </div>
-                            {/* Dynamic Blue Sparkline SVG */}
-                            <div className="h-6 mt-1 flex items-center justify-center overflow-hidden group-hover:scale-105 transition-transform">
-                              <svg className="w-full h-full text-[#2563EB]" viewBox="0 0 100 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d={dynamicMetrics.usageSparklineD} strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </div>
-                          </div>
-
-                          <div
-                            onClick={() => {
-                              setModule("billing");
-                              toast.info(`Billable Revenue breakdown: ${dynamicMetrics.revenueFormatted} (+${dynamicMetrics.revenueGrowth}%)`);
-                            }}
-                            className="p-3 border border-[#E2E8F0] hover:border-[#16A34A]/60 hover:shadow-sm rounded-xl flex flex-col justify-between cursor-pointer transition select-none group"
-                            title="Click to view Billable Revenue ledger"
-                          >
-                            <div>
-                              <div className="text-[11px] text-[#64748B] leading-tight group-hover:text-[#16A34A] transition-colors">Billable Revenue<br />({dynamicMetrics.timeUnit})</div>
-                              <div className="text-base font-extrabold text-[#0F172A] mt-0.5">{dynamicMetrics.revenueFormatted}</div>
-                              <div className="text-[11px] font-bold text-[#16A34A]">↑ +{dynamicMetrics.revenueGrowth}%</div>
-                            </div>
-                            {/* Dynamic Green Sparkline SVG */}
-                            <div className="h-6 mt-1 overflow-hidden group-hover:scale-105 transition-transform">
-                              <svg className="w-full h-full text-[#16A34A]" viewBox="0 0 100 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d={dynamicMetrics.revenueSparklineD} strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </div>
-                          </div>
+                          ))}
                         </div>
                       </div>
 
                       {/* 3 Bottom mini cards */}
                       <div className="grid grid-cols-3 gap-2 text-center">
-                        <div
-                          onClick={() => {
-                            setModule("billing");
-                            toast.info(`Upcoming bill runs: ${dynamicMetrics.upcomingBillRuns}. Next scheduled on ${dynamicMetrics.nextBillDate}`);
-                          }}
-                          className="p-2 border border-[#E2E8F0] hover:border-[#2563EB]/60 hover:bg-slate-50/80 rounded-xl flex flex-col justify-between items-center cursor-pointer transition select-none group"
-                          title="Click to view bill run scheduler"
-                        >
-                          <img src="/image/super/icon-mini-calendar.svg" className="w-3.5 h-3.5 mb-1 group-hover:scale-110 transition-transform" alt="" />
-                          <div className="text-[9.5px] text-[#64748B] leading-tight">Upcoming<br />bill runs</div>
-                          <div className="text-sm font-extrabold text-[#0F172A] my-0.5 group-hover:text-[#2563EB]">{dynamicMetrics.upcomingBillRuns}</div>
-                          <div className="text-[8.5px] text-[#64748B]">Next: {dynamicMetrics.nextBillDate}</div>
-                        </div>
-                        <div
-                          onClick={() => {
-                            setModule("billing");
-                            toast.warning(`Investigating ${dynamicMetrics.paymentFailures} payment failures (${dynamicMetrics.paymentFailureRate}% transaction failure rate)`);
-                          }}
-                          className="p-2 border border-[#E2E8F0] hover:border-[#EF4444]/60 hover:bg-red-50/30 rounded-xl flex flex-col justify-between items-center cursor-pointer transition select-none group"
-                          title="Click to view payment exceptions"
-                        >
-                          <img src="/image/super/icon-mini-payment.svg" className="w-3.5 h-3.5 mb-1 group-hover:scale-110 transition-transform" alt="" />
-                          <div className="text-[9.5px] text-[#64748B] leading-tight">Payment<br />failures</div>
-                          <div className="text-sm font-extrabold text-[#EF4444] my-0.5 group-hover:scale-105 transition-transform">{dynamicMetrics.paymentFailures}</div>
-                          <div className="text-[8.5px] text-[#64748B]">{dynamicMetrics.paymentFailureRate}% trans</div>
-                        </div>
-                        <div
-                          onClick={() => {
-                            setModule("billing");
-                            toast.info(`Unbilled exposure ledger: $${dynamicMetrics.unbilledExp}K (+${dynamicMetrics.unbilledGrowth}%)`);
-                          }}
-                          className="p-2 border border-[#E2E8F0] hover:border-[#16A34A]/60 hover:bg-emerald-50/30 rounded-xl flex flex-col justify-between items-center cursor-pointer transition select-none group"
-                          title="Click to view unbilled exposure details"
-                        >
-                          <img src="/image/super/icon-mini-exposure.svg" className="w-3.5 h-3.5 mb-1 group-hover:scale-110 transition-transform" alt="" />
-                          <div className="text-[9.5px] text-[#64748B] leading-tight">Unbilled<br />exposure</div>
-                          <div className="text-sm font-extrabold text-[#0F172A] my-0.5 group-hover:text-[#16A34A]">${dynamicMetrics.unbilledExp}K</div>
-                          <div className="text-[8.5px] font-bold text-[#16A34A]">↑ +{dynamicMetrics.unbilledGrowth}%</div>
-                        </div>
+                        {[
+                          { label: "Upcoming bill runs", icon: "icon-mini-calendar.svg" },
+                          { label: "Payment failures", icon: "icon-mini-payment.svg" },
+                          { label: "Unbilled exposure", icon: "icon-mini-exposure.svg" },
+                        ].map((item) => (
+                          <div key={item.label} className="p-2 border border-[#E2E8F0] rounded-xl flex flex-col justify-between items-center">
+                            <img src={`/image/super/${item.icon}`} className="w-3.5 h-3.5 mb-1" alt="" />
+                            <div className="text-[9.5px] text-[#64748B] leading-tight">{item.label}</div>
+                            <div className="text-sm font-extrabold text-[#94A3B8] my-0.5">—</div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="text-[10.5px] text-[#94A3B8] mt-2">
+                        Billing, payments and usage are tenant-scoped services with no platform-level feed yet.
                       </div>
                     </div>
                   )}
@@ -2697,7 +2410,7 @@ export default function SuperAdminPage() {
                             <th className="py-2.5 font-semibold">Connector</th>
                             <th className="py-2.5 font-semibold">Type</th>
                             <th className="py-2.5 font-semibold">Status</th>
-                            <th className="py-2.5 font-semibold">Latency (P95)</th>
+                            <th className="py-2.5 font-semibold">Timeout</th>
                             <th className="py-2.5"></th>
                           </tr>
                         </thead>
@@ -2770,7 +2483,7 @@ export default function SuperAdminPage() {
                                   </span>
                                 </td>
                                 <td className="py-2.5 text-[#475569] font-mono">
-                                  {conn.timeout_ms ? `${Math.round(conn.timeout_ms / 25)} ms` : "210 ms"}
+                                  {conn.timeout_ms ? `${conn.timeout_ms} ms` : "—"}
                                 </td>
                                 <td className="py-2.5 text-right text-[#94A3B8]">
                                   <img src="/image/super/icon-row-arrow-gray.svg" className="w-3.5 h-3.5 inline" alt="" />
@@ -2799,12 +2512,18 @@ export default function SuperAdminPage() {
 
                       <div className="space-y-2 mt-2 divide-y divide-[#F1F5F9] text-xs">
                         {[
-                          { name: "Core Services", icon: "icon-core-services.svg", status: "Operational", sub: "" },
-                          { name: "Event Bus", icon: "icon-api-gateway.svg", status: "Healthy", sub: "" },
-                          { name: "Databases", icon: "icon-databases.svg", status: "Healthy", sub: "" },
-                          { name: "API Gateway", icon: "icon-api-gateway.svg", status: "Healthy", sub: "" },
-                          { name: "Background Jobs", icon: "icon-background-jobs.svg", status: "Healthy", sub: "" },
-                          { name: "Evidence Ledger", icon: "icon-evidence-sealed.svg", status: "Sealed", sub: "(42s ago)" },
+                          {
+                            name: "Core Services",
+                            icon: "icon-core-services.svg",
+                            status: dynamicMetrics.servicesResponding ? `${dynamicMetrics.servicesResponding} live` : "Probing…",
+                            ok: !!health && degradedServicesCount === 0,
+                          },
+                          {
+                            name: "Evidence Ledger",
+                            icon: "icon-evidence-sealed.svg",
+                            status: !health ? "Probing…" : health.evidence === "live" ? "Live" : health.evidence === "degraded" ? "Degraded" : "Down",
+                            ok: health?.evidence === "live",
+                          },
                         ].map((item) => (
                           <div key={item.name} className="pt-2 flex items-center justify-between">
                             <div className="flex items-center gap-2.5 text-[#0F172A] font-semibold truncate">
@@ -2814,9 +2533,8 @@ export default function SuperAdminPage() {
                               <span className="truncate">{item.name}</span>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="w-2 h-2 rounded-sm bg-[#22C55E]" />
-                              <span className="font-bold text-[#16A34A]">{item.status}</span>
-                              {item.sub && <span className="text-[11px] text-[#64748B] hidden sm:inline">{item.sub}</span>}
+                              <span className={`w-2 h-2 rounded-sm ${item.ok ? "bg-[#22C55E]" : health ? "bg-[#F59E0B]" : "bg-[#CBD5E1]"}`} />
+                              <span className={`font-bold ${item.ok ? "text-[#16A34A]" : health ? "text-[#D97706]" : "text-[#64748B]"}`}>{item.status}</span>
                               <img src="/image/super/icon-row-arrow-gray.svg" className="w-3.5 h-3.5 ml-1" alt="" />
                             </div>
                           </div>
@@ -2876,10 +2594,12 @@ export default function SuperAdminPage() {
                               </div>
                               <div className="text-xs">
                                 <div className="font-bold text-[#0F172A] group-hover:text-[#16A34A] transition-colors">
-                                  All Systems Operating Normally
+                                  {health ? "No Open Platform Items" : "Probing Services…"}
                                 </div>
                                 <div className="text-[#64748B] text-[11px] leading-tight mt-0.5">
-                                  I&apos;ve analysed live telemetry across {tenants.length} onboarded {tenants.length === 1 ? "tenant" : "tenants"}. All {dynamicMetrics.totalServices} microservices, databases, and billing pipelines are running nominally.
+                                  {health
+                                    ? `${dynamicMetrics.servicesResponding} services responding to health probes across ${tenants.length} onboarded ${tenants.length === 1 ? "tenant" : "tenants"}; no suspended tenants, inactive connectors or failed orders.`
+                                    : "Waiting for the first round of /health probes to return."}
                                 </div>
                               </div>
                             </div>
@@ -2895,29 +2615,28 @@ export default function SuperAdminPage() {
                               <span className="w-2 h-2 rounded-full bg-[#22C55E] shrink-0 mt-1" />
                               <div>
                                 <div className="font-bold text-[#0F172A] group-hover:text-[#16A34A] transition-colors">
-                                  Carrier &amp; Service Telemetry (Nominal)
+                                  Tenants &amp; Service Probes
                                 </div>
                                 <div className="text-[11px] text-[#64748B]">
-                                  {activeTenants} active {activeTenants === 1 ? "tenant" : "tenants"} · {dynamicMetrics.subscribersFormatted} subscribers · {dynamicMetrics.availabilityPct} uptime · <span className="text-[#2563EB] font-semibold group-hover:underline">View Telemetry →</span>
+                                  {activeTenants} active {activeTenants === 1 ? "tenant" : "tenants"} · {dynamicMetrics.tenantUsersFormatted} user accounts · {dynamicMetrics.servicesResponding ?? "…"} services responding · <span className="text-[#2563EB] font-semibold group-hover:underline">View Telemetry →</span>
                                 </div>
                               </div>
                             </div>
 
                             <div
                               onClick={() => {
-                                handleVeritasSubmit(undefined, "Audit billing pipeline and upcoming bill runs");
-                                toast.info("Veritas AI is auditing billing status...");
+                                handleVeritasSubmit(undefined, "Review order activation for the focused tenant");
                               }}
                               className="flex items-start gap-2 text-xs cursor-pointer hover:bg-blue-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-blue-100"
-                              title="Click to audit billing pipeline"
+                              title="Click to review order activation"
                             >
                               <span className="w-2 h-2 rounded-full bg-[#3B82F6] shrink-0 mt-1" />
                               <div>
                                 <div className="font-bold text-[#0F172A] group-hover:text-[#2563EB] transition-colors">
-                                  Billing &amp; Fulfilment Pipeline (Nominal)
+                                  Order Fulfilment (Focused Tenant)
                                 </div>
                                 <div className="text-[11px] text-[#64748B]">
-                                  {dynamicMetrics.successRate}% activation success · Next bill run: {dynamicMetrics.nextBillDate} · <span className="text-[#2563EB] font-semibold group-hover:underline">Audit Ledger →</span>
+                                  {dynamicMetrics.successRate ? `${dynamicMetrics.successRate}% activation success` : "No orders yet"} · <span className="text-[#2563EB] font-semibold group-hover:underline">Review Orders →</span>
                                 </div>
                               </div>
                             </div>
@@ -2957,7 +2676,7 @@ export default function SuperAdminPage() {
                                 <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0 mt-1" />
                                 <div>
                                   <div className="font-bold text-[#0F172A] group-hover:text-[#EF4444] transition-colors">Carrier activation retries ({dynamicMetrics.failedRetried})</div>
-                                  <div className="text-[11px] text-[#64748B]">Impact: {dynamicMetrics.ordersAffected} orders affected · <span className="text-[#2563EB] font-semibold group-hover:underline">Run Diagnosis →</span></div>
+                                  <div className="text-[11px] text-[#64748B]">Impact: {dynamicMetrics.failedRetried} orders affected · <span className="text-[#2563EB] font-semibold group-hover:underline">Run Diagnosis →</span></div>
                                 </div>
                               </div>
                             )}
@@ -2983,7 +2702,7 @@ export default function SuperAdminPage() {
                               <div
                                 onClick={() => {
                                   handleVeritasSubmit(undefined, `Investigate service degradation on ${dynamicMetrics.downServices + dynamicMetrics.degradedServices} microservices`);
-                                  toast.warning("Veritas AI is analyzing microservice latency...");
+                                  toast.warning("Veritas AI is analyzing degraded services...");
                                 }}
                                 className="flex items-start gap-2 text-xs cursor-pointer hover:bg-amber-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-amber-100"
                                 title="Click to analyze degraded services"
@@ -2991,7 +2710,7 @@ export default function SuperAdminPage() {
                                 <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0 mt-1" />
                                 <div>
                                   <div className="font-bold text-[#0F172A] group-hover:text-[#D97706] transition-colors">Service Degradation ({dynamicMetrics.downServices + dynamicMetrics.degradedServices})</div>
-                                  <div className="text-[11px] text-[#64748B]">Impact: Microservice latency elevated · <span className="text-[#2563EB] font-semibold group-hover:underline">Inspect Services →</span></div>
+                                  <div className="text-[11px] text-[#64748B]">Impact: /health probe not live · <span className="text-[#2563EB] font-semibold group-hover:underline">Inspect Services →</span></div>
                                 </div>
                               </div>
                             )}
@@ -3008,7 +2727,7 @@ export default function SuperAdminPage() {
                                 <span className="w-2 h-2 rounded-full bg-[#F97316] shrink-0 mt-1" />
                                 <div>
                                   <div className="font-bold text-[#0F172A] group-hover:text-[#D97706] transition-colors">Partner Connectors ({nonActiveConnectorsCount})</div>
-                                  <div className="text-[11px] text-[#64748B]">Impact: Connector latency elevated · <span className="text-[#2563EB] font-semibold group-hover:underline">Inspect Connectors →</span></div>
+                                  <div className="text-[11px] text-[#64748B]">Impact: not ACTIVE or CERTIFIED · <span className="text-[#2563EB] font-semibold group-hover:underline">Inspect Connectors →</span></div>
                                 </div>
                               </div>
                             )}
@@ -3074,26 +2793,16 @@ export default function SuperAdminPage() {
                       <span>Global Operations</span>
                     </div>
                     <div>
-                      Region: <b className="text-[#0F172A]">US-West (primary)</b>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-                      Environment: <b className="text-[#0F172A]">Production</b>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-                      Data: <b className="text-[#0F172A]">Live (5s ago)</b>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-                      Event Bus: <b className="text-[#0F172A]">Healthy</b>
+                      Last health probe:{" "}
+                      <b className="text-[#0F172A]">
+                        {healthQ.dataUpdatedAt ? new Date(healthQ.dataUpdatedAt).toLocaleTimeString() : "pending"}
+                      </b>
                     </div>
                     <div>
-                      Active Deployment: <b className="text-[#0F172A]">v4.26.9</b>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#22C55E]" />
-                      Failover: <b className="text-[#0F172A]">Standby</b>
+                      Tenant registry refreshed:{" "}
+                      <b className="text-[#0F172A]">
+                        {tenantsQ.dataUpdatedAt ? new Date(tenantsQ.dataUpdatedAt).toLocaleTimeString() : "pending"}
+                      </b>
                     </div>
                   </div>
                   <div className="text-[11px] text-[#94A3B8] font-medium flex items-center gap-1.5">
@@ -3112,8 +2821,8 @@ export default function SuperAdminPage() {
                     <div className="crumb">Govern / <b>Tenants &amp; Operators</b></div>
                     <div className="ptitle">Tenant Registry</div>
                     <div className="psub">
-                      Live from <span className="mono">GET /v1/tenants</span> on identity-tenancy. Subscriber and brand
-                      counts are the service&apos;s own counts, not estimates.
+                      Live from <span className="mono">GET /v1/tenants</span> on identity-tenancy. User (identity
+                      account) and brand counts are the service&apos;s own counts, not estimates.
                     </div>
                   </div>
                   <button className="btn btn-primary" onClick={() => { setOnboardError(null); setFormErrors({}); setOnboardOpen(true); }}>Onboard tenant</button>
@@ -3502,10 +3211,10 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
                 <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
-                  <div className="kpi"><div className="l">Total Rated Usage (MTD)</div><div className="v sm">1.84M GB</div></div>
-                  <div className="kpi"><div className="l">Billable Revenue (MTD)</div><div className="v sm">$18.42M</div></div>
-                  <div className="kpi"><div className="l">Pending Bill Runs</div><div className="v sm">3</div></div>
-                  <div className="kpi"><div className="l">Payment Failure Rate</div><div className="v sm">0.2%</div></div>
+                  <div className="kpi"><div className="l">Total Rated Usage (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Billable Revenue (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Pending Bill Runs</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Payment Failure Rate</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                 </div>
                 <div className="panels">
                   <UnavailablePanel
@@ -3530,9 +3239,9 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
                 <div className="kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
-                  <div className="kpi"><div className="l">eSIM Profiles Available</div><div className="v sm">842,100</div></div>
-                  <div className="kpi"><div className="l">Physical SIM Stock</div><div className="v sm">124,500</div></div>
-                  <div className="kpi"><div className="l">MSISDN Pool Allocated</div><div className="v sm">94.2%</div></div>
+                  <div className="kpi"><div className="l">eSIM Profiles Available</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Physical SIM Stock</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">MSISDN Pool Allocated</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                 </div>
               </section>
             )}
@@ -3550,9 +3259,9 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
                 <div className="kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
-                  <div className="kpi"><div className="l">Unbilled Exposure</div><div className="v sm">$214,000</div></div>
-                  <div className="kpi"><div className="l">Suspended CDRs</div><div className="v sm">0 (0.00%)</div></div>
-                  <div className="kpi"><div className="l">Reconciliation Match</div><div className="v sm">99.98%</div></div>
+                  <div className="kpi"><div className="l">Unbilled Exposure</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Suspended CDRs</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Reconciliation Match</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                 </div>
               </section>
             )}
@@ -3570,9 +3279,9 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
                 <div className="kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
-                  <div className="kpi"><div className="l">Fraud Rules Active</div><div className="v sm">48 Rules</div></div>
-                  <div className="kpi"><div className="l">Flagged Transactions</div><div className="v sm">2 (Low)</div></div>
-                  <div className="kpi"><div className="l">Risk Score Baseline</div><div className="v sm">99.4/100</div></div>
+                  <div className="kpi"><div className="l">Fraud Rules Active</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Flagged Transactions</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Risk Score Baseline</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                 </div>
               </section>
             )}
@@ -3591,15 +3300,15 @@ export default function SuperAdminPage() {
                 </div>
                 <div className="panel">
                   <h3>Veritas AI Operational Copilot</h3>
-                  <p className="psub">Status: Online · Model: Veritas-Telecom-70B · Latency: 42ms · Dynamic Telemetry Active</p>
+                  <p className="psub">Answers are composed in the browser from the live data already loaded on this console.</p>
 
                   {/* Quick Action Chips */}
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                     {[
                       { label: "⚡ Carrier Activation Retries", q: `Investigate carrier activation retries for ${dynamicMetrics.failedRetried} affected orders` },
-                      { label: "💳 Billing Adjustments", q: `Audit unusual billing adjustments of ${dynamicMetrics.billingAdjustmentsFormatted}` },
-                      { label: "🌐 Platform Health Status", q: "Analyze platform health, microservice latency, and carrier gateways" },
-                      { label: "👥 Tenant Registry Telemetry", q: "Summarize active tenants and subscriber growth" },
+                      { label: "💳 Billing Adjustments", q: "Audit billing adjustments" },
+                      { label: "🌐 Platform Health Status", q: "Analyze platform health and service probes" },
+                      { label: "👥 Tenant Registry Telemetry", q: "Summarize active tenants" },
                     ].map((chip) => (
                       <button
                         key={chip.label}
@@ -3687,9 +3396,9 @@ export default function SuperAdminPage() {
                   </div>
                 </div>
                 <div className="kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
-                  <div className="kpi"><div className="l">Active Support Tickets</div><div className="v sm">3 Open</div></div>
-                  <div className="kpi"><div className="l">NOC Response Time</div><div className="v sm">&lt; 2 minutes</div></div>
-                  <div className="kpi"><div className="l">Carrier SLA Adherence</div><div className="v sm">99.99%</div></div>
+                  <div className="kpi"><div className="l">Active Support Tickets</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">NOC Response Time</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
+                  <div className="kpi"><div className="l">Carrier SLA Adherence</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                 </div>
               </section>
             )}
@@ -3708,9 +3417,9 @@ export default function SuperAdminPage() {
                 </div>
                 <div className="panel">
                   <h3>Global Environment</h3>
-                  <div className="kv"><span className="k">Platform Version</span><span className="v mono">v4.26.9</span></div>
-                  <div className="kv"><span className="k">Primary Region</span><span className="v">US-West (primary)</span></div>
-                  <div className="kv"><span className="k">Failover Mode</span><span className="v">Hot-Standby (UK-South)</span></div>
+                  <p className="psub" style={{ margin: "6px 0 0" }}>
+                    Platform version, region and failover mode have no data source yet, so none is shown.
+                  </p>
                 </div>
               </section>
             )}
@@ -4155,15 +3864,15 @@ export default function SuperAdminPage() {
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
               {[
-                { key: "platformHealth", label: "Platform Health Status Card", desc: "Core services availability & uptime" },
-                { key: "activeTenants", label: "Active Tenants KPI Card", desc: "Onboarded tenant statistics and growth" },
-                { key: "totalSubscribers", label: "Total Subscribers KPI Card", desc: "Global subscriber count and daily delta" },
-                { key: "billableRevenue", label: "Billable Revenue Card (MTD)", desc: "Consolidated revenue analytics across tenants" },
+                { key: "platformHealth", label: "Platform Health Status Card", desc: "Services responding to live /health probes" },
+                { key: "activeTenants", label: "Active Tenants KPI Card", desc: "Active and onboarded tenant counts" },
+                { key: "totalSubscribers", label: "Tenant User Accounts KPI Card", desc: "Identity user accounts across all tenants" },
+                { key: "billableRevenue", label: "Billable Revenue Card (MTD)", desc: "No platform-level revenue source yet" },
                 { key: "criticalActions", label: "Critical Actions & Warnings", desc: "High and medium platform escalations" },
-                { key: "actionRequiredBanner", label: "Action Required Banner", desc: "Carrier activation retries & pending approvals" },
-                { key: "tenantsTable", label: "Tenants & Operators Directory", desc: "Live tenant list with charging and provisioning tags" },
-                { key: "fulfilmentGauge", label: "Provisioning & Service Fulfilment", desc: "Activation success gauge and order pipeline" },
-                { key: "chargingSparklines", label: "Charging & Billing Sparklines", desc: "Rated usage and billable trend charts" },
+                { key: "actionRequiredBanner", label: "Action Required Banner", desc: "Failed orders, suspended tenants, non-live services" },
+                { key: "tenantsTable", label: "Tenants & Operators Directory", desc: "Live tenant list with status" },
+                { key: "fulfilmentGauge", label: "Provisioning & Service Fulfilment", desc: "Activation gauge and order pipeline (focused tenant)" },
+                { key: "chargingSparklines", label: "Charging & Billing Panel", desc: "No platform-level billing source yet" },
               ].map((item) => (
                 <label
                   key={item.key}
