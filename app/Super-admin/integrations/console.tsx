@@ -80,7 +80,7 @@ export function TableState({
   if (!loading && !error && !empty) return null;
   return (
     <tr>
-      <td colSpan={colSpan} style={{ textAlign: "center", padding: "36px 12px", fontSize: 12 }}>
+      <td colSpan={colSpan} style={{ textAlign: "center", padding: "20px 12px", fontSize: 12 }}>
         {loading ? (
           <span style={{ opacity: 0.6 }}>Loading…</span>
         ) : error ? (
@@ -193,6 +193,25 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
       {hint && <span style={{ display: "block", fontSize: 11, opacity: 0.65, marginTop: 4 }}>{hint}</span>}
     </label>
   );
+}
+
+/**
+ * Secondary detail behind a small toggle, so a screen leads with what the
+ * operator needs now. Never put a blocking reason or a warning in here.
+ * `open` forces it open (e.g. when a field inside has an error).
+ */
+export function Disclosure({ label, open, children }: { label: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="ix-more" open={open || undefined}>
+      <summary>{label}</summary>
+      <div className="ix-more-b">{children}</div>
+    </details>
+  );
+}
+
+/** One plain-English line under a panel title. */
+export function Lead({ children }: { children: React.ReactNode }) {
+  return <p className="ix-lead">{children}</p>;
 }
 
 /** Key/value line inside a panel. */
