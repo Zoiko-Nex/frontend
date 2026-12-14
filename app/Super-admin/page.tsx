@@ -3766,7 +3766,7 @@ export default function SuperAdminPage() {
                   <div style={{ fontSize: 10, color: "#92400e", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>Temporary Password</div>
                   {/* Hidden unless the operator asks, or the copy below fails. */}
                   {revealCreatedPassword ? (
-                    <div className="mono" style={{ fontSize: 14, fontWeight: 700, color: "#78350f", userSelect: "all" }}>{credentials.adminPassword}</div>
+                    <div className="mono" style={{ fontSize: 14, fontWeight: 700, color: "#78350f", userSelect: "all", whiteSpace: "pre" }}>{credentials.adminPassword}</div>
                   ) : (
                     <div className="mono" aria-label="Temporary password hidden" style={{ fontSize: 14, fontWeight: 700, color: "#78350f" }}>••••••••••••</div>
                   )}
@@ -3785,12 +3785,19 @@ export default function SuperAdminPage() {
                   className="btn btn-xs"
                   style={{ background: "#d97706", color: "#ffffff", border: "none", cursor: "pointer", padding: "4px 8px", borderRadius: 4, fontWeight: 600 }}
                   onClick={() => {
+                    const copyFailed = () => {
+                      setRevealCreatedPassword(true);
+                      toast.error("Copy failed. The password is shown so you can copy it by hand.");
+                    };
+                    // navigator.clipboard is undefined outside a secure context (plain HTTP),
+                    // where calling writeText would throw before any promise exists.
+                    if (!navigator.clipboard?.writeText) {
+                      copyFailed();
+                      return;
+                    }
                     navigator.clipboard.writeText(credentials.adminPassword).then(
                       () => toast.success("Password copied"),
-                      () => {
-                        setRevealCreatedPassword(true);
-                        toast.error("Copy failed. The password is shown so you can copy it by hand.");
-                      },
+                      copyFailed,
                     );
                   }}
                 >
