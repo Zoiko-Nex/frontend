@@ -21,7 +21,7 @@ import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { errMessage, shortId } from "@/lib/admin/envelope";
 import { tenantTransitionsFor, type Transition } from "@/lib/admin/transitions";
 import IntegrationsModule from "./integrations/IntegrationsModule";
-import { Chip, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
+import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
 import { sendTenantOnboardingEmail } from "@/app/actions/sendTenantOnboardingEmail";
 import "./super-admin.css";
 import type { Connector } from "@/lib/admin/integration";
@@ -731,6 +731,17 @@ export default function SuperAdminPage() {
       return copy;
     });
     toast.success("Generated 16-character secure password");
+  };
+
+  // Opens Integrations on one tenant. The integrations screen reads its tenant
+  // from the URL (?tenant=), so set it there, clearing any connector left open.
+  const openIntegrationsFor = (tenantId: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tenant", tenantId);
+    url.searchParams.delete("connector");
+    url.searchParams.delete("step");
+    window.history.replaceState(null, "", url);
+    setModule("integrations");
   };
 
   // Opening the onboarding form starts it with a generated temporary password
@@ -2839,14 +2850,13 @@ export default function SuperAdminPage() {
 
             {/* ─── Tenants ───────────────────────────────────────────────────── */}
             {module === "tenants" && (
-              <section className="module active">
+              <section className="module active ix">
                 <div className="headrow">
                   <div>
                     <div className="crumb">Govern / <b>Tenants &amp; Operators</b></div>
                     <div className="ptitle">Tenant Registry</div>
                     <div className="psub">
-                      Live from <span className="mono">GET /v1/tenants</span> on identity-tenancy. User (identity
-                      account) and brand counts are the service&apos;s own counts, not estimates.
+                      Every tenant on the platform. Inspect one to see its users and audit trail, or open its integrations.
                     </div>
                   </div>
                   <button className="btn btn-primary" onClick={openOnboard}>Onboard tenant</button>
@@ -2882,26 +2892,26 @@ export default function SuperAdminPage() {
                           </td>
                           <td><StatusChip status={t.status} /></td>
                           <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => { setFocusTenant(t.tenant_id); setModule("identity"); }}
-                            >
-                              Inspect
-                            </button>
-                            {tenantTransitionsFor(t.status).map((tr) => (
+                            <div style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end" }}>
                               <button
-                                key={tr.action}
-                                className={`btn btn-sm ${tr.destructive ? "btn-danger" : "btn-ghost"}`}
-                                onClick={() => setStatusFor({ tenant: t, transition: tr })}
+                                className="btn btn-sec btn-sm"
+                                onClick={() => { setFocusTenant(t.tenant_id); setModule("identity"); }}
                               >
-                                {tr.label}
+                                Inspect
                               </button>
-                            ))}
-                            {tenantTransitionsFor(t.status).length === 0 && (
-                              <span style={{ fontSize: 12, paddingLeft: 8, color: "var(--ink-faint)" }}>
-                                No further action
-                              </span>
-                            )}
+                              <button className="btn btn-ghost btn-sm" onClick={() => openIntegrationsFor(t.tenant_id)}>
+                                Integrations
+                              </button>
+                              {tenantTransitionsFor(t.status).map((tr) => (
+                                <button
+                                  key={tr.action}
+                                  className={`btn btn-sm ${tr.destructive ? "btn-danger" : "btn-ghost"}`}
+                                  onClick={() => setStatusFor({ tenant: t, transition: tr })}
+                                >
+                                  {tr.label}
+                                </button>
+                              ))}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -2913,25 +2923,27 @@ export default function SuperAdminPage() {
 
             {/* ─── Identity drill-down ───────────────────────────────────────── */}
             {module === "identity" && (
-              <section className="module active">
+              <section className="module active ix">
                 <div className="headrow">
                   <div>
                     <div className="crumb">Govern / <b>Identity &amp; Access</b></div>
                     <div className="ptitle">Tenant Identity Inspector</div>
-                    <div className="psub">
-                      Reads identity-tenancy on behalf of the selected tenant using the platform-admin{" "}
-                      <span className="mono">X-Tenant-ID</span> override. This is a genuine cross-tenant view.
-                    </div>
+                    <div className="psub">Users, roles and audit trail of the selected tenant.</div>
                   </div>
-                  <TenantPicker tenants={tenants} value={focusTenant} onChange={setFocusTenant} />
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setModule("tenants")}>← All tenants</button>
+                    {focusTenant && (
+                      <button className="btn btn-sec btn-sm" onClick={() => openIntegrationsFor(focusTenant)}>Integrations</button>
+                    )}
+                    <TenantPicker tenants={tenants} value={focusTenant} onChange={setFocusTenant} />
+                  </div>
                 </div>
 
                 {!focusTenant ? (
                   <div className="empty">Select a tenant to inspect.</div>
                 ) : (
                   <>
-                    <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
-                      <div className="kpi"><div className="l">Tenant</div><div className="v sm">{focus?.name ?? "—"}</div></div>
+                    <div className="kpis" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
                       <div className="kpi"><div className="l">Users</div><div className="v sm">{usersQ.isLoading ? "…" : (usersQ.data?.length ?? 0)}</div></div>
                       <div className="kpi"><div className="l">Roles</div><div className="v sm">{rolesQ.isLoading ? "…" : (rolesQ.data?.length ?? 0)}</div></div>
                       <div className="kpi"><div className="l">Audit events</div><div className="v sm">{auditQ.isLoading ? "…" : (auditQ.data?.length ?? 0)}</div></div>
@@ -2972,9 +2984,7 @@ export default function SuperAdminPage() {
                       </table>
                     </div>
 
-                    <div className="sectitle">
-                      Audit trail <span className="mono">tamper-evident hash chain · verified server-side on read</span>
-                    </div>
+                    <div className="sectitle">Audit trail</div>
                     <div className="tablewrap">
                       <table>
                         <thead><tr><th>Time (UTC)</th><th>Event</th><th>Actor</th><th>Type</th><th>Client IP</th></tr></thead>
@@ -3456,7 +3466,7 @@ export default function SuperAdminPage() {
       {onboardOpen && (
         <Modal
           title="Onboard a tenant"
-          subtitle="Provisions the tenant and its primary brand, then sets up the administrator account with automated credential dispatch."
+          subtitle="Creates the tenant, its first brand and an administrator account."
           onClose={() => {
             setOnboardError(null);
             setFormErrors({});
@@ -3504,10 +3514,14 @@ export default function SuperAdminPage() {
                 }}
                 placeholder="nova-cellular.zoikonex.com"
                 error={formErrors.domain_suffix}
-                helpText="Subdomain for portal. Filled from the tenant name until you edit it."
+                helpText="Portal address. Filled from the tenant name until you edit it."
               />
             </div>
 
+            <Disclosure
+              label={`Brand: ${form.brand_name || "not set"}${form.brand_code ? ` (${form.brand_code})` : ""} · change`}
+              open={!!(formErrors.brand_name || formErrors.brand_code)}
+            >
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <LabeledInput
                 label="Brand name"
@@ -3532,15 +3546,12 @@ export default function SuperAdminPage() {
                 }}
                 placeholder="nova-cellular"
                 error={formErrors.brand_code}
-                helpText="Brand name and code follow the tenant name until you edit them."
               />
             </div>
+            </Disclosure>
 
-            <div style={{ borderTop: "1px solid var(--line, #e2e8f0)", paddingTop: 10, marginTop: 2 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                <span className="sectitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "var(--ink, #0f172a)" }}>Tenant Administrator Account</span>
-                <span style={{ fontSize: 11, color: "var(--muted, #64748b)" }}>Initial admin credentials</span>
-              </div>
+            <div style={{ borderTop: "1px solid var(--line, #e2e8f0)", paddingTop: 12, marginTop: 2 }}>
+              <span className="sectitle" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "var(--ink, #0f172a)" }}>Administrator</span>
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -3612,13 +3623,13 @@ export default function SuperAdminPage() {
                     type="button"
                     className="btn btn-ghost btn-xs"
                     onClick={generateSecurePassword}
-                    style={{ fontSize: 11, color: "#0284c7", fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #bae6fd", borderRadius: 6, background: "#f0f9ff" }}
+                    style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #cbd5e1", borderRadius: 6 }}
                   >
-                    Generate Password
+                    Generate
                   </button>
                 </div>
               }
-              helpText="Must be at least 12 characters. The user will be required to change it on first login."
+              helpText="At least 12 characters. The administrator must change it at first sign-in."
             />
 
             <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", background: "var(--card-subtle, #f8fafc)", padding: "10px 14px", borderRadius: 8, border: "1px solid var(--line, #e2e8f0)", marginTop: 2 }}>
@@ -3635,7 +3646,7 @@ export default function SuperAdminPage() {
                 </div>
                 <div style={{ color: "var(--muted, #64748b)", fontSize: 11 }}>
                   {canEmailCredentials
-                    ? "Automatically sends branded welcome email with portal URL, username, and temporary password."
+                    ? "Sends a welcome email with the portal address, username and temporary password."
                     : "Type the administrator's real email above to enable this. The suggested address is only a guess."}
                 </div>
               </div>
