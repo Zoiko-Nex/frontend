@@ -211,24 +211,24 @@ export const KYC_DOCUMENT_TRANSITIONS: TransitionTable = {
 };
 
 /**
- * Invoice lifecycle. The domain table is
- * DRAFT → {PENDING_APPROVAL, CANCELLED}, PENDING_APPROVAL → {ISSUED, CANCELLED},
- * ISSUED → {CANCELLED} — but there is no HTTP route for the DRAFT →
- * PENDING_APPROVAL hop. `POST /v1/invoices/{id}/issue` auto-submits a DRAFT and
- * then issues it in one transaction (usecase.go IssueInvoice), so the console
- * offers ISSUE directly from DRAFT. Offering a separate "submit" would call a
- * route that does not exist.
+ * Invoice lifecycle: DRAFT → {PENDING_APPROVAL, CANCELLED},
+ * PENDING_APPROVAL → {ISSUED, CANCELLED}, ISSUED → {CANCELLED}.
+ *
+ * Issuing is maker-checker (backend #109): one user submits a DRAFT with
+ * `POST /v1/invoices/{id}/submit`, and a different user issues it with
+ * `POST /v1/invoices/{id}/issue`. The backend refuses to issue a DRAFT (422)
+ * and refuses the submitter as issuer (403 SELF_APPROVAL).
  *
  * There is no edit path out of ISSUED by design (ZN-ADR-012): a wrong amount is
  * corrected with a credit or debit note, never by mutating the invoice.
  */
 export const INVOICE_TRANSITIONS: TransitionTable = {
   DRAFT: [
-    { action: "ISSUE", label: "Issue invoice" },
+    { action: "SUBMIT", label: "Submit for approval" },
     { action: "CANCEL", label: "Cancel", destructive: true },
   ],
   PENDING_APPROVAL: [
-    { action: "ISSUE", label: "Issue invoice" },
+    { action: "ISSUE", label: "Approve & issue" },
     { action: "CANCEL", label: "Cancel", destructive: true },
   ],
   ISSUED: [{ action: "CANCEL", label: "Cancel & reissue", destructive: true }],

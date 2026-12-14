@@ -10,6 +10,7 @@
 
 import { getService, serviceBaseUrl, type ServiceDef } from "./services";
 import { getSession, setSession, clearSession, decodeJwt, type AdminSession } from "./session";
+import { readProxyEnvelope } from "@/lib/proxy-envelope";
 
 /** The platform's standard error envelope (CLAUDE.md §9). */
 export interface ApiError {
@@ -124,8 +125,7 @@ async function tryRefresh(session: AdminSession): Promise<AdminSession | null> {
         body: { refresh_token: session.refreshToken }
       }),
     });
-    if (!res.ok) return null;
-    const proxyData = await res.json();
+    const proxyData = await readProxyEnvelope(res);
     if (!proxyData.ok || !proxyData.data?.access_token) return null;
     
     const body = proxyData.data;
@@ -172,8 +172,7 @@ async function request<T>(method: string, serviceKey: string, path: string, body
       }),
       signal: opts.signal,
     });
-    if (!res.ok) throw new Error("Proxy failed");
-    return res.json();
+    return readProxyEnvelope(res);
   };
 
   let proxyPayload: { status: number, ok: boolean, data: any };

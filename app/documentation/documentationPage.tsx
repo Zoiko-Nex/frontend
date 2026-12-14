@@ -40,7 +40,7 @@ export default function DocumentationPage() {
                                 { title: 'API Reference', desc: 'Integrate core services', icon: 'Icon10.svg', href: '/api-reference' },
                                 { title: 'Compliance', desc: 'Sovereign audit trails', icon: 'Icon11.svg', href: '/evidence' },
                                 { title: 'Architectures', desc: 'Deployment blueprints', icon: 'Icon12.svg', href: '/platform-architecture' },
-                                { title: 'Integrations', desc: 'Connect legacy systems', icon: 'Icon13.svg', href: '/hybrid' }
+                                { title: 'Integrations', desc: 'Connect legacy systems', icon: 'Icon13.svg', href: '/Hybrid' }
                             ].map((item, i) => (
                                 <Link href={item.href} key={i} className="p-5 bg-[#171821] border border-[#23242e] flex flex-col gap-3 hover:border-[#383a48] transition-colors cursor-pointer rounded-sm">
                                     <div className="w-5 h-5 flex items-center justify-start">

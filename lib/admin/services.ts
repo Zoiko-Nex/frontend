@@ -101,7 +101,8 @@ const SERVICE_BASE_URLS: Record<string, string | undefined> = {
   NEXT_PUBLIC_SVC_REQUEST_FORMS: process.env.NEXT_PUBLIC_SVC_REQUEST_FORMS,
 };
 
-const PORT_TO_LIVE_URL: Record<number, string> = {
+/** Deployed host for each known service port. Ports not listed here are not services. */
+export const PORT_TO_LIVE_URL: Record<number, string> = {
   8080: "https://identity.api.zoikonex.com",
   8081: "https://customer.api.zoikonex.com",
   8082: "https://catalogue.api.zoikonex.com",
@@ -123,8 +124,13 @@ const PORT_TO_LIVE_URL: Record<number, string> = {
   8099: "https://forms.api.zoikonex.com",
 };
 
-/** Resolve a service's base URL from its NEXT_PUBLIC env var, falling back to the live domain or localhost. */
+/**
+ * Resolve a service's base URL from its NEXT_PUBLIC env var, falling back to the
+ * deployed domain. There is no localhost fallback: a service with neither is a
+ * configuration error and fails loudly instead of quietly calling the wrong host.
+ */
 export function serviceBaseUrl(svc: ServiceDef): string {
-  const fromEnv = SERVICE_BASE_URLS[svc.envVar];
-  return fromEnv || PORT_TO_LIVE_URL[svc.port] || `http://localhost:${svc.port}`;
+  const url = SERVICE_BASE_URLS[svc.envVar] || PORT_TO_LIVE_URL[svc.port];
+  if (!url) throw new Error(`No base URL for service "${svc.key}": set ${svc.envVar}.`);
+  return url;
 }

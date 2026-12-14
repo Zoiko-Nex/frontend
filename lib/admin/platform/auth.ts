@@ -22,6 +22,7 @@
 
 import { decodeJwt } from "../session";
 import { ApiException } from "../client";
+import { readProxyEnvelope } from "@/lib/proxy-envelope";
 import { SUPER_ADMIN_HOST, isSuperAdminHost } from "./host";
 import {
   getPlatformSession,
@@ -59,8 +60,11 @@ async function proxy(method: string, path: string, opts: { headers?: Record<stri
   } catch {
     throw new ApiException(502, { code: "SERVICE_UNREACHABLE", message: "Backend service unreachable via proxy.", retryable: true });
   }
-  if (!res.ok) throw new ApiException(502, { code: "SERVICE_UNREACHABLE", message: "Proxy request failed.", retryable: true });
-  return res.json();
+  try {
+    return await readProxyEnvelope(res);
+  } catch {
+    throw new ApiException(502, { code: "SERVICE_UNREACHABLE", message: "Proxy request failed.", retryable: true });
+  }
 }
 
 async function resolvePlatformTenantId(email?: string): Promise<string> {

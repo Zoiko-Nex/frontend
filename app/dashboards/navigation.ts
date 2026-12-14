@@ -80,17 +80,6 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
         keywords: ["commercials", "billing and commercials", "summary", "totals", "revenue"],
       },
-      {
-        label: "Deployment",
-        tabKey: "Deployment",
-        iconPath: "/image/dashboard/checkbox-list.svg",
-        summary: "How this tenant is deployed and what is enabled for it.",
-        steps: [
-          "Confirm the region and deployment model before raising an infrastructure ticket.",
-          "Use this to answer where your data lives without leaving the console.",
-        ],
-        keywords: ["region", "environment", "infrastructure", "hosting"],
-      },
     ],
   },
   {
@@ -331,18 +320,6 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["api", "webhook", "integration", "credentials", "keys", "connector", "gateway"],
       },
       {
-        label: "Sandbox / POC",
-        tabKey: "Sandbox",
-        iconPath: "/image/dashboard/code-tags.svg",
-        summary: "Send real API calls from the browser to try a flow before you build against it.",
-        steps: [
-          "Pick a service and an endpoint, then send the request.",
-          "The response is the real backend's -- this is a live call, not a mock.",
-          "Use it to confirm a payload shape before writing the integration.",
-        ],
-        keywords: ["sandbox", "poc", "api client", "try", "test", "playground", "request"],
-      },
-      {
         label: "Documentation",
         tabKey: "Documentation",
         iconPath: "/image/dashboard/document.svg",
@@ -381,17 +358,6 @@ export const NAV_SECTIONS: NavSection[] = [
           "Brands set the context the rest of the console operates in; switch the active brand in the top bar.",
         ],
         keywords: ["settings", "users", "invite", "tenant", "brand", "profile", "admin"],
-      },
-      {
-        label: "Support & Success",
-        tabKey: "Support",
-        iconPath: "/image/dashboard/sidebar-notification.svg",
-        summary: "Raise a ticket and see your support entitlements.",
-        steps: [
-          "Include the screen name and what you expected -- that is what makes a ticket actionable.",
-          "Check your SLA tier before escalating.",
-        ],
-        keywords: ["support", "ticket", "help", "sla", "contact", "success"],
       },
     ],
   },

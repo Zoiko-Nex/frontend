@@ -8,9 +8,13 @@
 import { useMemo } from "react";
 import { AccessControlClient } from "./api";
 import { getSession } from "@/lib/admin/session";
+import { SERVICES, serviceBaseUrl } from "@/lib/admin/services";
 
+// Same resolution as the rest of the admin panel (NEXT_PUBLIC_SVC_IDENTITY, then
+// the deployed identity host). NEXT_PUBLIC_IDENTITY_API_URL is still honoured as
+// an override for existing setups.
 const BASE_URL =
-  process.env.NEXT_PUBLIC_IDENTITY_API_URL ?? "http://localhost:8080";
+  process.env.NEXT_PUBLIC_IDENTITY_API_URL || serviceBaseUrl(SERVICES.identity);
 
 export function useAccessControlClient(): AccessControlClient {
   return useMemo(
