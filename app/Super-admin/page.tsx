@@ -532,6 +532,9 @@ export default function SuperAdminPage() {
   } | null>(null);
   /** The onboarding form's temporary password is masked until the operator asks to see it. */
   const [showTempPassword, setShowTempPassword] = useState(false);
+  // Credentials screen: hidden by default, revealed on request or when copying fails,
+  // so the new admin's password is never left unrecoverable.
+  const [revealCreatedPassword, setRevealCreatedPassword] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSentSuccess, setEmailSentSuccess] = useState(false);
   const [emailPreviewModalOpen, setEmailPreviewModalOpen] = useState(false);
@@ -860,6 +863,7 @@ export default function SuperAdminPage() {
       setFormErrors({});
       qc.invalidateQueries({ queryKey: ["platform", "tenants"] });
       if (res.adminCreated) {
+        setRevealCreatedPassword(false);
         setCredentials({
           tenantName: res.tenantName,
           tenantId: res.tenant_id,
@@ -3760,22 +3764,39 @@ export default function SuperAdminPage() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#fef3c7", padding: "8px 12px", borderRadius: 6, border: "1px solid #fde68a" }}>
                 <div>
                   <div style={{ fontSize: 10, color: "#92400e", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>Temporary Password</div>
-                  {/* Not shown again here: it was visible (on request) in the form, and
-                      the copy button below is the only way to take it from this screen. */}
-                  <div className="mono" aria-label="Temporary password hidden" style={{ fontSize: 14, fontWeight: 700, color: "#78350f" }}>••••••••••••</div>
+                  {/* Hidden unless the operator asks, or the copy below fails. */}
+                  {revealCreatedPassword ? (
+                    <div className="mono" style={{ fontSize: 14, fontWeight: 700, color: "#78350f", userSelect: "all" }}>{credentials.adminPassword}</div>
+                  ) : (
+                    <div className="mono" aria-label="Temporary password hidden" style={{ fontSize: 14, fontWeight: 700, color: "#78350f" }}>••••••••••••</div>
+                  )}
                 </div>
+                <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  aria-pressed={revealCreatedPassword}
+                  onClick={() => setRevealCreatedPassword((v) => !v)}
+                  style={{ fontSize: 11 }}
+                >
+                  {revealCreatedPassword ? "Hide" : "Show"}
+                </button>
                 <button
                   className="btn btn-xs"
                   style={{ background: "#d97706", color: "#ffffff", border: "none", cursor: "pointer", padding: "4px 8px", borderRadius: 4, fontWeight: 600 }}
                   onClick={() => {
                     navigator.clipboard.writeText(credentials.adminPassword).then(
                       () => toast.success("Password copied"),
-                      () => toast.error("Copy failed"),
+                      () => {
+                        setRevealCreatedPassword(true);
+                        toast.error("Copy failed. The password is shown so you can copy it by hand.");
+                      },
                     );
                   }}
                 >
                   Copy Password
                 </button>
+                </div>
               </div>
             </div>
 
