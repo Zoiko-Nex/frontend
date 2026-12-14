@@ -149,25 +149,33 @@ export function CallbacksPanel({ tenant, connector }: { tenant: string; connecto
           <p style={{ fontSize: 13 }}>Current settings are carried to the new endpoint, with any changes typed above applied.</p>
         </Modal>
       )}
-      {created && (
-        <Modal title="Callback URL — copy it now" subtitle="It contains a secret and will not be shown again." dismissible={false}
-          closeLabel="I have stored it" onClose={() => setCreated(null)}>
-          <p className="mono" style={{ wordBreak: "break-all", fontSize: 12, padding: 10, background: "var(--bg2, #f1f5f9)", borderRadius: 6, userSelect: "all" }}>
-            {created.url ?? created.url_path}
-          </p>
-          {!created.url && <p style={{ fontSize: 12 }}>Prefix it with the public https address MVNOC reaches us on (PUBLIC_CALLBACK_BASE_URL is not set).</p>}
-          <button type="button" className="btn btn-primary btn-sm" onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(created.url ?? created.url_path);
-              toast.success("Copied to the clipboard");
-            } catch {
-              toast.error("The browser refused clipboard access — select the URL above and copy it by hand.");
-            }
-          }}>
-            Copy
-          </button>
-        </Modal>
-      )}
+      {created && <CallbackUrlDialog created={created} onClose={() => setCreated(null)} />}
     </div>
+  );
+}
+
+/**
+ * Shows a newly created callback URL once. It carries a secret: keep it only in
+ * the caller's state until this closes, and never log it.
+ */
+export function CallbackUrlDialog({ created, onClose }: { created: CreatedCallbackEndpoint; onClose: () => void }) {
+  return (
+    <Modal title="Callback URL — copy it now" subtitle="It contains a secret and will not be shown again." dismissible={false}
+      closeLabel="I have stored it" onClose={onClose}>
+      <p className="mono" style={{ wordBreak: "break-all", fontSize: 12, padding: 10, background: "var(--bg2, #f1f5f9)", borderRadius: 6, userSelect: "all" }}>
+        {created.url ?? created.url_path}
+      </p>
+      {!created.url && <p style={{ fontSize: 12 }}>Prefix it with the public https address MVNOC reaches us on (PUBLIC_CALLBACK_BASE_URL is not set).</p>}
+      <button type="button" className="btn btn-primary btn-sm" onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(created.url ?? created.url_path);
+          toast.success("Copied to the clipboard");
+        } catch {
+          toast.error("The browser refused clipboard access — select the URL above and copy it by hand.");
+        }
+      }}>
+        Copy
+      </button>
+    </Modal>
   );
 }

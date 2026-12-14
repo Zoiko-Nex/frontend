@@ -20,6 +20,11 @@ export interface ProviderPreset {
    * POST …/reference-data/apply. Set it only when that directory exists.
    */
   shipsReferenceData?: boolean;
+  /**
+   * The provider's login endpoint for a JWT_PASSWORD_GRANT credential. The
+   * credential form pre-fills it; the operator still sees and can change it.
+   */
+  loginUrl?: string;
   fields: {
     provider_name: string;
     connector_type: string;
@@ -35,9 +40,10 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "nexus",
     label: "MVNOC Nexus (T-Mobile US)",
-    source: "ZN-INT-IDD-001 header and §9 (timeout); no provider sandbox, so UAT runs on registered test SIMs (§15)",
+    source: "ZN-INT-IDD-001 header, §3 (login) and §9 (timeout); no provider sandbox, so UAT runs on registered test SIMs (§15)",
     namePrefix: "Nexus",
     shipsReferenceData: true,
+    loginUrl: "https://api.nexus.mvnoc.ai/auth/login",
     fields: {
       provider_name: "nexus",
       connector_type: "MVNE_PLATFORM",
@@ -55,10 +61,18 @@ export function findPreset(id: string): ProviderPreset | undefined {
 }
 
 /**
+ * The preset whose provider_name matches a registered connector's. Matches the
+ * backend, which lower-cases and trims provider_name.
+ */
+export function presetForProvider(providerName: string): ProviderPreset | undefined {
+  const name = providerName.trim().toLowerCase();
+  return PROVIDER_PRESETS.find((p) => p.fields.provider_name === name);
+}
+
+/**
  * True when the integration service ships reference data for this connector's
  * provider. Matches the backend, which lower-cases and trims provider_name.
  */
 export function shipsReferenceData(providerName: string): boolean {
-  const name = providerName.trim().toLowerCase();
-  return PROVIDER_PRESETS.some((p) => p.shipsReferenceData && p.fields.provider_name === name);
+  return !!presetForProvider(providerName)?.shipsReferenceData;
 }

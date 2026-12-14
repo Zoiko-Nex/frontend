@@ -222,8 +222,10 @@ export function useVocabulary() {
 }
 
 /**
- * A select whose options are one list from the backend vocabulary. It starts
- * unselected: the operator chooses, nothing is defaulted on their behalf.
+ * A select whose options are one list from the backend vocabulary. It shows
+ * only the value its caller holds: unselected unless the caller preselected a
+ * value, which the operator then sees and can change. Nothing is defaulted
+ * server-side.
  */
 export function VocabSelect({ list, value, onChange, label, style }: {
   list: keyof ConnectorVocabulary;

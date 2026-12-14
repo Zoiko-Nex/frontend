@@ -6,7 +6,18 @@ import { toast } from "sonner";
 
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
-import { Field, KV, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
+import { Field, KV, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle, useVocabulary } from "../console";
+import { presetForProvider } from "../providerPresets";
+
+/**
+ * The credential environment a connector's UAT mode implies: a provider with no
+ * sandbox runs UAT on its production credential. Only a preselection: the
+ * operator sees it in the form and can change it before storing.
+ */
+const ENVIRONMENT_FOR_UAT_MODE: Record<string, string> = {
+  PRODUCTION_TEST_SUBSCRIBERS: "PRODUCTION",
+  PROVIDER_SANDBOX: "SANDBOX",
+};
 
 export const TOPOLOGY: { key: keyof Connector; label: string }[] = [
   { key: "tenancy_mode", label: "Tenancy mode" },
@@ -97,7 +108,12 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
   const creds = useQuery({ queryKey: key, queryFn: () => integrationApi.listCredentials(tenant, connector.connector_id) });
 
   const isJwt = connector.auth_type === "JWT_PASSWORD_GRANT";
-  const [form, setForm] = useState({ environment: "", username: "", password: "", login_url: "", value: "" });
+  const vocab = useVocabulary();
+  const impliedEnvironment = ENVIRONMENT_FOR_UAT_MODE[connector.uat_mode] ?? "";
+  const templateLoginUrl = presetForProvider(connector.provider_name)?.loginUrl ?? "";
+  const [form, setForm] = useState(() => ({
+    environment: impliedEnvironment, username: "", password: "", login_url: isJwt ? templateLoginUrl : "", value: "",
+  }));
   const [revoke, setRevoke] = useState<{ id: string; compromised: boolean } | null>(null);
   const [note, setNote] = useState("");
 
@@ -128,7 +144,9 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
 
   // Why "Store credential" is disabled, in the order the form is filled in.
   const missing: string[] = [];
-  if (!form.environment) missing.push("choose an environment");
+  // The select shows a value only once it is among the loaded options, so an
+  // environment not yet visible there is never sent.
+  if (!form.environment || !(vocab.data?.environments ?? []).includes(form.environment)) missing.push("choose an environment");
   if (isJwt) {
     if (!form.username.trim()) missing.push("enter the username");
     if (!form.password) missing.push("enter the password");
@@ -175,14 +193,17 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
 
       <div className="sectitle" style={{ marginTop: 14 }}>Submit or rotate</div>
       <form onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate(); }} autoComplete="off">
-        <Field label="Environment" hint={connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS" ? "This provider has no sandbox: UAT uses the production credential." : undefined}>
+        <Field label="Environment" hint={[
+          connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS" ? "This provider has no sandbox: UAT uses the production credential." : "",
+          impliedEnvironment && form.environment === impliedEnvironment ? `Preselected from UAT mode ${connector.uat_mode}; change it if this credential is for another environment.` : "",
+        ].filter(Boolean).join(" ") || undefined}>
           <VocabSelect list="environments" style={inputStyle} value={form.environment} onChange={(v) => setForm({ ...form, environment: v })} />
         </Field>
         {isJwt ? (
           <>
             <Field label="Username"><input style={inputStyle} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
             <Field label="Password"><input style={inputStyle} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
-            <Field label="Login URL" hint="Must be https — the password is sent to it on every token refresh.">
+            <Field label="Login URL" hint={`Must be https — the password is sent to it on every token refresh.${templateLoginUrl && form.login_url === templateLoginUrl ? ` Filled from the ${connector.provider_name} template; check it.` : ""}`}>
               <input style={inputStyle} value={form.login_url} placeholder="https://…/auth/login" onChange={(e) => setForm({ ...form, login_url: e.target.value })} />
             </Field>
           </>
