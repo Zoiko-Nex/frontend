@@ -16,6 +16,15 @@ const EMPTY = {
   merchant_or_payee_role: "", regulated_role: "", data_processing_role: "", revenue_presentation: "", arrangement_version: "",
 };
 
+const ONLY_PRESET: ProviderPreset | undefined = PROVIDER_PRESETS.length === 1 ? PROVIDER_PRESETS[0] : undefined;
+
+/** The fields shown as a select, keyed to the vocabulary list their options come from. */
+const SELECTS = {
+  connector_type: "connector_types", auth_type: "auth_types", uat_mode: "uat_modes", tenancy_mode: "tenancy_modes",
+  credential_scope: "credential_scopes", merchant_or_payee_role: "merchant_or_payee_roles",
+  data_processing_role: "data_processing_roles", revenue_presentation: "revenue_presentations",
+} as const;
+
 /**
  * Registers a connector in the selected tenant. Every option comes from the
  * backend's vocabulary — the wizard this replaces offered tenancy modes the
@@ -31,8 +40,12 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
   onCreated: (connectorId: string) => void;
 }) {
   const vocab = useVocabulary();
-  const [f, setF] = useState(EMPTY);
-  const [presetId, setPresetId] = useState("");
+  // With exactly one known provider, its template is preselected: the operator
+  // sees every value it fills and can switch to "Other provider".
+  const [f, setF] = useState(() => ONLY_PRESET
+    ? { ...EMPTY, ...ONLY_PRESET.fields, connector_name: `${ONLY_PRESET.namePrefix} — ${tenantName}` }
+    : EMPTY);
+  const [presetId, setPresetId] = useState(ONLY_PRESET?.id ?? "");
   const [registrationKey] = useState(() => platformApi.uuid());
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -76,7 +89,11 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
   };
   const preset = findPreset(presetId);
 
-  const ready = f.connector_name.trim() && f.provider_name.trim() && f.connector_type && f.auth_type && f.uat_mode;
+  // A select whose value is not among its options shows "— select —", so a
+  // template value the backend does not list would be sent unseen: refuse it.
+  const unlisted = (Object.keys(SELECTS) as (keyof typeof SELECTS)[])
+    .filter((k) => f[k] && vocab.data && !(vocab.data[SELECTS[k]] ?? []).includes(f[k]));
+  const ready = f.connector_name.trim() && f.provider_name.trim() && f.connector_type && f.auth_type && f.uat_mode && unlisted.length === 0;
   const select = (k: keyof typeof EMPTY, options: string[] | undefined) => (
     <select style={inputStyle} value={f[k]} onChange={set(k)}>
       <option value="">— select —</option>
@@ -94,6 +111,11 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
         {register.isPending ? "Registering…" : "Register"}
       </button>}
     >
+      {unlisted.length > 0 && (
+        <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>
+          Not an allowed value, choose another: {unlisted.map((k) => `${k} (${f[k]})`).join(", ")}.
+        </p>
+      )}
       {vocab.error ? <PanelError error={vocab.error} fallback="Could not load the allowed values from integration-ecosystem." /> : null}
       <Field label="Provider template" hint={preset
         ? `Settings filled from ${preset.source}. Check them; any field can still be changed.${keptOwn.length ? ` Kept what you had entered for: ${keptOwn.join(", ")}.` : ""}`

@@ -215,7 +215,7 @@ export interface ReferenceDataApplied {
 
 export interface SeedResult {
   status: "SEEDED" | "PARTIAL";
-  result?: { connector_id: string; registered: string[]; already_present: string[]; failed?: Record<string, string> };
+  result?: { connector_id: string; registered: string[] | null; already_present: string[] | null; failed?: Record<string, string> };
   note?: string;
   error?: string;
 }
