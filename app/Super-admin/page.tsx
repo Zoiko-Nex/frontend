@@ -338,6 +338,41 @@ const TENANT_ACTION_BLURB: Record<string, string> = {
     "Permanently retires this tenant. Archived is a terminal state — it cannot be activated again.",
 };
 
+/**
+ * A 16-character temporary password with at least one upper, lower, digit and
+ * symbol. Cryptographically random (this is a real credential): Math.random()
+ * is predictable and must not generate passwords.
+ */
+function makeSecurePassword(): string {
+  const charsetUpper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const charsetLower = "abcdefghijkmnopqrstuvwxyz";
+  const charsetNumbers = "23456789";
+  const charsetSpecial = "!@#$%^&*()-_=+";
+
+  const randomIndex = (n: number) => {
+    // Rejection sampling, so every index is equally likely.
+    const limit = Math.floor(0x100000000 / n) * n;
+    const buf = new Uint32Array(1);
+    do {
+      crypto.getRandomValues(buf);
+    } while (buf[0] >= limit);
+    return buf[0] % n;
+  };
+  const pick = (set: string) => set[randomIndex(set.length)];
+
+  const chars = [pick(charsetUpper), pick(charsetLower), pick(charsetNumbers), pick(charsetSpecial)];
+  const allChars = charsetUpper + charsetLower + charsetNumbers + charsetSpecial;
+  for (let i = 0; i < 12; i++) {
+    chars.push(pick(allChars));
+  }
+  // Fisher-Yates shuffle, so the guaranteed classes are not always first.
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
+
 export default function SuperAdminPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -688,42 +723,23 @@ export default function SuperAdminPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const generateSecurePassword = () => {
-    const charsetUpper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-    const charsetLower = "abcdefghijkmnopqrstuvwxyz";
-    const charsetNumbers = "23456789";
-    const charsetSpecial = "!@#$%^&*()-_=+";
-
-    // Cryptographically random (this is a real credential). Math.random() is
-    // predictable and must not generate passwords.
-    const randomIndex = (n: number) => {
-      // Rejection sampling, so every index is equally likely.
-      const limit = Math.floor(0x100000000 / n) * n;
-      const buf = new Uint32Array(1);
-      do {
-        crypto.getRandomValues(buf);
-      } while (buf[0] >= limit);
-      return buf[0] % n;
-    };
-    const pick = (set: string) => set[randomIndex(set.length)];
-
-    const chars = [pick(charsetUpper), pick(charsetLower), pick(charsetNumbers), pick(charsetSpecial)];
-    const allChars = charsetUpper + charsetLower + charsetNumbers + charsetSpecial;
-    for (let i = 0; i < 12; i++) {
-      chars.push(pick(allChars));
-    }
-    // Fisher-Yates shuffle, so the guaranteed classes are not always first.
-    for (let i = chars.length - 1; i > 0; i--) {
-      const j = randomIndex(i + 1);
-      [chars[i], chars[j]] = [chars[j], chars[i]];
-    }
-    const shuffled = chars.join("");
-    setForm((f) => ({ ...f, admin_password: shuffled }));
+    const generated = makeSecurePassword();
+    setForm((f) => ({ ...f, admin_password: generated }));
     setFormErrors((prev) => {
       const copy = { ...prev };
       delete copy.admin_password;
       return copy;
     });
     toast.success("Generated 16-character secure password");
+  };
+
+  // Opening the onboarding form starts it with a generated temporary password
+  // (masked, still editable or regenerable), unless one is already there.
+  const openOnboard = () => {
+    setOnboardError(null);
+    setFormErrors({});
+    setForm((f) => (f.admin_password ? f : { ...f, admin_password: makeSecurePassword() }));
+    setOnboardOpen(true);
   };
 
   const validateOnboardForm = (): boolean => {
@@ -779,7 +795,7 @@ export default function SuperAdminPage() {
       name: raw,
       domain_suffix: touched.domain_suffix ? f.domain_suffix : slug ? `${slug}.zoikonex.com` : "",
       brand_name: touched.brand_name ? f.brand_name : raw.trim(),
-      brand_code: touched.brand_code ? f.brand_code : slug ? `${slug}-mobile` : "",
+      brand_code: touched.brand_code ? f.brand_code : slug,
       admin_email: touched.admin_email ? f.admin_email : slug ? `admin@${slug}.com` : "",
       admin_name: touched.admin_name ? f.admin_name : raw.trim() ? `${raw.trim()} Admin` : "",
     }));
@@ -1370,7 +1386,7 @@ export default function SuperAdminPage() {
                         <div className="flex items-center gap-2 px-2 py-1 flex-wrap">
                           <button
                             onClick={() => {
-                              setOnboardOpen(true);
+                              openOnboard();
                               setSearchFocused(false);
                             }}
                             className="px-2.5 py-1 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#0F172A] hover:bg-slate-50 transition cursor-pointer"
@@ -2828,7 +2844,7 @@ export default function SuperAdminPage() {
                       account) and brand counts are the service&apos;s own counts, not estimates.
                     </div>
                   </div>
-                  <button className="btn btn-primary" onClick={() => { setOnboardError(null); setFormErrors({}); setOnboardOpen(true); }}>Onboard tenant</button>
+                  <button className="btn btn-primary" onClick={openOnboard}>Onboard tenant</button>
                 </div>
 
                 <div className="tablewrap">
@@ -3483,7 +3499,7 @@ export default function SuperAdminPage() {
                 }}
                 placeholder="nova-cellular.zoikonex.com"
                 error={formErrors.domain_suffix}
-                helpText="Subdomain for portal"
+                helpText="Subdomain for portal. Filled from the tenant name until you edit it."
               />
             </div>
 
@@ -3509,8 +3525,9 @@ export default function SuperAdminPage() {
                   setForm((f) => ({ ...f, brand_code: v }));
                   if (formErrors.brand_code) setFormErrors((prev) => ({ ...prev, brand_code: "" }));
                 }}
-                placeholder="nova-mobile"
+                placeholder="nova-cellular"
                 error={formErrors.brand_code}
+                helpText="Brand name and code follow the tenant name until you edit them."
               />
             </div>
 
@@ -3592,7 +3609,7 @@ export default function SuperAdminPage() {
                     onClick={generateSecurePassword}
                     style={{ fontSize: 11, color: "#0284c7", fontWeight: 600, padding: "2px 8px", cursor: "pointer", border: "1px solid #bae6fd", borderRadius: 6, background: "#f0f9ff" }}
                   >
-                    ⚡ Generate Password
+                    Generate Password
                   </button>
                 </div>
               }
