@@ -11,6 +11,7 @@
 export interface ProviderPreset {
   id: string;
   label: string;
+  /** Where the values come from, for maintainers. Not shown to operators. */
   source: string;
   /** Suggested connector name; the tenant's name is appended. */
   namePrefix: string;

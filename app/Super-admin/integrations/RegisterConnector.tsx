@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi } from "@/lib/admin/integration";
 import { platformApi } from "@/lib/admin/platform/client";
-import { Field, Modal, PanelError, inputStyle, useVocabulary } from "./console";
+import { Disclosure, Field, Modal, PanelError, inputStyle, useVocabulary } from "./console";
 import { PROVIDER_PRESETS, findPreset, type ProviderPreset } from "./providerPresets";
 
 const EMPTY = {
@@ -104,7 +104,7 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
   return (
     <Modal
       title="Register connector"
-      subtitle={`In tenant ${tenantName}. One connector per parent brand; sub-brands are approved on it later.`}
+      subtitle={`For ${tenantName}. One connector per parent brand.`}
       onClose={onClose}
       maxWidth={720}
       footer={<button type="button" className="btn btn-primary" disabled={!ready || register.isPending || !vocab.data} onClick={() => register.mutate()}>
@@ -117,27 +117,42 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
         </p>
       )}
       {vocab.error ? <PanelError error={vocab.error} fallback="Could not load the allowed values from integration-ecosystem." /> : null}
-      <Field label="Provider template" hint={preset
-        ? `Settings filled from ${preset.source}. Check them; any field can still be changed.${keptOwn.length ? ` Kept what you had entered for: ${keptOwn.join(", ")}.` : ""}`
-        : "Pick a known provider to fill its technical settings, or leave blank to enter them yourself."}>
-        <select style={inputStyle} value={presetId} onChange={(e) => applyPreset(e.target.value)}>
-          <option value="">Other provider — enter settings</option>
-          {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
-      </Field>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+        <Field label="Provider" hint={preset
+          ? `Technical settings filled from the template.${keptOwn.length ? ` Kept what you had entered for: ${keptOwn.join(", ")}.` : ""}`
+          : "Pick a known provider to fill its settings."}>
+          <select style={inputStyle} value={presetId} onChange={(e) => applyPreset(e.target.value)}>
+            <option value="">Other provider — enter settings</option>
+            {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </Field>
         <Field label="Name"><input style={inputStyle} value={f.connector_name} onChange={set("connector_name")} placeholder="e.g. Nexus — Zoiko Mobile" /></Field>
-        <Field label="Provider" hint="Matches an adapter, e.g. nexus."><input style={inputStyle} value={f.provider_name} onChange={set("provider_name")} /></Field>
-        <Field label="Connector type">{select("connector_type", vocab.data?.connector_types)}</Field>
-        <Field label="Auth type">{select("auth_type", vocab.data?.auth_types)}</Field>
-        <Field label="Base URL" hint="Without it the connector cannot be called."><input style={inputStyle} value={f.base_url} onChange={set("base_url")} placeholder="https://…" /></Field>
-        <Field label="API version"><input style={inputStyle} value={f.api_version} onChange={set("api_version")} /></Field>
-        <Field label="Timeout (ms)"><input style={inputStyle} inputMode="numeric" value={f.timeout_ms} onChange={set("timeout_ms")} /></Field>
-        <Field label="UAT mode" hint="PRODUCTION_TEST_SUBSCRIBERS for a provider with no sandbox (MVNOC Nexus).">{select("uat_mode", vocab.data?.uat_modes)}</Field>
       </div>
-      <details>
-        <summary className="sectitle" style={{ cursor: "pointer", display: "list-item" }}>Commercial topology — optional now, required before production go-live</summary>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+      {/* With a template the technical settings are filled and only need a check, so they fold away;
+          they open by themselves when a value needs attention. */}
+      {(() => {
+        const technical = (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+            <Field label="Provider name" hint="Matches an adapter, e.g. nexus."><input style={inputStyle} value={f.provider_name} onChange={set("provider_name")} /></Field>
+            <Field label="Connector type">{select("connector_type", vocab.data?.connector_types)}</Field>
+            <Field label="Auth type">{select("auth_type", vocab.data?.auth_types)}</Field>
+            <Field label="Base URL" hint="Without it the connector cannot be called."><input style={inputStyle} value={f.base_url} onChange={set("base_url")} placeholder="https://…" /></Field>
+            <Field label="API version"><input style={inputStyle} value={f.api_version} onChange={set("api_version")} /></Field>
+            <Field label="Timeout (ms)"><input style={inputStyle} inputMode="numeric" value={f.timeout_ms} onChange={set("timeout_ms")} /></Field>
+            <Field label="UAT mode" hint="PRODUCTION_TEST_SUBSCRIBERS when the provider has no sandbox.">{select("uat_mode", vocab.data?.uat_modes)}</Field>
+          </div>
+        );
+        if (!preset) return technical;
+        const needsLook = unlisted.length > 0 || keptOwn.length > 0 || !f.provider_name.trim() || !f.connector_type || !f.auth_type || !f.uat_mode;
+        return (
+          <Disclosure label={`Technical settings (${f.base_url || "no base URL"}, ${f.uat_mode || "no UAT mode"})`} open={needsLook}>
+            {technical}
+          </Disclosure>
+        );
+      })()}
+      <details className="ix-more">
+        <summary>Commercial details: optional now, required before production</summary>
+        <div className="ix-more-b" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
           <Field label="Tenancy mode">{select("tenancy_mode", vocab.data?.tenancy_modes)}</Field>
           <Field label="Credential scope">{select("credential_scope", vocab.data?.credential_scopes)}</Field>
           <Field label="Contracting entity"><input style={inputStyle} value={f.contracting_entity} onChange={set("contracting_entity")} /></Field>

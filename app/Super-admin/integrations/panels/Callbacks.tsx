@@ -7,7 +7,21 @@ import { toast } from "sonner";
 import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type CallbackEndpointSettings, type Connector, type CreatedCallbackEndpoint } from "@/lib/admin/integration";
-import { Field, KV, Modal, StatusChip, TableState, inputStyle } from "../console";
+import { Disclosure, Field, KV, Lead, Modal, StatusChip, inputStyle } from "../console";
+
+/**
+ * The connector's callback endpoint, or null when the API says there is none
+ * yet. A bare 404 from a proxy or an older deployment is an error, not an
+ * empty state. Shared with the step list, which reads the same query key.
+ */
+export async function fetchCallbackEndpoint(tenant: string, connectorId: string) {
+  try {
+    return await integrationApi.getCallbackEndpoint(tenant, connectorId);
+  } catch (e) {
+    if (e instanceof ApiException && e.status === 404 && e.code === "NOT_FOUND") return null;
+    throw e;
+  }
+}
 
 const cidrList = (text: string) => text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 
@@ -22,19 +36,7 @@ export function CallbacksPanel({ tenant, connector }: { tenant: string; connecto
   const epKey = integrationKeys.part(tenant, connector.connector_id, "callback-endpoint");
   const cbKey = integrationKeys.part(tenant, connector.connector_id, "callbacks");
 
-  const endpoint = useQuery({
-    queryKey: epKey,
-    queryFn: async () => {
-      try {
-        return await integrationApi.getCallbackEndpoint(tenant, connector.connector_id);
-      } catch (e) {
-        // The API's own "no endpoint yet". A bare 404 from a proxy or an older
-        // deployment is an error, not an empty state.
-        if (e instanceof ApiException && e.status === 404 && e.code === "NOT_FOUND") return null;
-        throw e;
-      }
-    },
-  });
+  const endpoint = useQuery({ queryKey: epKey, queryFn: () => fetchCallbackEndpoint(tenant, connector.connector_id) });
   const callbacks = useQuery({ queryKey: cbKey, queryFn: () => integrationApi.listCallbacks(tenant, connector.connector_id) });
 
   const [cidrs, setCidrs] = useState("");
@@ -73,27 +75,31 @@ export function CallbacksPanel({ tenant, connector }: { tenant: string; connecto
   });
 
   const ep = endpoint.data;
-  const edit = (
+  const sources = (
+    <Field label="Provider source addresses" hint="IPs or CIDRs, separated by commas or spaces. Until they are added, every callback is refused.">
+      <textarea style={inputStyle} rows={2} value={cidrs} placeholder={ep?.allowed_source_cidrs.length ? ep.allowed_source_cidrs.join(", ") : "e.g. 203.0.113.10, 198.51.100.0/24"} onChange={(e) => setCidrs(e.target.value)} />
+    </Field>
+  );
+  const advanced = (
     <>
-      <Field label="MVNOC source addresses" hint="CIDRs or IPs, separated by commas or spaces. Until MVNOC provides them, every callback is refused.">
-        <textarea style={inputStyle} rows={2} value={cidrs} placeholder={ep ? ep.allowed_source_cidrs.join(", ") : "e.g. 203.0.113.10, 198.51.100.0/24"} onChange={(e) => setCidrs(e.target.value)} />
-      </Field>
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, marginBottom: 12 }}>
         <input type="checkbox" checked={enforce ?? ep?.enforce_source_allowlist ?? true} onChange={(e) => setEnforce(e.target.checked)} />
-        Enforce the source allowlist (turning this off leaves only the URL secret)
+        Only accept callbacks from the addresses above (turning this off leaves only the URL secret)
       </label>
-      <Field label="Port-out answer when validation is impossible" hint="Must be one of the provider's port-out codes and never an approval; the server refuses anything else. Blank keeps the current value (or the server default).">
+      <Field label="Port-out answer when validation is impossible" hint="One of the provider's port-out codes, never an approval. Blank keeps the current value.">
         <input style={inputStyle} value={fallback} placeholder={ep?.port_out_unavailable_code ?? "server default"} onChange={(e) => setFallback(e.target.value.toUpperCase())} />
       </Field>
-      <Field label="Redelivery window (seconds)" hint="An identical notification with no transaction or batch id (device swap, SMS reply) inside this window is counted as a redelivery, not a new event.">
+      <Field label="Redelivery window (seconds)" hint="A repeat of the same notification inside this window counts as a redelivery, not a new event.">
         <input style={inputStyle} inputMode="numeric" value={windowSecs} placeholder={ep ? String(ep.redelivery_window_seconds) : "server default"} onChange={(e) => setWindowSecs(e.target.value.replace(/\D/g, ""))} />
       </Field>
     </>
   );
+  const rows = callbacks.data ?? [];
 
   return (
     <div className="panel">
-      <h3>Provider callbacks</h3>
+      <h3>Callbacks</h3>
+      <Lead>Where the provider sends its notifications. Give the provider the URL, then add its source addresses.</Lead>
       {endpoint.isLoading ? <p style={{ fontSize: 12, opacity: 0.6 }}>Loading…</p> : endpoint.error ? (
         <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>{errMessage(endpoint.error, "Could not load the endpoint.")}</p>
       ) : ep ? (
@@ -102,34 +108,40 @@ export function CallbacksPanel({ tenant, connector }: { tenant: string; connecto
           <KV k="Allowed sources">
             {ep.enforce_source_allowlist
               ? ep.allowed_source_cidrs.length ? <span className="mono">{ep.allowed_source_cidrs.join(", ")}</span>
-                : <span style={{ color: "var(--danger)" }}>none — every callback is refused</span>
+                : <span style={{ color: "var(--danger)" }}>none, so every callback is refused</span>
               : <span style={{ color: "var(--danger)" }}>not enforced</span>}
           </KV>
-          <KV k="Port-out fallback"><span className="mono">{ep.port_out_unavailable_code}</span></KV>
-          <KV k="Redelivery window"><span className="mono">{ep.redelivery_window_seconds}s</span></KV>
-          <div className="sectitle" style={{ marginTop: 12 }}>Change settings</div>
-          {edit}
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="btn btn-primary btn-sm" disabled={update.isPending} onClick={() => update.mutate()}>Save</button>
+          <div style={{ marginTop: 14 }}>{sources}</div>
+          <Disclosure label="Advanced settings">
+            <KV k="Port-out fallback"><span className="mono">{ep.port_out_unavailable_code}</span></KV>
+            <KV k="Redelivery window"><span className="mono">{ep.redelivery_window_seconds}s</span></KV>
+            <div style={{ marginTop: 12 }}>{advanced}</div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRotateOpen(true)}>Rotate URL…</button>
+          </Disclosure>
+          <div className="ix-row" style={{ marginTop: 14 }}>
+            <button type="button" className="btn btn-primary btn-sm" disabled={update.isPending} onClick={() => update.mutate()}>Save</button>
           </div>
         </>
       ) : (
         <>
-          <p className="psub" style={{ margin: "4px 0 10px" }}>No endpoint yet. Create one and give MVNOC the URL it returns.</p>
-          {edit}
-          <button type="button" className="btn btn-primary btn-sm" disabled={create.isPending} onClick={() => create.mutate(false)}>Create endpoint</button>
+          <p className="ix-note" style={{ marginBottom: 12 }}>No endpoint yet. Create one and give the provider the URL it returns.</p>
+          {sources}
+          <Disclosure label="Advanced settings">{advanced}</Disclosure>
+          <div className="ix-row" style={{ marginTop: 14 }}>
+            <button type="button" className="btn btn-primary btn-sm" disabled={create.isPending} onClick={() => create.mutate(false)}>Create endpoint</button>
+          </div>
         </>
       )}
 
-      <div className="sectitle" style={{ marginTop: 16 }}>Recent notifications</div>
+      <div className="sectitle" style={{ marginTop: 20 }}>Recent notifications</div>
+      {callbacks.isLoading ? <p className="ix-note">Loading…</p> : callbacks.error ? (
+        <p role="alert" className="ix-warn">{errMessage(callbacks.error, "Could not load notifications.")}</p>
+      ) : rows.length === 0 ? <p className="ix-note">None received yet.</p> : (
       <div className="tablewrap" style={{ maxHeight: 300, overflow: "auto" }}>
         <table>
           <thead><tr><th>Received</th><th>Type</th><th>Transaction</th><th>Result</th><th>Status</th><th>Deliveries</th></tr></thead>
           <tbody>
-            <TableState colSpan={6} loading={callbacks.isLoading} error={callbacks.error} empty={(callbacks.data ?? []).length === 0}
-              emptyLabel="No notifications received." />
-            {(callbacks.data ?? []).map((cb) => (
+            {rows.map((cb) => (
               <tr key={cb.callback_id}>
                 <td className="mono" style={{ fontSize: 11 }}>{new Date(cb.received_at).toLocaleString()}</td>
                 <td className="mono">{cb.request_type}</td>
@@ -142,11 +154,12 @@ export function CallbacksPanel({ tenant, connector }: { tenant: string; connecto
           </tbody>
         </table>
       </div>
+      )}
 
       {rotateOpen && (
-        <Modal title="Rotate callback URL" subtitle="The current URL stops working immediately. MVNOC must be given the new one." onClose={() => setRotateOpen(false)}
+        <Modal title="Rotate callback URL" subtitle="The current URL stops working immediately. The provider must be given the new one." onClose={() => setRotateOpen(false)}
           footer={<button type="button" className="btn btn-danger" disabled={create.isPending} onClick={() => create.mutate(true)}>Rotate</button>}>
-          <p style={{ fontSize: 13 }}>Current settings are carried to the new endpoint, with any changes typed above applied.</p>
+          <p style={{ fontSize: 13 }}>Current settings carry over to the new endpoint, with any changes typed above applied.</p>
         </Modal>
       )}
       {created && <CallbackUrlDialog created={created} onClose={() => setCreated(null)} />}
@@ -165,7 +178,7 @@ export function CallbackUrlDialog({ created, onClose }: { created: CreatedCallba
       <p className="mono" style={{ wordBreak: "break-all", fontSize: 12, padding: 10, background: "var(--bg2, #f1f5f9)", borderRadius: 6, userSelect: "all" }}>
         {created.url ?? created.url_path}
       </p>
-      {!created.url && <p style={{ fontSize: 12 }}>Prefix it with the public https address MVNOC reaches us on (PUBLIC_CALLBACK_BASE_URL is not set).</p>}
+      {!created.url && <p style={{ fontSize: 12 }}>Prefix it with the public https address the provider reaches us on (PUBLIC_CALLBACK_BASE_URL is not set).</p>}
       <button type="button" className="btn btn-primary btn-sm" onClick={async () => {
         try {
           await navigator.clipboard.writeText(created.url ?? created.url_path);

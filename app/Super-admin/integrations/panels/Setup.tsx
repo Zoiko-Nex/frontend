@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
-import { Field, KV, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle, useVocabulary } from "../console";
+import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, VocabSelect, inputStyle, useVocabulary } from "../console";
 import { presetForProvider } from "../providerPresets";
 
 /**
@@ -49,35 +49,48 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
     onError: (e) => toast.error(errMessage(e, "Could not suspend the connector")),
   });
 
+  const uatLabel = connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS"
+    ? "On production, test SIMs only (no provider sandbox)"
+    : connector.uat_mode === "PROVIDER_SANDBOX" ? "Provider sandbox" : connector.uat_mode;
+
   return (
     <div className="panel">
       <h3>Connector</h3>
+      <Lead>What this connector is and where it connects.</Lead>
       <KV k="Provider"><span className="mono">{connector.provider_name}</span></KV>
-      <KV k="Type"><span className="mono">{connector.connector_type}</span></KV>
-      <KV k="Auth"><span className="mono">{connector.auth_type}</span></KV>
-      <KV k="Base URL"><span className="mono">{connector.base_url || "— not set (connector cannot be called)"}</span></KV>
-      <KV k="UAT mode"><span className="mono">{connector.uat_mode}</span></KV>
-      <KV k="Timeout"><span className="mono">{connector.timeout_ms} ms</span></KV>
-      <KV k="Status"><StatusChip status={connector.status} /></KV>
+      <KV k="Base URL">
+        {connector.base_url ? <span className="mono">{connector.base_url}</span> : <span style={{ color: "var(--danger)" }}>not set, so the connector cannot be called</span>}
+      </KV>
+      <KV k="Testing (UAT)">{uatLabel}</KV>
+      <Disclosure label="Technical details">
+        <KV k="Type"><span className="mono">{connector.connector_type}</span></KV>
+        <KV k="Auth"><span className="mono">{connector.auth_type}</span></KV>
+        <KV k="UAT mode"><span className="mono">{connector.uat_mode}</span></KV>
+        <KV k="Timeout"><span className="mono">{connector.timeout_ms} ms</span></KV>
+      </Disclosure>
 
-      <div className="sectitle" style={{ marginTop: 14 }}>Commercial topology (§4.1)</div>
-      {TOPOLOGY.map((f) => (
-        <KV key={f.key} k={f.label}>
-          {connector[f.key] ? <span className="mono">{String(connector[f.key])}</span> : <span style={{ color: "var(--danger)" }}>not declared</span>}
-        </KV>
-      ))}
+      <div className="sectitle" style={{ marginTop: 20 }}>
+        Commercial details <span className={`chip ${missing.length ? "c-amber" : "c-green"}`}>{TOPOLOGY.length - missing.length} of {TOPOLOGY.length} declared</span>
+      </div>
       {missing.length > 0 && (
-        <p style={{ fontSize: 12, marginTop: 8 }}>
-          {missing.length} topology field{missing.length === 1 ? " is" : "s are"} undeclared. A production activation is refused until
-          every field is declared; nothing is filled in for you.
+        <p className="ix-warn" style={{ marginTop: 0 }}>
+          Production activation is refused until all {TOPOLOGY.length} are declared. Nothing is filled in for you.
         </p>
       )}
+      <Disclosure label={missing.length ? `Show all fields (${missing.length} missing)` : "Show all fields"}>
+        {TOPOLOGY.map((f) => (
+          <KV key={f.key} k={f.label}>
+            {connector[f.key] ? <span className="mono">{String(connector[f.key])}</span> : <span style={{ color: "var(--danger)" }}>not declared</span>}
+          </KV>
+        ))}
+      </Disclosure>
 
       {connector.status !== "SUSPENDED" && connector.status !== "RETIRED" && (
-        <div style={{ marginTop: 14 }}>
+        <div style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--line)" }} className="ix-row">
           <button type="button" className="btn btn-danger btn-sm" onClick={() => setSuspendOpen(true)}>
             Emergency suspend
           </button>
+          <span className="ix-note" style={{ margin: 0 }}>Stops every call through this connector at once.</span>
         </div>
       )}
 
@@ -156,21 +169,48 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
     missing.push("enter the secret");
   }
   const ready = missing.length === 0;
+  const rows = creds.data ?? [];
+  const hasActive = rows.some((c) => c.status === "ACTIVE");
+
+  const credentialForm = (
+      <form onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate(); }} autoComplete="off">
+        <Field label="Environment" hint={connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS" ? "No provider sandbox: testing uses the production credential." : undefined}>
+          <VocabSelect list="environments" style={inputStyle} value={form.environment} onChange={(v) => setForm({ ...form, environment: v })} />
+        </Field>
+        {isJwt ? (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+              <Field label="Username"><input style={inputStyle} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
+              <Field label="Password"><input style={inputStyle} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+            </div>
+            <Field label="Login URL" hint={`Must be https: the password is sent to it on every token refresh.${templateLoginUrl && form.login_url === templateLoginUrl ? " Filled from the provider template." : ""}`}>
+              <input style={inputStyle} value={form.login_url} placeholder="https://…/auth/login" onChange={(e) => setForm({ ...form, login_url: e.target.value })} />
+            </Field>
+          </>
+        ) : (
+          <Field label="Secret"><input style={inputStyle} type="password" autoComplete="new-password" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
+        )}
+        <div className="ix-row">
+          <button type="submit" className={`btn btn-sm ${hasActive ? "btn-sec" : "btn-primary"}`} disabled={!ready || submit.isPending}>
+            {submit.isPending ? "Storing…" : hasActive ? "Store new credential" : "Store credential"}
+          </button>
+          {!ready && <span className="ix-note" style={{ margin: 0 }}>To store it: {missing.join(", ")}.</span>}
+        </div>
+      </form>
+  );
 
   return (
     <div className="panel">
       <h3>Credentials</h3>
-      <p className="psub" style={{ margin: "4px 0 10px" }}>
-        Stored in Vault under a path derived for this connector. Only a fingerprint and hint are ever shown.
-        MVNOC issues one account per parent brand; sub-brands use the parent&apos;s.
-      </p>
-      <div className="tablewrap">
+      <Lead>The provider login this connector uses. It is kept in Vault; only a fingerprint is ever shown.</Lead>
+      {creds.isLoading ? <p className="ix-note">Loading…</p> : creds.error ? null : rows.length === 0 ? (
+        <p className="ix-warn" style={{ marginBottom: 14 }}>No credential yet, so nothing can sign in to the provider.</p>
+      ) : (
+      <div className="tablewrap" style={{ marginBottom: 6 }}>
         <table>
           <thead><tr><th>Environment</th><th>Type</th><th>Fingerprint</th><th>Status</th><th>Submitted</th><th /></tr></thead>
           <tbody>
-            <TableState colSpan={6} loading={creds.isLoading} error={creds.error} empty={(creds.data ?? []).length === 0}
-              emptyLabel="No credential yet — nothing can authenticate to the provider." />
-            {(creds.data ?? []).map((c) => (
+            {rows.map((c) => (
               <tr key={c.credential_id}>
                 <td className="mono">{c.environment}</td>
                 <td className="mono">{c.credential_type}</td>
@@ -190,36 +230,24 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
           </tbody>
         </table>
       </div>
+      )}
 
-      <div className="sectitle" style={{ marginTop: 14 }}>Submit or rotate</div>
-      <form onSubmit={(e) => { e.preventDefault(); if (ready) submit.mutate(); }} autoComplete="off">
-        <Field label="Environment" hint={[
-          connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS" ? "This provider has no sandbox: UAT uses the production credential." : "",
-          impliedEnvironment && form.environment === impliedEnvironment ? `Preselected from UAT mode ${connector.uat_mode}; change it if this credential is for another environment.` : "",
-        ].filter(Boolean).join(" ") || undefined}>
-          <VocabSelect list="environments" style={inputStyle} value={form.environment} onChange={(v) => setForm({ ...form, environment: v })} />
-        </Field>
-        {isJwt ? (
-          <>
-            <Field label="Username"><input style={inputStyle} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
-            <Field label="Password"><input style={inputStyle} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
-            <Field label="Login URL" hint={`Must be https — the password is sent to it on every token refresh.${templateLoginUrl && form.login_url === templateLoginUrl ? ` Filled from the ${connector.provider_name} template; check it.` : ""}`}>
-              <input style={inputStyle} value={form.login_url} placeholder="https://…/auth/login" onChange={(e) => setForm({ ...form, login_url: e.target.value })} />
-            </Field>
-          </>
-        ) : (
-          <Field label="Secret"><input style={inputStyle} type="password" autoComplete="new-password" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} /></Field>
-        )}
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!ready || submit.isPending}>
-          {submit.isPending ? "Storing…" : "Store credential"}
-        </button>
-        {!ready && <p style={{ fontSize: 12, opacity: 0.7, marginTop: 6 }}>To store it: {missing.join(", ")}.</p>}
-      </form>
+      {hasActive ? (
+        <Disclosure label="Rotate: store a new credential">{credentialForm}</Disclosure>
+      ) : (
+        <>
+          <div className="sectitle" style={{ marginTop: 6 }}>Add credential</div>
+          {credentialForm}
+        </>
+      )}
+      <Disclosure label="About provider accounts">
+        <p className="ix-note" style={{ marginTop: 0 }}>The provider issues one account per parent brand; sub-brands use the parent&apos;s.</p>
+      </Disclosure>
 
       {revoke && (
         <Modal
           title={revoke.compromised ? "Mark credential compromised" : "Revoke credential"}
-          subtitle={revoke.compromised ? "Revokes it now and starts the one-hour rotation clock (INT-LCM-005)." : "Calls using it stop immediately."}
+          subtitle={revoke.compromised ? "Revokes it now and starts the one-hour rotation clock." : "Calls using it stop immediately."}
           onClose={() => { setRevoke(null); setNote(""); }}
           footer={<button type="button" className="btn btn-danger" disabled={!note.trim() || doRevoke.isPending} onClick={() => doRevoke.mutate()}>Confirm</button>}
         >

@@ -21,9 +21,9 @@ import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
 import { StatusChip, TableState, TenantPicker, useVocabulary, type TenantOption } from "./console";
 import { RegisterConnectorModal } from "./RegisterConnector";
-import { TopologyPanel, CredentialsPanel } from "./panels/Setup";
+import { TopologyPanel, CredentialsPanel, TOPOLOGY } from "./panels/Setup";
 import { CarrierRulesPanel } from "./panels/CarrierRules";
-import { CallbacksPanel } from "./panels/Callbacks";
+import { CallbacksPanel, fetchCallbackEndpoint } from "./panels/Callbacks";
 import { OperationsPanel } from "./panels/Operations";
 import { ReadinessPanel, ActivationPanel, CallsPanel } from "./panels/Lifecycle";
 
@@ -80,12 +80,12 @@ export default function IntegrationsModule({
   });
 
   return (
-    <section className="module active">
+    <section className="module active ix">
       <div className="headrow">
         <div>
           <div className="crumb">Platform / <b>Integrations</b>{connectorId && <> / <b>Connector</b></>}</div>
           <div className="ptitle">Provider integrations</div>
-          <div className="psub">Carrier and provider connectors, per tenant. Each one is set up in order: credentials, the carrier&apos;s rules, callbacks, operations, then governed activation.</div>
+          {!connectorId && <div className="psub">Connect a tenant to its carrier or provider. Pick a tenant, then open a connector to set it up step by step.</div>}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <TenantPicker
@@ -107,7 +107,7 @@ export default function IntegrationsModule({
       ) : tenantsLoading ? (
         <div className="empty">Loading tenants…</div>
       ) : !tenant ? (
-        <div className="empty">Select the tenant whose connectors you want to manage. Each parent brand (e.g. Zoiko Mobile, DriverX) has its own.</div>
+        <div className="empty">Select a tenant to see its connectors.</div>
       ) : !tenantInfo ? (
         <div className="empty" role="alert">The tenant in this link is not one you can see. Choose a tenant above.</div>
       ) : connectorId ? (
@@ -115,17 +115,18 @@ export default function IntegrationsModule({
       ) : (
         <div className="tablewrap">
           <table>
-            <thead><tr><th>Connector</th><th>Provider</th><th>Type</th><th>UAT mode</th><th>Status</th></tr></thead>
+            <thead><tr><th>Connector</th><th>Provider</th><th>Status</th><th /></tr></thead>
             <tbody>
-              <TableState colSpan={5} loading={connectors.isLoading} error={connectors.error}
-                empty={(connectors.data ?? []).length === 0} emptyLabel={`No connectors in ${tenantInfo.name} yet.`} />
+              <TableState colSpan={4} loading={connectors.isLoading} error={connectors.error}
+                empty={(connectors.data ?? []).length === 0} emptyLabel={`No connectors in ${tenantInfo.name} yet. Register one to start.`} />
               {(connectors.data ?? []).map((c) => (
                 <tr key={c.connector_id}>
                   <td className="strong"><button type="button" className="linkish" onClick={() => openConnector(c.connector_id)}>{c.connector_name}</button></td>
                   <td className="mono">{c.provider_name}</td>
-                  <td className="mono">{c.connector_type}</td>
-                  <td className="mono">{c.uat_mode}</td>
                   <td><StatusChip status={c.status} /></td>
+                  <td style={{ textAlign: "right" }}>
+                    <button type="button" className="btn btn-sec btn-sm" onClick={() => openConnector(c.connector_id)}>Open</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -150,14 +151,14 @@ export default function IntegrationsModule({
 }
 
 const STEPS = [
-  { id: "connector", label: "1 · Connector" },
-  { id: "credentials", label: "2 · Credentials" },
-  { id: "rules", label: "3 · Carrier rules" },
-  { id: "callbacks", label: "4 · Callbacks" },
-  { id: "operations", label: "5 · Operations" },
-  { id: "readiness", label: "6 · Readiness" },
-  { id: "activation", label: "7 · Activation" },
-  { id: "calls", label: "8 · Calls" },
+  { id: "connector", label: "Connector" },
+  { id: "credentials", label: "Credentials" },
+  { id: "rules", label: "Carrier rules" },
+  { id: "callbacks", label: "Callbacks" },
+  { id: "operations", label: "Operations" },
+  { id: "readiness", label: "Readiness" },
+  { id: "activation", label: "Activation" },
+  { id: "calls", label: "Calls" },
 ] as const;
 
 type StepId = (typeof STEPS)[number]["id"];
@@ -186,6 +187,7 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
   // How many gates the readiness report says are blocked. Which step clears a
   // gate is the report's business, so the count is shown on Readiness only.
   const blockedGates = (readiness.data?.readiness.gates ?? []).filter((g) => (g.blockers?.length ?? 0) > 0).length;
+  const done = useStepsDone(tenant, connectorId, connector.data, readiness.data?.readiness.activatable);
 
   if (connector.isLoading) return <div className="panel"><p style={{ fontSize: 12, opacity: 0.6 }}>Loading connector…</p></div>;
   if (connector.error || !connector.data) {
@@ -197,18 +199,20 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
     );
   }
   const c: Connector = connector.data;
+  const nextStep = STEPS[STEPS.findIndex((s) => s.id === current) + 1];
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "200px 1fr", gap: 16, alignItems: "start" }}>
-      <nav aria-label="Connector setup steps" className="panel" style={{ position: "sticky", top: 12 }}>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 8 }}>← All connectors</button>
-        <div className="strong" style={{ marginBottom: 4 }}>{c.connector_name}</div>
-        <div style={{ marginBottom: 10 }}><StatusChip status={c.status} /></div>
-        {STEPS.map((s) => (
+    <div style={{ display: "grid", gridTemplateColumns: "210px 1fr", gap: 16, alignItems: "start" }}>
+      <nav aria-label="Connector setup steps" className="panel ix-steps" style={{ position: "sticky", top: 12 }}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12 }}>← All connectors</button>
+        <div className="strong" style={{ marginBottom: 6, lineHeight: 1.3 }}>{c.connector_name}</div>
+        <div style={{ marginBottom: 12 }}><StatusChip status={c.status} /></div>
+        {STEPS.map((s, i) => (
           <button key={s.id} type="button" onClick={() => writeParams({ step: s.id })} aria-current={current === s.id ? "step" : undefined}
             className={`btn btn-sm ${current === s.id ? "btn-primary" : "btn-ghost"}`}
-            style={{ display: "flex", width: "100%", justifyContent: "space-between", marginBottom: 4 }}>
-            <span>{s.label}</span>
+            style={{ display: "flex", width: "100%", marginBottom: 4 }}>
+            <span className={`ix-dot${done[s.id] ? " done" : ""}`} aria-hidden>{done[s.id] ? <CheckIcon /> : i + 1}</span>
+            <span style={{ flex: 1, textAlign: "left" }}>{s.label}{done[s.id] && <span className="sr-only"> (done)</span>}</span>
             {s.id === "readiness" && blockedGates > 0 && (
               <span className="chip c-amber" style={{ fontSize: 10 }}>
                 {blockedGates}<span className="sr-only"> gates blocked</span>
@@ -226,7 +230,46 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
         {current === "readiness" && <ReadinessPanel tenant={tenant} connector={c} />}
         {current === "activation" && <ActivationPanel tenant={tenant} connector={c} approvalRoles={vocab.data?.approval_roles ?? []} onGoToStep={(s) => writeParams({ step: s })} />}
         {current === "calls" && <CallsPanel tenant={tenant} connector={c} />}
+        {nextStep && (
+          <div className="ix-foot">
+            <button type="button" className="btn btn-sec btn-sm" onClick={() => writeParams({ step: nextStep.id })}>Next: {nextStep.label} →</button>
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+/**
+ * Which steps already hold what they need, from the same lists the step panels
+ * read (shared query keys, so nothing is fetched twice). A list that is still
+ * loading or failed counts as not done: a check mark is only ever shown on data.
+ */
+function useStepsDone(tenant: string, id: string, c: Connector | undefined, activatable: boolean | undefined): Partial<Record<StepId, boolean>> {
+  const part = (p: string) => integrationKeys.part(tenant, id, p);
+  const uatOnProduction = c?.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS";
+  const creds = useQuery({ queryKey: part("credentials"), queryFn: () => integrationApi.listCredentials(tenant, id), enabled: !!c });
+  const codes = useQuery({ queryKey: part("result-codes"), queryFn: () => integrationApi.listResultCodes(tenant, id), enabled: !!c });
+  const policies = useQuery({ queryKey: part("rate-policies"), queryFn: () => integrationApi.listRatePolicies(tenant, id), enabled: !!c });
+  const subs = useQuery({ queryKey: part("test-subscribers"), queryFn: () => integrationApi.listTestSubscribers(tenant, id), enabled: !!c && uatOnProduction });
+  const endpoint = useQuery({ queryKey: part("callback-endpoint"), queryFn: () => fetchCallbackEndpoint(tenant, id), enabled: !!c });
+  const ops = useQuery({ queryKey: part("operations"), queryFn: () => integrationApi.listOperations(tenant, id), enabled: !!c });
+  if (!c) return {};
+  return {
+    connector: TOPOLOGY.every((f) => !!c[f.key]),
+    credentials: (creds.data ?? []).some((x) => x.status === "ACTIVE"),
+    rules: (codes.data?.length ?? 0) > 0 && (policies.data?.length ?? 0) > 0 && (!uatOnProduction || (subs.data?.length ?? 0) > 0),
+    callbacks: (endpoint.data?.allowed_source_cidrs.length ?? 0) > 0,
+    operations: (ops.data?.length ?? 0) > 0,
+    readiness: activatable === true,
+    activation: c.status === "ACTIVE",
+  };
 }
