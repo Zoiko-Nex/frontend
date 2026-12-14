@@ -31,6 +31,8 @@ import CustomerLifecycleKyc from "./CustomerLifecycleKyc";
 import EvidenceLedger from "./EvidenceLedger";
 import ScreenGuide from "./ScreenGuide";
 import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
+import { SERVICES, type ServiceKey } from "@/lib/admin/services";
+import { fetchHealthSnapshot } from "@/lib/admin/health";
 
 interface TenantRole { role_id?: string; id?: string; name?: string; description?: string; }
 
@@ -1792,35 +1794,30 @@ export default function DashboardsPage() {
      * read 18/18. On an operations screen that is worse than showing nothing,
      * because it actively answers the question "is anything wrong" with a no.
      *
-     * Every one of the 19 services registers GET /health, so each card's status
-     * now comes from its own service. Several cards are different views onto the
-     * same service (rt-charging and rating-engine are both 8085; esim, IoT and
-     * numbering are all 8083), so ports are de-duplicated before probing — 18
-     * cards resolve to 13 distinct services and therefore 13 requests, not 18.
+     * Each card's status comes from its own service's GET /health. The probing
+     * happens once on the server (app/api/health/route.ts), cached and shared by
+     * every open console, so this is one request rather than one per service
+     * from every tab. Several cards are different views onto the same service
+     * (rt-charging and rating-engine are both 8085; esim, IoT and numbering are
+     * all 8083), so only the distinct ports behind the cards are counted.
      *
      * /health is unauthenticated, so an expired session shows infrastructure
-     * state rather than turning the whole board red.
+     * state rather than turning the whole board red. If the snapshot itself
+     * can't be read, every card shows UNREACHABLE rather than a stale "healthy".
      */
     const checkBackendServices = async () => {
       const ports = Array.from(new Set(Object.values(SERVICE_ID_TO_PORT)));
 
-      const probe = async (port: number): Promise<boolean> => {
-        try {
-          const res = await fetch("/api/proxy", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ port, method: "GET", path: "/health" }),
-          });
-          if (!res.ok) return false;
-          const payload = await res.json();
-          return payload?.ok === true;
-        } catch {
-          return false;
-        }
-      };
-
-      const results = await Promise.all(ports.map(async (port) => [port, await probe(port)] as const));
-      const healthByPort = new Map<number, boolean>(results);
+      let liveByPort = new Map<number, boolean>();
+      try {
+        const snapshot = await fetchHealthSnapshot();
+        liveByPort = new Map(
+          (Object.keys(SERVICES) as ServiceKey[]).map((k) => [SERVICES[k].port, snapshot.services[k] === "live"] as const),
+        );
+      } catch {
+        // Leave the map empty: every card below reads as not live.
+      }
+      const healthByPort = new Map<number, boolean>(ports.map((port) => [port, liveByPort.get(port) === true] as const));
 
       // Counted over distinct services, not cards — otherwise one service backing
       // three cards would be counted three times and inflate the total.
@@ -1864,10 +1861,9 @@ export default function DashboardsPage() {
     const tick = () => { void checkBackendServices(); void fetchLogs(); };
 
     tick();
-    // 4s meant 18 proxied requests every 4 seconds against every open dashboard.
-    // Health does not change that fast, and the old interval predates this doing
-    // any real probing. 15s with 13 de-duplicated probes is a fifth of the
-    // traffic and still well inside the window an operator would notice.
+    // Health is one request for the server's shared snapshot, which the server
+    // refreshes at most every HEALTH_CACHE_MS, so this tick adds no backend
+    // traffic per open tab.
     const intervalId = setInterval(tick, 15000);
     return () => clearInterval(intervalId);
   }, []);
