@@ -120,8 +120,9 @@ function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: 
     mark(1, "running");
     try {
       const r = await integrationApi.seedOperations(tenant, id);
-      const registered = r.result?.registered.length ?? 0;
-      const present = r.result?.already_present.length ?? 0;
+      // The backend sends a Go nil slice as null when nothing is new.
+      const registered = r.result?.registered?.length ?? 0;
+      const present = r.result?.already_present?.length ?? 0;
       if (r.status === "PARTIAL") mark(1, "error", `Partly registered (${registered} new, ${present} already present): ${r.error ?? "some operations failed"}`);
       else if (registered === 0 && present > 0) mark(1, "present", `All ${present} operations were already registered.`);
       else mark(1, "ok", `${registered} operations registered${present ? `, ${present} already present` : ""}; each starts UNCERTIFIED.`);

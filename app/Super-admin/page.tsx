@@ -788,6 +788,11 @@ export default function SuperAdminPage() {
   };
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  // The admin email is guessed from the tenant name (admin@<slug>.com), a
+  // domain nobody has checked we own. Credentials are only emailed once the
+  // operator has typed the address, so a password never goes to a guess.
+  const canEmailCredentials = !!touched.admin_email && form.admin_email.trim() !== "";
+  const willEmailCredentials = form.send_email && canEmailCredentials;
   const onNameChange = (raw: string) => {
     const slug = raw.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
     setForm((f) => ({
@@ -828,7 +833,7 @@ export default function SuperAdminPage() {
             full_name: form.admin_name.trim(),
             password: form.admin_password,
             brand_id: created.brand_id,
-            send_email: form.send_email,
+            send_email: willEmailCredentials,
             domain_suffix: form.domain_suffix.trim(),
           });
           adminCreated = true;
@@ -840,7 +845,7 @@ export default function SuperAdminPage() {
         }
 
         // Dispatch canonical onboarding email
-        if (form.send_email && !emailSent) {
+        if (willEmailCredentials && !emailSent) {
           try {
             const mailRes = await sendTenantOnboardingEmail({
               tenantId: created.tenant_id,
@@ -3619,7 +3624,8 @@ export default function SuperAdminPage() {
             <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", background: "var(--card-subtle, #f8fafc)", padding: "10px 14px", borderRadius: 8, border: "1px solid var(--line, #e2e8f0)", marginTop: 2 }}>
               <input
                 type="checkbox"
-                checked={form.send_email}
+                checked={willEmailCredentials}
+                disabled={!canEmailCredentials}
                 onChange={(e) => setForm((f) => ({ ...f, send_email: e.target.checked }))}
                 style={{ marginTop: 2, accentColor: "#0284c7", width: 16, height: 16 }}
               />
@@ -3628,7 +3634,9 @@ export default function SuperAdminPage() {
                   Email credentials to tenant administrator
                 </div>
                 <div style={{ color: "var(--muted, #64748b)", fontSize: 11 }}>
-                  Automatically sends branded welcome email with portal URL, username, and temporary password.
+                  {canEmailCredentials
+                    ? "Automatically sends branded welcome email with portal URL, username, and temporary password."
+                    : "Type the administrator's real email above to enable this. The suggested address is only a guess."}
                 </div>
               </div>
             </label>
