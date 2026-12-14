@@ -3,8 +3,10 @@
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
+import { SERVICES, serviceBaseUrl } from '@/lib/admin/services';
 
-const FORMS_API_URL = "http://localhost:8099";
+const FORMS_API_URL =
+  process.env.NEXT_PUBLIC_FORMS_API_URL || serviceBaseUrl(SERVICES.requestForms);
 
 type FormState = {
   company: string;

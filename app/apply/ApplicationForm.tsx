@@ -2,9 +2,10 @@
 
 import { useState, useRef, useEffect } from "react";
 import { User, FileText, Globe, Upload } from "lucide-react";
+import { SERVICES, serviceBaseUrl } from "@/lib/admin/services";
 
 const FORMS_API_URL =
-  process.env.NEXT_PUBLIC_FORMS_API_URL ?? "http://localhost:8099";
+  process.env.NEXT_PUBLIC_FORMS_API_URL || serviceBaseUrl(SERVICES.requestForms);
 
 const MAX_RESUME_BYTES = 10 * 1024 * 1024; // 10MB
 const ALLOWED_EXTS = [".pdf", ".doc", ".docx"];

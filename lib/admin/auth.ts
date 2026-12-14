@@ -11,6 +11,7 @@
 import { getService, serviceBaseUrl } from "./services";
 import { setSession, clearSession, decodeJwt, getSession, type AdminSession } from "./session";
 import { ApiException } from "./client";
+import { readProxyEnvelope } from "@/lib/proxy-envelope";
 
 function identityBase() {
   return serviceBaseUrl(getService("identity")!);
@@ -65,8 +66,7 @@ export async function login(
         body: { email, password, device_fingerprint: deviceFingerprint }
       }),
     });
-    if (!res.ok) throw new Error("Proxy fetch failed");
-    proxyPayload = await res.json();
+    proxyPayload = await readProxyEnvelope(res);
   } catch {
     throw new ApiException(502, { code: "SERVICE_UNREACHABLE", message: `Identity service unreachable via proxy.`, retryable: true });
   }
@@ -98,8 +98,7 @@ export async function completeMfa(stepUpToken: string, mfaCode: string, tenantId
         body: { step_up_token: stepUpToken, mfa_code: mfaCode }
       }),
     });
-    if (!res.ok) throw new Error();
-    proxyPayload = await res.json();
+    proxyPayload = await readProxyEnvelope(res);
   } catch {
     throw new ApiException(502, { code: "SERVICE_UNREACHABLE", message: "Identity service unreachable.", retryable: true });
   }

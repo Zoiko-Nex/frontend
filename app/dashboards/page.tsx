@@ -31,6 +31,7 @@ import CustomerLifecycleKyc from "./CustomerLifecycleKyc";
 import EvidenceLedger from "./EvidenceLedger";
 import ScreenGuide from "./ScreenGuide";
 import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
+import { readProxyEnvelope } from "@/lib/proxy-envelope";
 
 interface TenantRole { role_id?: string; id?: string; name?: string; description?: string; }
 
@@ -4406,10 +4407,9 @@ export default function DashboardsPage() {
                         })
                       });
 
-                      if (res.ok) {
-                        const data = await res.json();
-                        setApiResponse(data);
-                      } else {
+                      try {
+                        setApiResponse(await readProxyEnvelope(res));
+                      } catch {
                         setApiResponse({ status: res.status, ok: false, data: "Failed to communicate with proxy service." });
                       }
                     } catch (err) {

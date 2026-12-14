@@ -5,6 +5,7 @@ import DemoRequestReceivedEmail from '../../emails/templates/COM/DemoRequestRece
 import { CanonicalEmailPayload } from '../../emails/types/CanonicalEmail';
 import { sendMail } from '@/lib/email/mailer';
 import React from 'react'; // ensure React is in scope for JSX
+import { SERVICES, serviceBaseUrl } from '@/lib/admin/services';
 
 export interface DemoRequestFormInput {
   full_name: string;
@@ -20,7 +21,9 @@ export interface DemoRequestFormInput {
 export async function submitDemoRequest(data: DemoRequestFormInput) {
   try {
     // 1. Call Backend API
-    const backendUrl = process.env.API_BASE_URL || 'http://localhost:8099';
+    // API_BASE_URL is kept as an override for existing setups; otherwise use the
+    // request-forms service from the shared registry (no localhost fallback).
+    const backendUrl = process.env.API_BASE_URL || serviceBaseUrl(SERVICES.requestForms);
     const response = await fetch(`${backendUrl}/v1/demo-requests`, {
       method: 'POST',
       headers: {
