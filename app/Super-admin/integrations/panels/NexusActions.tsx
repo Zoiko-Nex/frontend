@@ -211,7 +211,7 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
   const zipOk = /^\d{5}$/.test(digits(zip));
   const numberOk = /^\d{10,11}$/.test(digits(number));
   const billingCodeOk = /^\S{1,13}$/.test(billingCode.trim());
-  const planCodeOk = /^[A-Za-z0-9]{1,8}$/.test(planCode.trim());
+  const planCodeOk = /^[A-Za-z0-9]{1,10}$/.test(planCode.trim());
   const lookupDigits = digits(lookup ?? iccid);
   const lookupIsNumber = /^\d{10,11}$/.test(lookupDigits);
   const lookupOk = lookupIsNumber || /^\d{19,20}$/.test(lookupDigits);
