@@ -20,7 +20,7 @@ function getTenantIdFromToken(authHeader: string | null): string | null {
 // The one host the internal super-admin console is served from. Kept in sync
 // with lib/admin/platform/host.ts (which can't be imported here — middleware
 // runs in the edge runtime and that module is a client module).
-const SUPERADMIN_HOST = 'super-admin.zoikonex.com';
+const SUPERADMIN_HOST = 'app.zoikonex.com';
 // Pre-existing un-hyphenated spelling: redirected to the canonical host, never
 // served, so old bookmarks keep working without becoming a second login origin.
 const LEGACY_SUPERADMIN_HOST = 'superadmin.zoikonex.com';
@@ -96,7 +96,7 @@ export function middleware(request: NextRequest) {
   }
 
   // Subdomain-based routing for page requests (*.zoikonex.com)
-  const hostname = request.nextUrl.hostname.toLowerCase();
+  const hostname = (request.headers.get('x-forwarded-host') || request.headers.get('host') || request.nextUrl.hostname).split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
   const pathname = request.nextUrl.pathname;
 
   // Old un-hyphenated host: send everything to the canonical one, so there is

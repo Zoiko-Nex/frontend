@@ -1,0 +1,10 @@
+services:
+  frontend:
+    build: .
+    image: zoikonex-frontend:latest
+    container_name: zoikonex-prod-frontend
+    restart: unless-stopped
+    env_file: .env.secrets
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 1g
