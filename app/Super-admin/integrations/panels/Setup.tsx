@@ -5,20 +5,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { errMessage } from "@/lib/admin/envelope";
-import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
+import { integrationApi, integrationKeys, type Connector, type ConnectorVocabulary } from "@/lib/admin/integration";
 import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, VocabSelect, inputStyle, useVocabulary } from "../console";
 import { environmentForUatMode, presetForProvider } from "../providerPresets";
 
-export const TOPOLOGY: { key: keyof Connector; label: string }[] = [
-  { key: "tenancy_mode", label: "Tenancy mode" },
-  { key: "contracting_entity", label: "Contracting entity" },
-  { key: "credential_scope", label: "Credential scope" },
-  { key: "funds_flow_mode", label: "Funds flow" },
-  { key: "merchant_or_payee_role", label: "Merchant / payee role" },
-  { key: "regulated_role", label: "Regulated role" },
-  { key: "data_processing_role", label: "Data processing role" },
-  { key: "revenue_presentation", label: "Revenue presentation" },
-  { key: "arrangement_version", label: "Arrangement version" },
+export const TOPOLOGY: { key: keyof Connector; label: string; list?: keyof ConnectorVocabulary; hint?: string }[] = [
+  { key: "tenancy_mode", label: "Tenancy mode", list: "tenancy_modes", hint: "Whose provider account is used." },
+  { key: "contracting_entity", label: "Contracting entity", hint: "The company that signed with the provider." },
+  { key: "credential_scope", label: "Credential scope", list: "credential_scopes", hint: "Whose login it is." },
+  { key: "funds_flow_mode", label: "Funds flow", hint: "How money moves, in the words Finance uses." },
+  { key: "merchant_or_payee_role", label: "Merchant / payee role", list: "merchant_or_payee_roles", hint: "Who the customer pays." },
+  { key: "regulated_role", label: "Regulated role", hint: "As classified by Legal." },
+  { key: "data_processing_role", label: "Data processing role", list: "data_processing_roles", hint: "Our role for personal data." },
+  { key: "revenue_presentation", label: "Revenue presentation", list: "revenue_presentations", hint: "As decided by Finance." },
+  { key: "arrangement_version", label: "Arrangement version", hint: "Version of the agreement this describes." },
 ];
 
 /** Step 1 — what this connector is, exactly as the backend holds it. */
@@ -27,6 +27,16 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
   const [suspendOpen, setSuspendOpen] = useState(false);
   const [reason, setReason] = useState("");
   const missing = TOPOLOGY.filter((f) => !connector[f.key]);
+  const editable = ["DRAFT", "CONTRACTED", "SANDBOX"].includes(connector.status);
+  // null = closed. Only fields that differ from the stored value are sent.
+  const [details, setDetails] = useState<Record<string, string> | null>(null);
+  const changed = Object.fromEntries(Object.entries(details ?? {}).map(([k, v]) => [k, v.trim()])
+    .filter(([k, v]) => v !== "" && v !== String(connector[k as keyof Connector] ?? "")));
+  const declare = useMutation({
+    mutationFn: () => integrationApi.declareCommercialDetails(tenant, connector.connector_id, changed),
+    onSuccess: () => { toast.success("Commercial details saved"); setDetails(null); qc.invalidateQueries({ queryKey: integrationKeys.all(tenant) }); },
+    onError: (e) => toast.error(errMessage(e, "The commercial details could not be saved")),
+  });
 
   const suspend = useMutation({
     mutationFn: () => integrationApi.suspendConnector(tenant, connector.connector_id, reason.trim()),
@@ -74,6 +84,29 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
           </KV>
         ))}
       </Disclosure>
+
+      {editable && (
+        <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }}
+          onClick={() => setDetails(Object.fromEntries(TOPOLOGY.map((f) => [f.key, String(connector[f.key] ?? "")])))}>
+          {missing.length ? "Add commercial details" : "Change commercial details"}
+        </button>
+      )}
+      {details && (
+        <Modal title="Commercial details" subtitle="From Finance and Legal. They are fixed once a go-live request is open." maxWidth={720} onClose={() => setDetails(null)}
+          footer={<button type="button" className="btn btn-primary" disabled={declare.isPending || Object.keys(changed).length === 0} onClick={() => declare.mutate()}>
+            {declare.isPending ? "Saving..." : "Save"}</button>}>
+          <p className="ix-note" style={{ marginTop: 0 }}>Save what you know now and add the rest later. A blank field keeps its current value.</p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+            {TOPOLOGY.map((f) => (
+              <Field key={f.key} label={f.label} hint={f.hint}>
+                {f.list
+                  ? <VocabSelect list={f.list} label={f.label} style={inputStyle} value={details[f.key]} onChange={(v) => setDetails({ ...details, [f.key]: v })} />
+                  : <input style={inputStyle} value={details[f.key]} onChange={(e) => setDetails({ ...details, [f.key]: e.target.value })} />}
+              </Field>
+            ))}
+          </div>
+        </Modal>
+      )}
 
       {connector.status !== "SUSPENDED" && connector.status !== "RETIRED" && (
         <div style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--line)" }} className="ix-row">
