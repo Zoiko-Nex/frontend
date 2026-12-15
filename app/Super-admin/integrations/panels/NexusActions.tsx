@@ -14,7 +14,7 @@ import { integrationApi, integrationKeys, type Connector, type InvokeResult, typ
 import { Disclosure, Field, Modal, inputStyle } from "../console";
 
 type Action = "check" | "activate" | "lookup" | "manage" | "plan";
-type LineChange = "suspend" | "restore" | "deactivate" | "reactivate";
+type LineChange = "suspend" | "restore" | "wifi" | "deactivate" | "reactivate";
 
 const ACTIONS: { id: Action; title: string; blurb: string }[] = [
   { id: "check", title: "Check a SIM", blurb: "Is this SIM ours and ready to activate?" },
@@ -27,6 +27,7 @@ const ACTIONS: { id: Action; title: string; blurb: string }[] = [
 const LINE_CHANGES: { id: LineChange; title: string; done: string; effect: string; operation: string }[] = [
   { id: "suspend", title: "Pause", done: "The line is paused.", effect: "Calls, texts and data stop until you resume it.", operation: "nexus_subscriber_suspend" },
   { id: "restore", title: "Resume", done: "The line is working again.", effect: "A paused line starts working again.", operation: "nexus_subscriber_restore" },
+  { id: "wifi", title: "Wi-Fi calling on", done: "Wi-Fi calling is on.", effect: "Adds Wi-Fi calling to the line. Emergency services are sent to the address below.", operation: "nexus_subscriber_feature_add" },
   { id: "deactivate", title: "Turn off", done: "The line is turned off.", effect: "The line is closed with the carrier. The number could be lost if it is not turned back on.", operation: "nexus_subscriber_deactivate" },
   { id: "reactivate", title: "Turn back on", done: "The line is turned back on.", effect: "A line that was turned off starts again on the plan below.", operation: "nexus_subscriber_reactivate" },
 ];
@@ -49,6 +50,10 @@ function resultOf(r: InvokeResult): Record<string, unknown> {
 
 const yesNo = (v: unknown) => (v === true ? "Yes" : v === false ? "No" : undefined);
 const words = (v: unknown) => str(v)?.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+
+/** Nexus answers success even when it left Wi-Fi calling off for want of an emergency address. */
+const wifiSkipped = (r: InvokeResult): [string, string | undefined] =>
+  ["Wi-Fi calling", /WFC is not provisioned/i.test(r.provider_message ?? "") ? "Off, because no emergency address was given. You can turn it on under Change a line." : undefined];
 
 /** Readable lines for the answer, per action. Only fields Nexus actually returned are shown. */
 function summarise(action: Action, r: InvokeResult, change: LineChange): { headline: string; lines: [string, string][] } {
@@ -86,7 +91,7 @@ function summarise(action: Action, r: InvokeResult, change: LineChange): { headl
       const number = str(res.msisdn) ?? str(res.mdn);
       return {
         headline: number ? `Activated. The new number is ${number}.` : "Activation accepted. The number arrives when T-Mobile finishes, usually within minutes.",
-        lines: pick([["Number", number], ["Plan", str(res.planId) ?? str(res.planCode)]]),
+        lines: pick([["Number", number], ["Plan", str(res.planId) ?? str(res.planCode)], wifiSkipped(r)]),
       };
     }
     case "lookup":
@@ -103,7 +108,7 @@ function summarise(action: Action, r: InvokeResult, change: LineChange): { headl
         ]),
       };
     case "manage":
-      return { headline: LINE_CHANGES.find((c) => c.id === change)!.done, lines: [] };
+      return { headline: LINE_CHANGES.find((c) => c.id === change)!.done, lines: pick([wifiSkipped(r)]) };
     case "plan":
       return { headline: "Plan created. You can now activate SIMs on it.", lines: [] };
   }
@@ -188,6 +193,7 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
   const [planCode, setPlanCode] = useState("");
   const [billingCode, setBillingCode] = useState("");
   const [zip, setZip] = useState("");
+  const [address, setAddress] = useState({ street1: "", street2: "", city: "", state: "", zip: "" });
   // Phone or SIM number to look up; null until typed, so the SIM used above is suggested.
   const [lookup, setLookup] = useState<string | null>(null);
   const [plan, setPlan] = useState({ name: "", code: "", codeTouched: false, dataGb: "1", voicemail: true, wifiCalling: true, roaming: false, renewDays: "30", autoRenew: false });
@@ -212,6 +218,12 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
   const numberOk = /^\d{10,11}$/.test(digits(number));
   const billingCodeOk = /^\S{1,13}$/.test(billingCode.trim());
   const planCodeOk = /^[A-Za-z0-9]{1,10}$/.test(planCode.trim());
+  const addressEmpty = Object.values(address).every((v) => v.trim() === "");
+  const addressOk = address.street1.trim() !== "" && address.city.trim() !== "" && /^[A-Za-z]{2}$/.test(address.state.trim()) && /^\d{5}$/.test(address.zip.trim());
+  const e911Address = { street1: address.street1.trim(), ...(address.street2.trim() && { street2: address.street2.trim() }), city: address.city.trim(), state: address.state.trim().toUpperCase(), zip: address.zip.trim() };
+  const withAddress = addressEmpty ? {} : { e911Address };
+  const asksAddress = action === "activate" || (action === "manage" && (change === "reactivate" || change === "wifi"));
+  const addressReady = addressOk || (addressEmpty && !(action === "manage" && change === "wifi"));
   const lookupDigits = digits(lookup ?? iccid);
   const lookupIsNumber = /^\d{10,11}$/.test(lookupDigits);
   const lookupOk = lookupIsNumber || /^\d{19,20}$/.test(lookupDigits);
@@ -257,14 +269,15 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
         return call.mutate({ action: a, operation: "nexus_device_sim", payload: { iccid: digits(iccid) } });
       case "activate":
         // Nexus refuses a billing code it does not already know (result code 107).
-        return call.mutate({ action: a, operation: "nexus_subscriber_sim", payload: { iccid: digits(iccid), planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip) } });
+        return call.mutate({ action: a, operation: "nexus_subscriber_sim", payload: { iccid: digits(iccid), planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip), ...withAddress } });
       case "lookup":
         return call.mutate({ action: a, operation: "nexus_subscriber_information", payload: lookupIsNumber ? { msisdn: lookupDigits } : { iccid: lookupDigits } });
       case "manage": {
         const line = { iccid: digits(iccid), msisdn: digits(number) };
         return call.mutate({
           action: a, operation: LINE_CHANGES.find((c) => c.id === change)!.operation,
-          payload: change === "reactivate" ? { ...line, planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip) } : line,
+          payload: change === "reactivate" ? { ...line, planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip), ...withAddress }
+            : change === "wifi" ? { ...line, socs: [{ soc: "WFC" }], e911Address } : line,
         });
       }
       case "plan": {
@@ -335,6 +348,22 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
             </div>
           </div>
         )}
+        {asksAddress && (
+          <fieldset style={{ border: 0, padding: 0, margin: "0 0 4px" }}>
+            <legend style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Emergency (911) address{action === "manage" && change === "wifi" ? "" : ", optional"}</legend>
+            <p className="ix-note" style={{ marginTop: 0 }}>The real US address where the phone is used. Wi-Fi calling stays off without it.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "0 12px" }}>
+              <Field label="Street"><input style={inputStyle} maxLength={100} value={address.street1} onChange={(e) => setAddress({ ...address, street1: e.target.value })} /></Field>
+              <Field label="Suite or unit"><input style={inputStyle} maxLength={100} value={address.street2} onChange={(e) => setAddress({ ...address, street2: e.target.value })} /></Field>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: "0 12px" }}>
+              <Field label="City"><input style={inputStyle} maxLength={35} value={address.city} onChange={(e) => setAddress({ ...address, city: e.target.value })} /></Field>
+              <Field label="State" hint="Two letters."><input style={inputStyle} maxLength={2} value={address.state} onChange={(e) => setAddress({ ...address, state: e.target.value.toUpperCase() })} /></Field>
+              <Field label="Address ZIP"><input style={inputStyle} inputMode="numeric" maxLength={5} value={address.zip} onChange={(e) => setAddress({ ...address, zip: e.target.value })} /></Field>
+            </div>
+            {!addressReady && !addressEmpty && <p role="alert" style={{ fontSize: 12, color: "var(--danger)" }}>Fill in street, city, state and ZIP{action === "manage" && change === "wifi" ? "." : ", or leave the whole address empty."}</p>}
+          </fieldset>
+        )}
         {action === "lookup" && (
           <Field label="Phone number, or SIM number" hint="Either one finds the line.">
             <input style={inputStyle} inputMode="numeric" value={lookup ?? iccid} onChange={(e) => setLookup(e.target.value)} />
@@ -361,7 +390,7 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
             </div>
           </>
         )}
-        <button type="submit" className="btn btn-primary btn-sm" disabled={call.isPending ||
+        <button type="submit" className="btn btn-primary btn-sm" disabled={call.isPending || (asksAddress && !addressReady) ||
           (action === "check" && !iccidOk) || (action === "activate" && !(iccidOk && planCodeOk && billingCodeOk && zipOk)) ||
           (action === "manage" && !(iccidOk && numberOk && (change !== "reactivate" || (planCodeOk && billingCodeOk && zipOk)))) || (action === "lookup" && !lookupOk) || (action === "plan" && !planOk)}>
           {call.isPending ? "Working…" : action === "manage" ? LINE_CHANGES.find((c) => c.id === change)!.title : ACTIONS.find((a) => a.id === action)!.title}
