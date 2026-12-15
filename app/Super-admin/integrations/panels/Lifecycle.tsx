@@ -11,7 +11,6 @@ import { getPlatformSession } from "@/lib/admin/platform/session";
 import { integrationApi, integrationKeys, type Activation, type Connector, type InvokeResult } from "@/lib/admin/integration";
 import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
 import { ActivationChecklist, useActivationChecklist, type SetupStep } from "./ActivationChecklist";
-import { NexusActions } from "./NexusActions";
 
 /** Step 6 — what still stands between this connector and live service. */
 export function ReadinessPanel({ tenant, connector }: { tenant: string; connector: Connector }) {
@@ -246,7 +245,6 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
   const calls = useQuery({ queryKey: key, queryFn: () => integrationApi.listInvocations(tenant, connector.connector_id) });
   const ops = useQuery({ queryKey: integrationKeys.part(tenant, connector.connector_id, "operations"),
     queryFn: () => integrationApi.listOperations(tenant, connector.connector_id) });
-  const isNexus = connector.provider_name.toLowerCase().includes("nexus");
   const [operation, setOperation] = useState("");
   const [payload, setPayload] = useState("{}");
   const [pathParams, setPathParams] = useState<Record<string, string>>({});
@@ -287,10 +285,9 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
 
   return (
     <div className="panel">
-      <h3>{isNexus ? "Use Nexus" : "Calls"}</h3>
-      <Lead>{isNexus ? "Check, activate and look up SIMs, and create plans. Every request is listed below." : "Make a call to the provider through this connector, and see every call made."}</Lead>
-      {isNexus && <NexusActions tenant={tenant} connector={connector} />}
-      <Disclosure label={isNexus ? "Advanced: call any operation directly" : "Call an operation"} open={!isNexus}>
+      <h3>Calls</h3>
+      <Lead>Make a call to the provider through this connector, and see every call made.</Lead>
+      <Disclosure label="Call an operation" open>
       <form onSubmit={(e) => { e.preventDefault(); if (operation && !parseError && !missingPathParam) invoke.mutate(); }}>
         <Field label="Operation">
           <select style={inputStyle} value={operation} onChange={(e) => { const v = e.target.value; changeCall(() => setOperation(v)); }}>

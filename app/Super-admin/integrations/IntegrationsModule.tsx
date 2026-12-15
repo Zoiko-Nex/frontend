@@ -19,8 +19,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
-import { Disclosure, StatusChip, TableState, TenantPicker, useVocabulary, type TenantOption } from "./console";
-import { ConnectPanel, ConnectProviderModal } from "./ConnectProvider";
+import { StatusChip, TableState, TenantPicker, useVocabulary, type TenantOption } from "./console";
+import { ConnectProviderModal } from "./ConnectProvider";
+import { ProviderHome } from "./ProviderHome";
 import { presetForProvider } from "./providerPresets";
 import { RegisterConnectorModal } from "./RegisterConnector";
 import { TopologyPanel, CredentialsPanel, TOPOLOGY } from "./panels/Setup";
@@ -174,14 +175,7 @@ const STEPS = [
   { id: "calls", label: "Calls" },
 ] as const;
 
-/** A known provider needs only these; the steps above stay reachable under Advanced. */
-const simpleSteps = (provider: string) => [
-  { id: "connect", label: "Connect" },
-  { id: "activation", label: "Start testing" },
-  { id: "calls", label: `Use ${provider}` },
-] as const;
-
-type StepId = (typeof STEPS)[number]["id"] | "connect";
+type StepId = (typeof STEPS)[number]["id"];
 
 function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
   tenant: string;
@@ -219,17 +213,18 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
   }
   const c: Connector = connector.data;
   const preset = presetForProvider(c.provider_name);
-  const main: readonly { id: StepId; label: string }[] = preset ? simpleSteps(preset.namePrefix) : STEPS;
-  const advanced: readonly { id: StepId; label: string }[] = preset ? STEPS.filter((s) => !main.some((m) => m.id === s.id)) : [];
-  const current: StepId = [...main, ...advanced].find((s) => s.id === step)?.id ?? main[0].id;
-  const at = main.findIndex((s) => s.id === current);
-  const nextStep = at >= 0 ? main[at + 1] : undefined;
+  // A known provider gets one plain page; the steps below are its technical view.
+  if (preset && !STEPS.some((s) => s.id === step)) {
+    return <ProviderHome tenant={tenant} connector={c} preset={preset} onBack={onBack} onTechnicalView={() => writeParams({ step: STEPS[0].id })} />;
+  }
+  const current: StepId = STEPS.find((s) => s.id === step)?.id ?? STEPS[0].id;
+  const nextStep = STEPS[STEPS.findIndex((s) => s.id === current) + 1];
 
-  const stepButton = (s: { id: StepId; label: string }, i?: number) => (
+  const stepButton = (s: { id: StepId; label: string }, i: number) => (
     <button key={s.id} type="button" onClick={() => writeParams({ step: s.id })} aria-current={current === s.id ? "step" : undefined}
       className={`btn btn-sm ${current === s.id ? "btn-primary" : "btn-ghost"}`}
       style={{ display: "flex", width: "100%", marginBottom: 4 }}>
-      <span className={`ix-dot${done[s.id] ? " done" : ""}`} aria-hidden>{done[s.id] ? <CheckIcon /> : i === undefined ? "" : i + 1}</span>
+      <span className={`ix-dot${done[s.id] ? " done" : ""}`} aria-hidden>{done[s.id] ? <CheckIcon /> : i + 1}</span>
       <span style={{ flex: 1, textAlign: "left" }}>{s.label}{done[s.id] && <span className="sr-only"> (done)</span>}</span>
       {s.id === "readiness" && blockedGates > 0 && (
         <span className="chip c-amber" style={{ fontSize: 10 }}>
@@ -240,18 +235,14 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
   );
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "210px 1fr", gap: 16, alignItems: "start" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "210px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
       <nav aria-label="Connector setup steps" className="panel ix-steps" style={{ position: "sticky", top: 12 }}>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12 }}>← All connectors</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={preset ? () => writeParams({ step: "" }) : onBack} style={{ marginBottom: 12 }}>{preset ? "← Simple view" : "← All connectors"}</button>
         <div className="strong" style={{ marginBottom: 6, lineHeight: 1.3 }}>{c.connector_name}</div>
         <div style={{ marginBottom: 12 }}><StatusChip status={c.status} /></div>
-        {main.map((s, i) => stepButton(s, i))}
-        {advanced.length > 0 && (
-          <Disclosure label="Advanced" open={at < 0}>{advanced.map((s) => stepButton(s))}</Disclosure>
-        )}
+        {STEPS.map((s, i) => stepButton(s, i))}
       </nav>
       <div>
-        {current === "connect" && preset && <ConnectPanel tenant={tenant} connector={c} preset={preset} />}
         {current === "connector" && <TopologyPanel tenant={tenant} connector={c} />}
         {current === "credentials" && <CredentialsPanel tenant={tenant} connector={c} />}
         {current === "rules" && <CarrierRulesPanel tenant={tenant} connector={c} brands={brands} />}
@@ -294,8 +285,6 @@ function useStepsDone(tenant: string, id: string, c: Connector | undefined, acti
   const ops = useQuery({ queryKey: part("operations"), queryFn: () => integrationApi.listOperations(tenant, id), enabled: !!c });
   if (!c) return {};
   return {
-    connect: (creds.data ?? []).some((x) => x.status === "ACTIVE") && (codes.data?.length ?? 0) > 0 && (policies.data?.length ?? 0) > 0
-      && (ops.data?.length ?? 0) > 0 && !!endpoint.data && (!uatOnProduction || (subs.data?.length ?? 0) > 0),
     connector: TOPOLOGY.every((f) => !!c[f.key]),
     credentials: (creds.data ?? []).some((x) => x.status === "ACTIVE"),
     rules: (codes.data?.length ?? 0) > 0 && (policies.data?.length ?? 0) > 0 && (!uatOnProduction || (subs.data?.length ?? 0) > 0),
