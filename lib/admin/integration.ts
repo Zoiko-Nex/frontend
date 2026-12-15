@@ -337,6 +337,9 @@ export const integrationApi = {
   /** One key per registration form, so a retry after a lost answer replays instead of creating a second DRAFT. */
   registerConnector: (tenant: string, idempotencyKey: string, body: Record<string, unknown>) =>
     platformApi.post<{ connector_id: string }>(SVC, "/v1/connectors", body, { asTenant: tenant, idempotencyKey }),
+  /** Commercial details, before go-live only. A blank field keeps its stored value. */
+  declareCommercialDetails: (tenant: string, id: string, details: Record<string, string>) =>
+    platformApi.patch<Connector>(SVC, `${c(id)}/commercial-details`, details, mutate(tenant)),
   suspendConnector: (tenant: string, id: string, reason: string) =>
     platformApi.post(SVC, `${c(id)}/suspend`, { reason }, mutate(tenant)),
 
