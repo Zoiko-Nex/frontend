@@ -24,7 +24,7 @@ const ACTIONS: { id: Action; title: string; blurb: string }[] = [
 
 const digits = (s: string) => s.replace(/\D/g, "");
 const todayIso = () => new Date().toISOString().slice(0, 10) + "T00:00:00Z";
-// Plan codes: up to 10 letters and digits (Nexus). Billing codes: at most 8.
+// Plan codes: Nexus allows up to 10 letters and digits; ours stay within 8.
 const planCodeFrom = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 
 function str(v: unknown): string | undefined {
@@ -46,6 +46,12 @@ function summarise(action: Action, r: InvokeResult): { headline: string; lines: 
   const ok = r.outcome === "SUCCESS";
   const res = resultOf(r);
   const pick = (pairs: [string, string | undefined][]) => pairs.filter((p): p is [string, string] => !!p[1]);
+  if (r.outcome_class === "AUTH_FAILURE") {
+    return {
+      headline: "Nexus does not allow this login to do that.",
+      lines: [["What to do", "Ask Nexus to allow this action for your login. If you were given a different login, change it under Connect."]],
+    };
+  }
   if (!ok) {
     return { headline: r.provider_message || r.outcome.replace(/_/g, " ").toLowerCase(), lines: pick([["What to do", r.action_to_fix]]) };
   }
@@ -90,6 +96,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
   // Shared across actions, so a SIM checked once is already filled in for activation.
   const [iccid, setIccid] = useState("");
   const [planCode, setPlanCode] = useState("");
+  const [billingCode, setBillingCode] = useState("");
   const [zip, setZip] = useState("");
   // Phone or SIM number to look up; null until typed, so the SIM used above is suggested.
   const [lookup, setLookup] = useState<string | null>(null);
@@ -102,6 +109,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
   const testing = connector.status !== "ACTIVE";
   const iccidOk = /^\d{19,20}$/.test(digits(iccid));
   const zipOk = /^\d{5}$/.test(digits(zip));
+  const billingCodeOk = /^\S{1,13}$/.test(billingCode.trim());
   const planCodeOk = /^[A-Za-z0-9]{1,8}$/.test(planCode.trim());
   const lookupDigits = digits(lookup ?? iccid);
   const lookupIsNumber = /^\d{10,11}$/.test(lookupDigits);
@@ -127,8 +135,8 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
       case "check":
         return call.mutate({ action: a, operation: "nexus_device_sim", payload: { iccid: digits(iccid) } });
       case "activate":
-        // Our plan code doubles as the billing code (Nexus: free text, we decide it).
-        return call.mutate({ action: a, operation: "nexus_subscriber_sim", payload: { iccid: digits(iccid), planId: planCode.trim().toUpperCase(), billingCode: planCode.trim().toUpperCase(), zip: digits(zip) } });
+        // Nexus refuses a billing code it does not already know (result code 107).
+        return call.mutate({ action: a, operation: "nexus_subscriber_sim", payload: { iccid: digits(iccid), planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip) } });
       case "lookup":
         return call.mutate({ action: a, operation: "nexus_subscriber_information", payload: lookupIsNumber ? { msisdn: lookupDigits } : { iccid: lookupDigits } });
       case "plan": {
@@ -172,9 +180,12 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
           </Field>
         )}
         {action === "activate" && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0 12px" }}>
             <Field label="Plan code" hint="The code of a plan created here, e.g. ZMTEST1.">
               <input style={inputStyle} value={planCode} onChange={(e) => setPlanCode(e.target.value.toUpperCase())} />
+            </Field>
+            <Field label="Billing code" hint="The code Nexus set up for your account.">
+              <input style={inputStyle} value={billingCode} onChange={(e) => setBillingCode(e.target.value)} />
             </Field>
             <Field label="ZIP code" hint="The phone number is picked from this area.">
               <input style={inputStyle} inputMode="numeric" value={zip} onChange={(e) => setZip(e.target.value)} />
@@ -208,7 +219,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
           </>
         )}
         <button type="submit" className="btn btn-primary btn-sm" disabled={call.isPending ||
-          (action === "check" && !iccidOk) || (action === "activate" && !(iccidOk && planCodeOk && zipOk)) ||
+          (action === "check" && !iccidOk) || (action === "activate" && !(iccidOk && planCodeOk && billingCodeOk && zipOk)) ||
           (action === "lookup" && !lookupOk) || (action === "plan" && !planOk)}>
           {call.isPending ? "Working…" : ACTIONS.find((a) => a.id === action)!.title}
         </button>
