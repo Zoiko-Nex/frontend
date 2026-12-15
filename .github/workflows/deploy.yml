@@ -1,0 +1,159 @@
+name: CD - Build, Push, Deploy (frontend)
+
+# Builds the frontend image in GitHub Actions, pushes it to Artifact Registry
+# tagged with the exact commit SHA, then rolls it out to the production VM.
+# Same pattern as the backend CD: SHA-pinned, health-gated, auto-rollback,
+# old images pruned after a healthy rollout.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits for the in-flight rollout.
+concurrency:
+  group: zoikonex-frontend-deploy
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: project-4b10b0ae-f69d-47e2-90d
+  AR_REPO: zoikonex-images
+  AR_HOST: us-central1-docker.pkg.dev
+  IMAGE_NAME: frontend
+
+jobs:
+  build-and-push:
+    name: Build & push image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # NEXT_PUBLIC_* values are baked into the bundle at build time. They are
+      # public by nature, so they live in repository VARIABLES (not secrets).
+      # Runtime secrets stay in .env.secrets on the VM and never enter CI.
+      - name: Write public build env
+        env:
+          SUPER_ADMIN_HOST: ${{ vars.NEXT_PUBLIC_SUPER_ADMIN_HOST }}
+          PLATFORM_DOMAIN_SUFFIX: ${{ vars.NEXT_PUBLIC_PLATFORM_DOMAIN_SUFFIX }}
+          FORMS_API_URL: ${{ vars.NEXT_PUBLIC_FORMS_API_URL }}
+        run: |
+          set -euo pipefail
+          for v in SUPER_ADMIN_HOST PLATFORM_DOMAIN_SUFFIX FORMS_API_URL; do
+            if [ -z "${!v}" ]; then
+              echo "::error::Repository variable NEXT_PUBLIC_${v} is not set. Add it under Settings > Secrets and variables > Actions > Variables."
+              exit 1
+            fi
+          done
+          {
+            echo "NEXT_PUBLIC_SUPER_ADMIN_HOST=${SUPER_ADMIN_HOST}"
+            echo "NEXT_PUBLIC_PLATFORM_DOMAIN_SUFFIX=${PLATFORM_DOMAIN_SUFFIX}"
+            echo "NEXT_PUBLIC_FORMS_API_URL=${FORMS_API_URL}"
+          } > .env.public
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.AR_HOST }} --quiet
+
+      # `next build` runs the TypeScript check, so a type error fails here and
+      # nothing is pushed or deployed.
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: ${{ env.AR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to VM
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: production   # same environment as the backend: required reviewers apply
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - name: SSH into VM and roll out (SHA-pinned, health-gated, auto-rollback)
+        uses: appleboy/ssh-action@v1.2.1
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          envs: AR_HOST,GCP_PROJECT_ID,AR_REPO,IMAGE_NAME,IMAGE_TAG
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+            cd ~/frontend-app
+
+            IMAGE="${AR_HOST}/${GCP_PROJECT_ID}/${AR_REPO}/${IMAGE_NAME}"
+            PREV_SHA="$(cat .deployed_sha 2>/dev/null || true)"
+            echo "Rolling out ${IMAGE_TAG} (previous: ${PREV_SHA:-none})"
+
+            docker pull "${IMAGE}:${IMAGE_TAG}"
+
+            # The image serving traffic right now is the rollback target.
+            if [ "${PREV_SHA}" != "${IMAGE_TAG}" ]; then
+              docker tag zoikonex-frontend:latest zoikonex-frontend:previous 2>/dev/null \
+                || echo "No running image to keep for rollback."
+            fi
+            docker tag "${IMAGE}:${IMAGE_TAG}" zoikonex-frontend:latest
+            docker compose up -d --no-build --force-recreate
+
+            # Health gate: the site must answer (2xx/3xx) within ~2 minutes.
+            healthy=""
+            for i in $(seq 1 24); do
+              code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' -H 'X-Forwarded-Host: app.zoikonex.com' http://127.0.0.1:3000/ || true)"
+              case "$code" in
+                2*|3*) healthy=yes; break ;;
+              esac
+              sleep 5
+            done
+
+            if [ -z "$healthy" ]; then
+              echo "::error::Frontend failed its health check. Rolling back."
+              if [ "${PREV_SHA}" != "${IMAGE_TAG}" ] && docker image inspect zoikonex-frontend:previous >/dev/null 2>&1; then
+                docker tag zoikonex-frontend:previous zoikonex-frontend:latest
+                docker compose up -d --no-build --force-recreate
+                echo "Rolled back to the previous image. Check 'docker logs zoikonex-prod-frontend' on the VM."
+              else
+                echo "::error::No previous image to roll back to. Manual intervention required."
+              fi
+              exit 1
+            fi
+
+            echo "${IMAGE_TAG}" > .deployed_sha
+            docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}' | grep zoikonex-prod-frontend
+            echo "Deploy of ${IMAGE_TAG} complete."
+
+            # ── Cleanup ──────────────────────────────────────────────────────
+            # Keep this release and the previous one; remove other SHA tags of
+            # our image, the hand-built candidate, dangling layers and old build
+            # cache. Runs only after a healthy rollout; a failure here never
+            # fails the deploy.
+            set +e
+            echo "Disk before cleanup:"; df -h / | tail -1
+            KEEP=" ${IMAGE_TAG} ${PREV_SHA} "
+            docker images --filter "reference=${IMAGE}" --format '{{.Repository}}:{{.Tag}}' \
+              | while read -r ref; do
+                  tag="${ref##*:}"
+                  case "$KEEP" in
+                    *" ${tag} "*) ;;
+                    *) echo "Removing old image ${ref}"; docker rmi "$ref" >/dev/null ;;
+                  esac
+                done
+            docker rmi zoikonex-frontend:candidate >/dev/null 2>&1
+            docker image prune -f >/dev/null
+            docker builder prune -f --filter "until=168h" >/dev/null
+            echo "Disk after cleanup:"; df -h / | tail -1
+            set -e
