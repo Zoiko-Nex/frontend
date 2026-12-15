@@ -5,12 +5,12 @@
 // the answer in words. The raw call tool is in the technical view.
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { errMessage } from "@/lib/admin/envelope";
 import { platformApi } from "@/lib/admin/platform/client";
-import { integrationApi, integrationKeys, type Connector, type InvokeResult } from "@/lib/admin/integration";
+import { integrationApi, integrationKeys, type Connector, type InvokeResult, type MappingEntry, type NewMappingEntry, type ProviderCodes } from "@/lib/admin/integration";
 import { Disclosure, Field, Modal, inputStyle } from "../console";
 
 type Action = "check" | "activate" | "lookup" | "manage" | "plan";
@@ -94,9 +94,11 @@ function summarise(action: Action, r: InvokeResult, change: LineChange): { headl
         headline: "Line found.",
         lines: pick([
           ["Number", str(res.msisdn)],
-          ["Status", words(res.status) ?? words(res.subscriberStatus)],
-          ["Plan", str(res.planId) ?? str(res.planCode) ?? str(res.planName)],
+          ["Status", words(res.nexusSubscriberStatus) ?? words(res.status) ?? words(res.subscriberStatus)],
+          ["Status at T-Mobile", words(res.carrierSubscriberStatus)],
+          ["Plan", [str(res.planId) ?? str(res.planCode), str(res.planName)].filter(Boolean).join(", ") || undefined],
           ["Billing code", str(res.billingCode)],
+          ["Ends on", str(res.expirationDate)?.slice(0, 10)],
           ["SIM ends in", str(res.iccid)?.slice(-4)],
         ]),
       };
@@ -105,6 +107,71 @@ function summarise(action: Action, r: InvokeResult, change: LineChange): { headl
     case "plan":
       return { headline: "Plan created. You can now activate SIMs on it.", lines: [] };
   }
+}
+
+/** One code per line, then its name: "ZM0001 Test plan". Commas, tabs and dashes after the code are fine. */
+function parseCodes(text: string): { code: string; name: string }[] {
+  return text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [, code = "", name = ""] = /^([^\s,|]+)[\s,|:-]*(.*)$/.exec(l) ?? [];
+    return { code, name: name.trim() };
+  });
+}
+
+/** A code picked from the connection's list, or typed when the list is empty or does not have it. */
+function CodeField({ label, hint, value, onChange, options }: {
+  label: string; hint: string; value: string; onChange: (v: string) => void; options: MappingEntry[];
+}) {
+  const [other, setOther] = useState(false);
+  const listed = options.some((o) => o.provider_value === value);
+  const typing = options.length === 0 || other || (value !== "" && !listed);
+  return (
+    <Field label={label} hint={hint}>
+      {options.length > 0 && (
+        <select style={inputStyle} aria-label={label} value={typing ? "__other" : value}
+          onChange={(e) => { const v = e.target.value; setOther(v === "__other"); onChange(v === "__other" ? "" : v); }}>
+          <option value="">Choose...</option>
+          {options.map((o) => (
+            <option key={o.entry_id} value={o.provider_value}>{o.canonical_value === o.provider_value ? o.provider_value : `${o.provider_value} - ${o.canonical_value}`}</option>
+          ))}
+          <option value="__other">Another code</option>
+        </select>
+      )}
+      {typing && <input style={{ ...inputStyle, marginTop: options.length ? 6 : 0 }} aria-label={`${label}, typed`} value={value} onChange={(e) => onChange(e.target.value)} />}
+    </Field>
+  );
+}
+
+function CodeListModal({ codes, saving, onSave, onClose }: {
+  codes: ProviderCodes; saving: boolean; onSave: (entries: NewMappingEntry[]) => void; onClose: () => void;
+}) {
+  const [plans, setPlans] = useState("");
+  const [billing, setBilling] = useState("");
+  const planRows = parseCodes(plans);
+  const billingRows = parseCodes(billing);
+  const havePlan = new Set(codes.plans.map((p) => p.provider_value));
+  const haveBilling = new Set(codes.billingCodes.map((b) => b.provider_value));
+  const unnamed = planRows.find((p) => !p.name);
+  const badPlan = planRows.find((p) => !/^[A-Za-z0-9]{1,10}$/.test(p.code));
+  const badBilling = billingRows.find((b) => b.code.length > 13);
+  const entries: NewMappingEntry[] = [
+    ...planRows.filter((p) => !havePlan.has(p.code.toUpperCase())).map((p) => ({ entry_kind: "PLAN" as const, canonical_value: p.name, provider_value: p.code.toUpperCase() })),
+    ...billingRows.filter((b) => !haveBilling.has(b.code)).map((b) => ({ entry_kind: "BILLING_CODE" as const, canonical_value: b.name || b.code, provider_value: b.code })),
+  ];
+  const problem = badPlan ? `"${badPlan.code}" is not a plan code.` : unnamed ? `Add a name after ${unnamed.code}.` : badBilling ? `"${badBilling.code}" is too long for a billing code.` : null;
+  return (
+    <Modal title="Plan and billing codes" subtitle="Saved for this connection only." onClose={onClose}
+      footer={<button type="button" className="btn btn-primary" disabled={saving || !!problem || entries.length === 0} onClick={() => onSave(entries)}>
+        {saving ? "Saving..." : entries.length ? `Add ${entries.length}` : "Add"}</button>}>
+      <p style={{ fontSize: 13 }}>Saved now: {codes.plans.length} plans, {codes.billingCodes.length} billing codes. Codes already saved are skipped.</p>
+      <Field label="Plans" hint="One per line: the code, then the name.">
+        <textarea style={inputStyle} rows={7} value={plans} onChange={(e) => setPlans(e.target.value)} placeholder="CODE1 Plan name" />
+      </Field>
+      <Field label="Billing codes" hint="One per line. A name after the code is optional.">
+        <textarea style={inputStyle} rows={4} value={billing} onChange={(e) => setBilling(e.target.value)} />
+      </Field>
+      {problem && <p role="alert" style={{ fontSize: 12, color: "var(--danger)" }}>{problem}</p>}
+    </Modal>
+  );
 }
 
 export function NexusActions({ tenant, connector, iccid, setIccid }: {
@@ -129,12 +196,22 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
   // One key per logical call: pressing again after a lost answer replays it instead of sending a second write.
   const [callKey, setCallKey] = useState(() => platformApi.uuid());
 
+  const codesKey = integrationKeys.part(tenant, connector.connector_id, "provider-codes");
+  const codes = useQuery({ queryKey: codesKey, queryFn: () => integrationApi.listProviderCodes(tenant, connector.connector_id) });
+  const [editCodes, setEditCodes] = useState(false);
+  const saveCodes = useMutation({
+    mutationFn: (entries: NewMappingEntry[]) => integrationApi.addProviderCodes(tenant, connector.connector_id, codes.data?.mappingId, entries),
+    onSuccess: (_r, entries) => { toast.success(`${entries.length} codes added`); setEditCodes(false); },
+    onError: (e) => toast.error(errMessage(e, "The codes could not be saved")),
+    onSettled: () => qc.invalidateQueries({ queryKey: codesKey }),
+  });
+
   const testing = connector.status !== "ACTIVE";
   const iccidOk = /^\d{19,20}$/.test(digits(iccid));
   const zipOk = /^\d{5}$/.test(digits(zip));
   const numberOk = /^\d{10,11}$/.test(digits(number));
   const billingCodeOk = /^\S{1,13}$/.test(billingCode.trim());
-  const planCodeOk = /^[A-Za-z0-9]{1,8}$/.test(planCode.trim());
+  const planCodeOk = /^[A-Za-z0-9]{1,10}$/.test(planCode.trim());
   const lookupDigits = digits(lookup ?? iccid);
   const lookupIsNumber = /^\d{10,11}$/.test(lookupDigits);
   const lookupOk = lookupIsNumber || /^\d{19,20}$/.test(lookupDigits);
@@ -247,15 +324,15 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
         )}
         {(action === "activate" || (action === "manage" && change === "reactivate")) && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0 12px" }}>
-            <Field label="Plan code" hint="A plan Nexus gave you, or one you created here.">
-              <input style={inputStyle} value={planCode} onChange={(e) => setPlanCode(e.target.value.toUpperCase())} />
-            </Field>
-            <Field label="Billing code" hint="The code Nexus set up for your account.">
-              <input style={inputStyle} value={billingCode} onChange={(e) => setBillingCode(e.target.value)} />
-            </Field>
+            <CodeField label="Plan" hint="A plan set up in Nexus." value={planCode} onChange={(v) => setPlanCode(v.toUpperCase())} options={codes.data?.plans ?? []} />
+            <CodeField label="Billing code" hint="The code Nexus set up for your account." value={billingCode} onChange={setBillingCode} options={codes.data?.billingCodes ?? []} />
             <Field label="ZIP code" hint="The phone number is picked from this area.">
               <input style={inputStyle} inputMode="numeric" value={zip} onChange={(e) => setZip(e.target.value)} />
             </Field>
+            <div style={{ gridColumn: "1 / -1", fontSize: 12, marginBottom: 12 }}>
+              {codes.error ? <span role="alert" style={{ color: "var(--danger)" }}>{errMessage(codes.error, "The saved codes could not be loaded. You can still type them.")}</span>
+                : <button type="button" className="btn btn-ghost btn-sm" disabled={!codes.data} onClick={() => setEditCodes(true)}>Add plans or billing codes</button>}
+            </div>
           </div>
         )}
         {action === "lookup" && (
@@ -306,6 +383,9 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
         </div>
       )}
 
+      {editCodes && codes.data && (
+        <CodeListModal codes={codes.data} saving={saveCodes.isPending} onSave={(e) => saveCodes.mutate(e)} onClose={() => setEditCodes(false)} />
+      )}
       {confirm && action === "activate" && (
         <Modal title="Activate this SIM?" subtitle="This is a real T-Mobile activation." onClose={() => setConfirm(false)}
           footer={<button type="button" className="btn btn-primary" onClick={() => { setConfirm(false); run("activate"); }}>Activate</button>}>

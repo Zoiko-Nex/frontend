@@ -156,6 +156,7 @@ export interface TenantOption {
   tenant_id: string;
   name: string;
   domain_suffix: string;
+  status?: string;
   brands?: { id: string; name: string; code_name: string }[];
 }
 
@@ -174,7 +175,8 @@ export function TenantPicker({
     <div className="filters" style={{ margin: 0 }}>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} style={{ minWidth: 240 }}>
         <option value="">— select a tenant —</option>
-        {tenants.map((t) => (
+        {/* Archived tenants are closed for good, so they are offered only when a link already points at one. */}
+        {tenants.filter((t) => t.status?.toUpperCase() !== "ARCHIVED" || t.tenant_id === value).map((t) => (
           <option key={t.tenant_id} value={t.tenant_id}>
             {t.name} · {t.domain_suffix}
           </option>

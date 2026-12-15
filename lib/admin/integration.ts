@@ -187,6 +187,13 @@ export interface RatePolicy {
   updated_by: string;
 }
 
+/** Names the mapping a connector's plan and billing codes are kept in. The connector id follows it: the backend allows a name once across all tenants. */
+export const PROVIDER_CODES_MAPPING = "provider-plan-codes";
+export interface MappingDefinition { mapping_id: string; mapping_name: string; version: string; is_registered: boolean; is_active: boolean }
+export interface NewMappingEntry { entry_kind: "PLAN" | "BILLING_CODE"; canonical_value: string; provider_value: string; notes?: string }
+export interface MappingEntry { entry_id: string; entry_kind: string; canonical_value: string; provider_value: string; notes?: string; is_active: boolean }
+export interface ProviderCodes { mappingId?: string; plans: MappingEntry[]; billingCodes: MappingEntry[] }
+
 export interface TestSubscriber {
   test_subscriber_id: string;
   identifier_type: "MSISDN" | "ICCID";
@@ -382,6 +389,24 @@ export const integrationApi = {
     platformApi.post<BrandAuthorization>(SVC, `${c(id)}/brand-authorizations`, body, mutate(tenant)),
   revokeBrandAuthorization: (tenant: string, id: string, authorizationId: string) =>
     platformApi.del(SVC, `${c(id)}/brand-authorizations/${encodeURIComponent(authorizationId)}`, mutate(tenant)),
+
+  /** Plans and billing codes the provider gave this connector, from its own mapping registry. */
+  listProviderCodes: async (tenant: string, id: string): Promise<ProviderCodes> => {
+    const defs = ((await platformApi.get<{ mappings: MappingDefinition[] | null }>(SVC, `${c(id)}/mappings`, as(tenant))).mappings ?? []).filter((d) => d.is_active);
+    const entries = (await Promise.all(defs.map(async (d) =>
+      (await platformApi.get<{ entries: MappingEntry[] | null }>(SVC, `/v1/mappings/${encodeURIComponent(d.mapping_id)}/entries`, as(tenant))).entries ?? []))).flat().filter((e) => e.is_active)
+      .sort((x, y) => x.provider_value.localeCompare(y.provider_value));
+    return {
+      mappingId: defs.find((d) => d.mapping_name.startsWith(PROVIDER_CODES_MAPPING))?.mapping_id,
+      plans: entries.filter((e) => e.entry_kind === "PLAN"),
+      billingCodes: entries.filter((e) => e.entry_kind === "BILLING_CODE"),
+    };
+  },
+  /** Adds to the connector's code list, creating it on first use. It stays unregistered: orders do not use it until a second person attests it. */
+  addProviderCodes: async (tenant: string, id: string, mappingId: string | undefined, entries: NewMappingEntry[]) => {
+    const target = mappingId ?? (await platformApi.post<MappingDefinition>(SVC, `${c(id)}/mappings`, { mapping_name: `${PROVIDER_CODES_MAPPING}:${id}`, version: "1" }, mutate(tenant))).mapping_id;
+    return platformApi.post<{ entries: MappingEntry[] }>(SVC, `/v1/mappings/${encodeURIComponent(target)}/entries`, { entries }, mutate(tenant));
+  },
 
   getCallbackEndpoint: (tenant: string, id: string) =>
     platformApi.get<CallbackEndpoint>(SVC, `${c(id)}/callback-endpoints`, as(tenant)),
