@@ -92,11 +92,11 @@ export default function GovernanceStandards() {
               "
             >
               <p className="text-lime-800 text-lg tracking-wider uppercase mb-2">
-                Uptime SLA
+                Availability
               </p>
 
               <h3 className="text-3xl font-semibold text-zinc-900">
-                99.999%
+                HA by design
               </h3>
 
               <p className="text-[10px] uppercase tracking-wider text-slate-600 mt-2">

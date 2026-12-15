@@ -52,6 +52,8 @@ interface PaymentIntent {
   status: string;
   payment_rail: string;
   provider_name: string;
+  /** True when no real provider handled this payment: no money moved. */
+  simulated?: boolean;
   amount_minor_units: number;
   currency_code: string;
   settled_amount_minor_units?: number;
@@ -78,6 +80,8 @@ interface Refund {
   currency_code: string;
   reason_code: string;
   reason_description?: string;
+  /** True when the simulated gateway accepted the refund: no money moved. */
+  simulated?: boolean;
   status: string;
   requested_at: string;
   completed_at?: string;
@@ -161,6 +165,7 @@ export default function PaymentsManagement() {
       ),
   });
   const intents = intentsQ.data ?? [];
+  const simulatedIntentCount = intents.filter((i) => i.simulated).length;
 
   // Refunds and settlements have no tenant-wide list endpoint — both are only
   // reachable per intent. The tab therefore asks the operator to pick one rather
@@ -393,10 +398,27 @@ export default function PaymentsManagement() {
         </button>
       </div>
 
+      {simulatedIntentCount > 0 && (
+        <div
+          role="alert"
+          className="w-full p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900"
+        >
+          <span className="font-bold">Simulated payments present.</span>{" "}
+          {simulatedIntentCount} of the {intents.length} payment intents listed were handled by the simulated
+          gateway, not a real provider. No money moved for them. They are marked &quot;Simulated&quot; below. The
+          totals in the tiles come from the service and include simulated payments; the service does not report
+          them separately.
+        </div>
+      )}
+
       {/* Dashboard tiles — served by the backend, not counted client-side. */}
       <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-4">
         <SummaryTile label="CREATED" value={dashQ.isLoading ? "…" : String(dash?.total_created ?? 0)} hint="Awaiting authorisation" />
-        <SummaryTile label="CAPTURED" value={dashQ.isLoading ? "…" : String(dash?.total_captured ?? 0)} hint="Funds taken" />
+        <SummaryTile
+          label="CAPTURED"
+          value={dashQ.isLoading ? "…" : String(dash?.total_captured ?? 0)}
+          hint={simulatedIntentCount > 0 ? "Includes simulated payments" : "Funds taken"}
+        />
         <SummaryTile label="FAILED" value={dashQ.isLoading ? "…" : String(dash?.total_failed ?? 0)} hint="Declined by the rail" />
         <SummaryTile
           label="PROCESSING RATE"
@@ -435,6 +457,7 @@ export default function PaymentsManagement() {
             {intents.map((i) => (
               <option key={i.payment_intent_id} value={i.payment_intent_id}>
                 {shortId(i.payment_intent_id)} · {formatMoney(i.amount_minor_units, i.currency_code)} · {i.status}
+                {i.simulated ? " · SIMULATED" : ""}
               </option>
             ))}
           </select>
@@ -497,6 +520,7 @@ export default function PaymentsManagement() {
                         )}
                       </div>
                       <div className="text-[10px] text-slate-400">{pi.provider_name}</div>
+                      {pi.simulated && <SimulatedChip />}
                     </td>
                     <td className="px-6 py-4 text-xs font-mono font-bold text-slate-800">
                       {formatMoney(pi.amount_minor_units, pi.currency_code)}
@@ -572,6 +596,12 @@ export default function PaymentsManagement() {
             <PickIntentPrompt what="refunds" />
           ) : (
             <div className="overflow-x-auto">
+              {(refundsQ.data ?? []).some((r) => r.simulated) && (
+                <div role="alert" className="m-4 p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900">
+                  <span className="font-bold">Simulated refunds present.</span> Refunds marked &quot;Simulated&quot; were
+                  accepted by the simulated gateway. No money moved for them.
+                </div>
+              )}
               <table className="w-full text-left text-sm text-slate-600 whitespace-nowrap">
                 <thead className="bg-slate-50/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200">
                   <tr>
@@ -602,6 +632,7 @@ export default function PaymentsManagement() {
                       </td>
                       <td className="px-6 py-4 font-mono text-xs font-bold text-slate-800">
                         {formatMoney(r.refund_amount_minor_units, r.currency_code)}
+                        {r.simulated && <SimulatedChip />}
                       </td>
                       <td className="px-6 py-4 text-xs text-slate-600">
                         <div>{r.reason_code}</div>
@@ -816,6 +847,11 @@ export default function PaymentsManagement() {
             />
           }
         >
+          {refundFor.simulated && (
+            <div className="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900">
+              This payment was simulated: no money was taken, so a refund will not return any money.
+            </div>
+          )}
           <Field
             label={`Refund amount (${refundFor.currency_code} minor units)`}
             hint="Partial refunds are allowed. More than the captured amount is refused with a 422."
@@ -1067,6 +1103,18 @@ function PickIntentPrompt({ what }: { what: string }) {
       <p className="text-[10px] text-slate-400 mt-1">
         The payments service exposes {what} per intent only — there is no tenant-wide list endpoint.
       </p>
+    </div>
+  );
+}
+
+/** Marks a payment or refund that the simulated gateway handled, so it never reads as real money. */
+function SimulatedChip() {
+  return (
+    <div
+      className="mt-1 inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold font-sans"
+      title="Handled by the simulated gateway, not a real provider"
+    >
+      Simulated - no money moved
     </div>
   );
 }

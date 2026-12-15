@@ -18,7 +18,6 @@ import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import {
-  DetailToggle,
   Field,
   Modal,
   ModalActions,
@@ -37,41 +36,57 @@ interface KYCCase {
   status: string;
   risk_score?: number;
   risk_level?: string;
+  provider_name?: string;
   reviewed_by?: string;
   rejection_reason?: string;
   created_at: string;
   updated_at: string;
 }
 
+// Matches KYCDocumentResponse. The service never returns storage_ref (it is
+// redacted on the wire), so it is not modelled here.
 interface KYCDocument {
   document_id: string;
   case_id: string;
   customer_id: string;
   document_type: string;
-  storage_ref: string;
+  mime_type: string;
+  file_size_bytes: number;
   status: string;
+  rejection_reason?: string;
   created_at: string;
 }
 
+// Matches LifecycleEventResponse.
 interface LifecycleEvent {
   event_id: string;
   customer_id: string;
   event_type: string;
-  from_state?: string;
-  to_state?: string;
-  description: string;
-  created_at: string;
+  from_status?: string;
+  to_status?: string;
+  actor: string;
+  reason?: string;
+  occurred_at: string;
 }
+
+// The service caps a page at 100 (parsePagination); tiles say so when the cap is hit.
+const CASE_PAGE_LIMIT = 100;
 
 export default function CustomerLifecycleKyc() {
   const qc = useQueryClient();
   const [subTab, setSubTab] = useState<"cases" | "documents" | "lifecycle">("cases");
   const [caseModalOpen, setCaseModalOpen] = useState(false);
-  const [docModalOpen, setDocModalOpen] = useState(false);
-  const [selectedCase, setSelectedCase] = useState<KYCCase | null>(null);
   const [actionModal, setActionModal] = useState<{ case: KYCCase; action: string } | null>(null);
-  const [riskScore, setRiskScore] = useState(15);
+  // Operator-entered values only. Nothing is pre-filled: a default risk score or
+  // provider name would be recorded on a regulated case as if someone assessed it.
+  const [riskScore, setRiskScore] = useState("");
+  const [riskLevel, setRiskLevel] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
+  const [providerName, setProviderName] = useState("");
+  const [providerRef, setProviderRef] = useState("");
+
+  // Case ID for the document list lookup
+  const [docCaseLookupId, setDocCaseLookupId] = useState("");
 
   // Customer ID for lifecycle lookup
   const [customerLookupId, setCustomerLookupId] = useState("");
@@ -79,41 +94,43 @@ export default function CustomerLifecycleKyc() {
   // Forms
   const [caseForm, setCaseForm] = useState({
     customer_id: "",
-    verification_level: "ENHANCED",
+    verification_level: "BASIC",
   });
 
-  const [docForm, setDocForm] = useState({
-    case_id: "",
-    customer_id: "",
-    document_type: "PASSPORT",
-    storage_ref: "s3://zoikonex-kyc-vault/docs/doc-" + api.uuid().slice(0, 8) + ".pdf",
-  });
-
-  // Queries
+  // Queries. Errors are not swallowed: an unreachable service must read as an
+  // error, not as "no cases".
   const casesQ = useQuery({
     queryKey: ["kyc", "cases"],
-    queryFn: async () => {
-      try {
-        const res = await api.get<{ items?: KYCCase[]; data?: KYCCase[] }>("kyc", "/v1/kyc/cases");
-        return res.items ?? res.data ?? [];
-      } catch {
-        return [];
-      }
-    },
+    queryFn: async () =>
+      listOf<KYCCase>(await api.get("kyc", `/v1/kyc/cases?limit=${CASE_PAGE_LIMIT}`), ENVELOPE.kyc),
   });
   const cases = casesQ.data ?? [];
+  const casesCapped = cases.length >= CASE_PAGE_LIMIT;
+  const approvedCount = cases.filter((c) => c.status === "APPROVED").length;
+  const rejectedCount = cases.filter((c) => c.status === "REJECTED").length;
+  const decidedCount = approvedCount + rejectedCount;
+  const approvedRate =
+    decidedCount === 0 ? "—" : `${((approvedCount / decidedCount) * 100).toFixed(1)}%`;
+  const scopeHint = casesCapped ? `First ${CASE_PAGE_LIMIT} cases only` : "All cases";
 
   const lifecycleQ = useQuery({
     queryKey: ["kyc", "lifecycle", customerLookupId],
-    enabled: !!customerLookupId,
-    queryFn: async () => {
-      try {
-        const res = await api.get<{ items?: LifecycleEvent[] }>("kyc", `/v1/kyc/customers/${customerLookupId}/lifecycle`);
-        return res.items ?? [];
-      } catch {
-        return [];
-      }
-    },
+    enabled: !!customerLookupId.trim(),
+    queryFn: async () =>
+      listOf<LifecycleEvent>(
+        await api.get("kyc", `/v1/kyc/customers/${encodeURIComponent(customerLookupId.trim())}/lifecycle`),
+        ENVELOPE.kyc,
+      ),
+  });
+
+  const docsQ = useQuery({
+    queryKey: ["kyc", "documents", docCaseLookupId],
+    enabled: !!docCaseLookupId.trim(),
+    queryFn: async () =>
+      listOf<KYCDocument>(
+        await api.get("kyc", `/v1/kyc/cases/${encodeURIComponent(docCaseLookupId.trim())}/documents`),
+        ENVELOPE.kyc,
+      ),
   });
 
   // Mutations
@@ -133,41 +150,49 @@ export default function CustomerLifecycleKyc() {
     onError: fail("Could not create KYC case"),
   });
 
-  const createDocMutation = useMutation({
-    mutationFn: () =>
-      api.post("kyc", "/v1/kyc/documents", {
-        ...docForm,
-        mime_type: "application/pdf",
-        file_size_bytes: 1048576,
-      }),
-    onSuccess: () => {
-      toast.success("Identity document uploaded to vault");
-      setDocModalOpen(false);
-      qc.invalidateQueries({ queryKey: ["kyc"] });
-    },
-    onError: fail("Could not upload identity document"),
-  });
+  // The reviewer of APPROVE / REJECT is taken by the service from the caller's
+  // token; a reviewed_by body field is ignored, so none is sent.
+  const riskScoreNum = Number(riskScore);
+  const riskValid =
+    riskScore.trim() !== "" &&
+    Number.isInteger(riskScoreNum) &&
+    riskScoreNum >= 0 &&
+    riskScoreNum <= 100 &&
+    riskLevel !== "";
+  const actionValid =
+    !actionModal ||
+    (actionModal.action === "APPROVE" && riskValid) ||
+    (actionModal.action === "REJECT" && rejectionReason.trim() !== "") ||
+    (actionModal.action !== "APPROVE" && actionModal.action !== "REJECT");
+
+  const closeActionModal = () => {
+    setActionModal(null);
+    setRiskScore("");
+    setRiskLevel("");
+    setRejectionReason("");
+    setProviderName("");
+    setProviderRef("");
+  };
 
   const caseActionMutation = useMutation({
     mutationFn: () => {
       const { case: c, action } = actionModal!;
-      const payload: any = { action };
+      const payload: Record<string, string | number> = { action };
       if (action === "SUBMIT") {
-        payload.provider_ref = `PROV-${api.uuid().slice(0, 8)}`;
-        payload.provider_name = "Jumio Identity Verification";
+        // Only sent when the operator records a real external check.
+        if (providerName.trim()) payload.provider_name = providerName.trim();
+        if (providerRef.trim()) payload.provider_ref = providerRef.trim();
       } else if (action === "APPROVE") {
-        payload.reviewed_by = "compliance_officer_1";
-        payload.risk_score = Number(riskScore);
-        payload.risk_level = riskScore > 50 ? "MEDIUM" : "LOW";
+        payload.risk_score = riskScoreNum;
+        payload.risk_level = riskLevel;
       } else if (action === "REJECT") {
-        payload.reviewed_by = "compliance_officer_1";
-        payload.reason = rejectionReason || "Document expired or unverified";
+        payload.reason = rejectionReason.trim();
       }
       return api.patch("kyc", `/v1/kyc/cases/${c.case_id}`, payload);
     },
     onSuccess: () => {
       toast.success(`KYC Case ${actionModal?.action} executed`);
-      setActionModal(null);
+      closeActionModal();
       qc.invalidateQueries({ queryKey: ["kyc"] });
     },
     onError: fail("Transition failed"),
@@ -182,16 +207,10 @@ export default function CustomerLifecycleKyc() {
             Customer Lifecycle &amp; KYC Compliance
           </h2>
           <p className="text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-            Identity verification workflows, document compliance vaults, and customer lifecycle audit trails (Port 8091).
+            Identity verification cases, case documents, and customer lifecycle audit trails (Port 8091).
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setDocModalOpen(true)}
-            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
-          >
-            + Upload Document
-          </button>
           <button
             onClick={() => setCaseModalOpen(true)}
             className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
@@ -205,30 +224,30 @@ export default function CustomerLifecycleKyc() {
       <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-4">
         <SummaryTile
           label="TOTAL KYC CASES"
-          value={casesQ.isLoading ? "…" : String(cases.length)}
-          hint="All compliance records"
+          value={casesQ.isLoading ? "…" : casesQ.isError ? "—" : casesCapped ? `${cases.length}+` : String(cases.length)}
+          hint={scopeHint}
         />
         <SummaryTile
           label="PENDING REVIEW"
-          value={casesQ.isLoading ? "…" : String(cases.filter((c) => c.status === "SUBMITTED" || c.status === "IN_REVIEW").length)}
-          hint="Action required"
+          value={casesQ.isLoading ? "…" : casesQ.isError ? "—" : String(cases.filter((c) => c.status === "SUBMITTED" || c.status === "IN_REVIEW").length)}
+          hint={casesCapped ? scopeHint : "Action required"}
         />
         <SummaryTile
           label="APPROVED RATE"
-          value="98.4%"
-          hint="Regulatory compliant"
+          value={casesQ.isLoading ? "…" : casesQ.isError ? "—" : approvedRate}
+          hint={decidedCount === 0 ? "No decided cases yet" : `Approved of ${decidedCount} decided${casesCapped ? ` (${scopeHint.toLowerCase()})` : ""}`}
         />
         <SummaryTile
-          label="LIFECYCLE AUDIT"
-          value="CLASS A"
-          hint="Port 8091 · WORM Trail"
+          label="REJECTED"
+          value={casesQ.isLoading ? "…" : casesQ.isError ? "—" : String(rejectedCount)}
+          hint={scopeHint}
         />
       </div>
 
       {/* Sub Tabs */}
       <div className="flex gap-1 bg-slate-200/60 p-1 rounded-xl self-stretch md:w-fit">
         <SubTab active={subTab === "cases"} onClick={() => setSubTab("cases")} label={`KYC Verification Queue (${cases.length})`} />
-        <SubTab active={subTab === "documents"} onClick={() => setSubTab("documents")} label="Document Vault" />
+        <SubTab active={subTab === "documents"} onClick={() => setSubTab("documents")} label="Case Documents" />
         <SubTab active={subTab === "lifecycle"} onClick={() => setSubTab("lifecycle")} label="Customer Lifecycle Stream" />
       </div>
 
@@ -307,36 +326,74 @@ export default function CustomerLifecycleKyc() {
         </div>
       )}
 
-      {/* Tab Content: Document Vault */}
+      {/* Tab Content: Case Documents */}
       {subTab === "documents" && (
         <div className="self-stretch bg-white rounded-2xl border border-slate-200 p-6 flex flex-col gap-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <div>
-              <h3 className="text-slate-800 font-bold text-base font-['Plus_Jakarta_Sans']">Cryptographic Document Vault</h3>
-              <p className="text-slate-500 text-xs mt-0.5">Sensitive PII stored encrypted; API retains only immutable storage pointers and sha256 checksums.</p>
-            </div>
-            <button
-              onClick={() => setDocModalOpen(true)}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
-            >
-              + Register Identity Document
-            </button>
+          <div className="border-b border-slate-100 pb-4">
+            <h3 className="text-slate-800 font-bold text-base font-['Plus_Jakarta_Sans']">Case Documents</h3>
+            <p className="text-slate-500 text-xs mt-0.5">
+              Documents registered against a KYC case. Storage references are not returned by the service.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-sans">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="font-bold text-slate-800 block mb-1">Supported Formats</span>
-              <p className="text-slate-500">PASSPORT, NATIONAL_ID, DRIVING_LICENCE, UTILITY_BILL, COMPANY_REGISTRATION.</p>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="font-bold text-slate-800 block mb-1">Zero-Plaintext PII Storage</span>
-              <p className="text-slate-500">Raw bytes are encrypted at rest with client-side envelope keys before vault storage.</p>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <span className="font-bold text-slate-800 block mb-1">Automated OCR Sync</span>
-              <p className="text-slate-500">Facial liveness verification and sanction screening run in sub-second background sagas.</p>
-            </div>
+          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            File upload is not available yet. The KYC service records document metadata only and has no
+            file storage endpoint, so no file can be uploaded from this console.
           </div>
+
+          <div className="text-xs text-slate-500">
+            Accepted document types: PASSPORT, NATIONAL_ID, DRIVING_LICENCE, PROOF_OF_ADDRESS, UTILITY_BILL,
+            BANK_STATEMENT, COMPANY_REGISTRATION, SELFIE.
+          </div>
+
+          <div className="max-w-md">
+            <Field label="KYC Case ID" hint="Enter a case UUID to list its documents.">
+              <input
+                className={inputMonoClass}
+                value={docCaseLookupId}
+                onChange={(e) => setDocCaseLookupId(e.target.value)}
+                placeholder="Case UUID"
+              />
+            </Field>
+          </div>
+
+          {docCaseLookupId.trim() && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-slate-600 whitespace-nowrap">
+                <thead className="bg-slate-50/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200">
+                  <tr>
+                    <th className="px-4 py-2 font-semibold font-['IBM_Plex_Mono']">DOCUMENT</th>
+                    <th className="px-4 py-2 font-semibold font-['IBM_Plex_Mono']">TYPE</th>
+                    <th className="px-4 py-2 font-semibold font-['IBM_Plex_Mono']">FILE</th>
+                    <th className="px-4 py-2 font-semibold font-['IBM_Plex_Mono']">STATUS</th>
+                    <th className="px-4 py-2 font-semibold font-['IBM_Plex_Mono']">REGISTERED</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  <TableState
+                    colSpan={5}
+                    loading={docsQ.isLoading}
+                    error={docsQ.error}
+                    empty={(docsQ.data ?? []).length === 0}
+                    loadingLabel="Loading documents…"
+                    emptyLabel="No documents registered on this case."
+                  />
+                  {(docsQ.data ?? []).map((d) => (
+                    <tr key={d.document_id}>
+                      <td className="px-4 py-2 font-mono text-xs">{shortId(d.document_id)}</td>
+                      <td className="px-4 py-2 text-xs">{d.document_type}</td>
+                      <td className="px-4 py-2 font-mono text-xs">
+                        {d.mime_type || "—"}
+                        {d.file_size_bytes > 0 ? ` · ${(d.file_size_bytes / 1024).toFixed(0)} KB` : ""}
+                      </td>
+                      <td className="px-4 py-2"><StatusPill status={d.status} /></td>
+                      <td className="px-4 py-2 text-xs">{new Date(d.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -350,7 +407,7 @@ export default function CustomerLifecycleKyc() {
                   className={inputMonoClass}
                   value={customerLookupId}
                   onChange={(e) => setCustomerLookupId(e.target.value)}
-                  placeholder="e.g. 20000000-0000-0000-0000-000000000001"
+                  placeholder="Customer UUID"
                 />
               </Field>
             </div>
@@ -360,6 +417,8 @@ export default function CustomerLifecycleKyc() {
             <div className="space-y-3 font-mono text-xs">
               {lifecycleQ.isLoading ? (
                 <div className="text-slate-400">Loading lifecycle events…</div>
+              ) : lifecycleQ.isError ? (
+                <div className="text-rose-600">{errMessage(lifecycleQ.error, "Could not load lifecycle events.")}</div>
               ) : (lifecycleQ.data ?? []).length === 0 ? (
                 <div className="text-slate-400 italic">No lifecycle events recorded for this customer.</div>
               ) : (
@@ -367,9 +426,15 @@ export default function CustomerLifecycleKyc() {
                   <div key={ev.event_id} className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
                     <div>
                       <span className="font-bold text-slate-800">{ev.event_type}</span>
-                      <span className="text-slate-500 ml-2">({ev.description || "State transition"})</span>
+                      {(ev.from_status || ev.to_status) && (
+                        <span className="text-slate-500 ml-2">
+                          {ev.from_status || "—"} → {ev.to_status || "—"}
+                        </span>
+                      )}
+                      {ev.reason && <span className="text-slate-500 ml-2">({ev.reason})</span>}
+                      {ev.actor && <span className="text-slate-400 ml-2">by {ev.actor}</span>}
                     </div>
-                    <span className="text-slate-400 text-[10px]">{new Date(ev.created_at).toLocaleString()}</span>
+                    <span className="text-slate-400 text-[10px]">{new Date(ev.occurred_at).toLocaleString()}</span>
                   </div>
                 ))
               )}
@@ -410,70 +475,10 @@ export default function CustomerLifecycleKyc() {
                 value={caseForm.verification_level}
                 onChange={(e) => setCaseForm({ ...caseForm, verification_level: e.target.value })}
               >
-                <option value="STANDARD">STANDARD (ID Check)</option>
-                <option value="ENHANCED">ENHANCED (ID + Proof of Address + Liveness)</option>
-                <option value="CORPORATE">CORPORATE (KYB Company Registration + UBO)</option>
+                <option value="BASIC">BASIC</option>
+                <option value="ENHANCED">ENHANCED</option>
+                <option value="PEP_SANCTIONS">PEP_SANCTIONS</option>
               </select>
-            </Field>
-          </div>
-        </Modal>
-      )}
-
-      {/* Modal: Upload Document */}
-      {docModalOpen && (
-        <Modal
-          title="Register Identity Document"
-          subtitle="Record document metadata and secure vault storage reference."
-          onClose={() => setDocModalOpen(false)}
-          footer={
-            <ModalActions
-              onCancel={() => setDocModalOpen(false)}
-              onConfirm={() => createDocMutation.mutate()}
-              confirmLabel="Register Document"
-              pendingLabel="Registering…"
-              pending={createDocMutation.isPending}
-              disabled={!docForm.case_id || !docForm.customer_id}
-            />
-          }
-        >
-          <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="KYC Case ID">
-                <input
-                  className={inputMonoClass}
-                  value={docForm.case_id}
-                  onChange={(e) => setDocForm({ ...docForm, case_id: e.target.value })}
-                  placeholder="Case UUID"
-                />
-              </Field>
-              <Field label="Customer ID">
-                <input
-                  className={inputMonoClass}
-                  value={docForm.customer_id}
-                  onChange={(e) => setDocForm({ ...docForm, customer_id: e.target.value })}
-                  placeholder="Customer UUID"
-                />
-              </Field>
-            </div>
-            <Field label="Document Type">
-              <select
-                className={inputClass}
-                value={docForm.document_type}
-                onChange={(e) => setDocForm({ ...docForm, document_type: e.target.value })}
-              >
-                <option value="PASSPORT">PASSPORT</option>
-                <option value="NATIONAL_ID">NATIONAL_ID</option>
-                <option value="DRIVING_LICENCE">DRIVING_LICENCE</option>
-                <option value="UTILITY_BILL">UTILITY_BILL</option>
-                <option value="COMPANY_REGISTRATION">COMPANY_REGISTRATION</option>
-              </select>
-            </Field>
-            <Field label="Encrypted Vault Storage Reference">
-              <input
-                className={inputMonoClass}
-                value={docForm.storage_ref}
-                onChange={(e) => setDocForm({ ...docForm, storage_ref: e.target.value })}
-              />
             </Field>
           </div>
         </Modal>
@@ -484,14 +489,15 @@ export default function CustomerLifecycleKyc() {
         <Modal
           title={`Execute KYC Action: ${actionModal.action}`}
           subtitle="Transition the case through the regulatory compliance state machine."
-          onClose={() => setActionModal(null)}
+          onClose={closeActionModal}
           footer={
             <ModalActions
-              onCancel={() => setActionModal(null)}
+              onCancel={closeActionModal}
               onConfirm={() => caseActionMutation.mutate()}
               confirmLabel={`Confirm ${actionModal.action}`}
               pendingLabel="Executing…"
               pending={caseActionMutation.isPending}
+              disabled={!actionValid}
             />
           }
         >
@@ -499,25 +505,64 @@ export default function CustomerLifecycleKyc() {
             <div className="text-xs text-slate-600 font-mono">
               Case ID: {actionModal.case.case_id}
             </div>
+            {actionModal.action === "SUBMIT" && (
+              <>
+                <div className="text-xs text-slate-500">
+                  No identity provider is called from this console. Fill these only if an external
+                  check was actually run; otherwise leave them blank.
+                </div>
+                <Field label="Provider name (optional)">
+                  <input
+                    className={inputClass}
+                    value={providerName}
+                    onChange={(e) => setProviderName(e.target.value)}
+                  />
+                </Field>
+                <Field label="Provider case reference (optional)">
+                  <input
+                    className={inputMonoClass}
+                    value={providerRef}
+                    onChange={(e) => setProviderRef(e.target.value)}
+                  />
+                </Field>
+              </>
+            )}
             {actionModal.action === "APPROVE" && (
-              <Field label="Assessed Risk Score (0-100)">
-                <input
-                  type="number"
-                  className={inputMonoClass}
-                  value={riskScore}
-                  onChange={(e) => setRiskScore(Number(e.target.value))}
-                />
-              </Field>
+              <>
+                <Field label="Assessed Risk Score (0-100)">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    className={inputMonoClass}
+                    value={riskScore}
+                    onChange={(e) => setRiskScore(e.target.value)}
+                  />
+                </Field>
+                <Field label="Risk Level">
+                  <select className={inputClass} value={riskLevel} onChange={(e) => setRiskLevel(e.target.value)}>
+                    <option value="">Select risk level</option>
+                    <option value="LOW">LOW</option>
+                    <option value="MEDIUM">MEDIUM</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="BLOCKED">BLOCKED</option>
+                  </select>
+                </Field>
+                <div className="text-xs text-slate-500">Recorded with your signed-in identity as reviewer.</div>
+              </>
             )}
             {actionModal.action === "REJECT" && (
-              <Field label="Rejection Reason">
-                <input
-                  className={inputClass}
-                  value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
-                  placeholder="e.g. Identity document expired"
-                />
-              </Field>
+              <>
+                <Field label="Rejection Reason">
+                  <input
+                    className={inputClass}
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                  />
+                </Field>
+                <div className="text-xs text-slate-500">Recorded with your signed-in identity as reviewer.</div>
+              </>
             )}
           </div>
         </Modal>

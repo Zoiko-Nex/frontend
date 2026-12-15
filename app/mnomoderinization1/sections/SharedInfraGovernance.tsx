@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 const stats = [
   { value: "1.2ms", label: "TENANT LATENCY", color: "#C8F252" },
-  { value: "99.999%", label: "UPTIME SLA", color: "#C8F252" },
+  { value: "HA", label: "HIGH-AVAILABILITY DESIGN", color: "#C8F252" },
   { value: "256-BIT", label: "DATA ISOLATION", color: "#C8F252" },
   { value: "UNLIMITED", label: "TENANT SCALING", color: "#C8F252" },
 ];
