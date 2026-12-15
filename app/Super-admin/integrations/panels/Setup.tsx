@@ -7,17 +7,7 @@ import { toast } from "sonner";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
 import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, VocabSelect, inputStyle, useVocabulary } from "../console";
-import { presetForProvider } from "../providerPresets";
-
-/**
- * The credential environment a connector's UAT mode implies: a provider with no
- * sandbox runs UAT on its production credential. Only a preselection: the
- * operator sees it in the form and can change it before storing.
- */
-const ENVIRONMENT_FOR_UAT_MODE: Record<string, string> = {
-  PRODUCTION_TEST_SUBSCRIBERS: "PRODUCTION",
-  PROVIDER_SANDBOX: "SANDBOX",
-};
+import { environmentForUatMode, presetForProvider } from "../providerPresets";
 
 export const TOPOLOGY: { key: keyof Connector; label: string }[] = [
   { key: "tenancy_mode", label: "Tenancy mode" },
@@ -122,7 +112,7 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
 
   const isJwt = connector.auth_type === "JWT_PASSWORD_GRANT";
   const vocab = useVocabulary();
-  const impliedEnvironment = ENVIRONMENT_FOR_UAT_MODE[connector.uat_mode] ?? "";
+  const impliedEnvironment = environmentForUatMode(connector.uat_mode);
   const templateLoginUrl = presetForProvider(connector.provider_name)?.loginUrl ?? "";
   const [form, setForm] = useState(() => ({
     environment: impliedEnvironment, username: "", password: "", login_url: isJwt ? templateLoginUrl : "", value: "",

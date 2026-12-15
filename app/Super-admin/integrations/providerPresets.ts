@@ -77,3 +77,17 @@ export function presetForProvider(providerName: string): ProviderPreset | undefi
 export function shipsReferenceData(providerName: string): boolean {
   return !!presetForProvider(providerName)?.shipsReferenceData;
 }
+
+/**
+ * The credential environment a connector's UAT mode implies: a provider with no
+ * sandbox runs UAT on its production credential. Only a preselection: the
+ * operator sees it in the form and can change it before storing.
+ */
+const ENVIRONMENT_FOR_UAT_MODE: Record<string, string> = {
+  PRODUCTION_TEST_SUBSCRIBERS: "PRODUCTION",
+  PROVIDER_SANDBOX: "SANDBOX",
+};
+
+export function environmentForUatMode(uatMode: string): string {
+  return ENVIRONMENT_FOR_UAT_MODE[uatMode] ?? "";
+}
