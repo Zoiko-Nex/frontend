@@ -356,8 +356,9 @@ export const integrationApi = {
     (await platformApi.get<{ operations: Operation[] }>(SVC, `${c(id)}/operations`, as(tenant))).operations ?? [],
   seedOperations: (tenant: string, id: string) =>
     platformApi.post<SeedResult>(SVC, `${c(id)}/operations/seed`, {}, mutate(tenant)),
-  certifyOperation: (tenant: string, operationId: string, status: "SANDBOX_PASSED" | "CERTIFIED" | "REVOKED") =>
-    platformApi.post(SVC, `/v1/operations/${encodeURIComponent(operationId)}/certify`, { status }, mutate(tenant)),
+  /** SANDBOX_PASSED needs proof: a successful call on record, or a note saying how it was tested. */
+  certifyOperation: (tenant: string, operationId: string, status: "SANDBOX_PASSED" | "CERTIFIED" | "REVOKED", evidenceNote?: string) =>
+    platformApi.post(SVC, `/v1/operations/${encodeURIComponent(operationId)}/certify`, { status, ...(evidenceNote ? { evidence_note: evidenceNote } : {}) }, mutate(tenant)),
 
   readiness: (tenant: string, id: string) =>
     platformApi.get<Readiness>(SVC, `${c(id)}/certification-readiness`, as(tenant)),

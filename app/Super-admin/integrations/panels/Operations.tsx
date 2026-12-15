@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { errMessage } from "@/lib/admin/envelope";
+import { ApiException } from "@/lib/admin/client";
 import { integrationApi, integrationKeys, type Connector, type Operation } from "@/lib/admin/integration";
-import { Lead, Modal, StatusChip, TableState } from "../console";
+import { Field, inputStyle, Lead, Modal, StatusChip, TableState } from "../console";
 import DocAnalyserModal from "../mvno/DocAnalyser";
 
 /** The one forward step each certification state allows (§11.1). */
@@ -31,6 +32,9 @@ export function OperationsPanel({ tenant, connector }: { tenant: string; connect
   const ops = useQuery({ queryKey: key, queryFn: () => integrationApi.listOperations(tenant, connector.connector_id) });
   const [revoke, setRevoke] = useState<Operation | null>(null);
   const [docsOpen, setDocsOpen] = useState(false);
+  // Set when the server has no successful call on record for this operation.
+  const [unproven, setUnproven] = useState<Operation | null>(null);
+  const [note, setNote] = useState("");
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: key });
     qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, connector.connector_id, "readiness") });
@@ -46,10 +50,13 @@ export function OperationsPanel({ tenant, connector }: { tenant: string; connect
     onError: (e) => toast.error(errMessage(e, "Could not register the catalogue")),
   });
   const certify = useMutation({
-    mutationFn: ({ op, status }: { op: Operation; status: "SANDBOX_PASSED" | "CERTIFIED" | "REVOKED" }) =>
-      integrationApi.certifyOperation(tenant, op.operation_id, status),
-    onSuccess: (_r, v) => { toast.success(`${v.op.operation_name}: ${v.status}`); setRevoke(null); invalidate(); },
-    onError: (e) => toast.error(errMessage(e, "Certification refused")),
+    mutationFn: ({ op, status, evidence }: { op: Operation; status: "SANDBOX_PASSED" | "CERTIFIED" | "REVOKED"; evidence?: string }) =>
+      integrationApi.certifyOperation(tenant, op.operation_id, status, evidence),
+    onSuccess: (_r, v) => { toast.success(`${v.op.operation_name}: ${v.status}`); setRevoke(null); setUnproven(null); invalidate(); },
+    onError: (e, v) => {
+      if (v.status === "SANDBOX_PASSED" && !v.evidence && e instanceof ApiException && e.code === "TEST_EVIDENCE_REQUIRED") { setNote(""); setUnproven(v.op); return; }
+      toast.error(errMessage(e, "Certification refused"));
+    },
   });
 
   const rows = ops.data ?? [];
@@ -105,6 +112,16 @@ export function OperationsPanel({ tenant, connector }: { tenant: string; connect
         <Modal title={`Revoke ${revoke.operation_name}`} subtitle="It stops being callable in every state, immediately." onClose={() => setRevoke(null)}
           footer={<button type="button" className="btn btn-danger" disabled={certify.isPending} onClick={() => certify.mutate({ op: revoke, status: "REVOKED" })}>Revoke</button>}>
           <p style={{ fontSize: 13 }}>Revocation is the emergency stop for one operation. Re-enabling it means registering and certifying it again.</p>
+        </Modal>
+      )}
+      {unproven && (
+        <Modal title={`How was ${unproven.operation_name} tested?`} subtitle="No successful call of it is on record for this connector." onClose={() => setUnproven(null)}
+          footer={<button type="button" className="btn btn-primary" disabled={note.trim().length < 10 || certify.isPending}
+            onClick={() => certify.mutate({ op: unproven, status: "SANDBOX_PASSED", evidence: note.trim() })}>{certify.isPending ? "Saving..." : "Mark UAT passed"}</button>}>
+          <p style={{ fontSize: 13, marginTop: 0 }}>Best: close this, run it once on the Calls step, then mark it. Only write a reason if it cannot be called before go-live.</p>
+          <Field label="What was tested, and by whom" hint="At least 10 characters. Recorded with your name.">
+            <textarea style={inputStyle} rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
         </Modal>
       )}
       {docsOpen && (
