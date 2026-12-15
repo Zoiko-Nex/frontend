@@ -417,9 +417,10 @@ export const integrationApi = {
    * are answers to show the operator — with the provider's code and remedy —
    * not exceptions. Only failures with no invocation behind them throw.
    */
-  invoke: async (tenant: string, id: string, operation: string, payload: unknown, idempotencyKey: string): Promise<InvokeResult> => {
+  invoke: async (tenant: string, id: string, operation: string, payload: unknown, idempotencyKey: string, pathParams?: Record<string, string>): Promise<InvokeResult> => {
     try {
-      return await platformApi.post<InvokeResult>(SVC, `${c(id)}/invoke`, { operation, payload }, { asTenant: tenant, idempotencyKey });
+      const body = pathParams && Object.keys(pathParams).length > 0 ? { operation, payload, path_params: pathParams } : { operation, payload };
+      return await platformApi.post<InvokeResult>(SVC, `${c(id)}/invoke`, body, { asTenant: tenant, idempotencyKey });
     } catch (e) {
       const body = (e as { body?: unknown }).body as Partial<InvokeResult> | undefined;
       if (body && typeof body === "object" && typeof body.invocation_id === "string") return body as InvokeResult;

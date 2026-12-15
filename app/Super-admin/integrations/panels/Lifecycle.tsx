@@ -247,6 +247,7 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
     queryFn: () => integrationApi.listOperations(tenant, connector.connector_id) });
   const [operation, setOperation] = useState("");
   const [payload, setPayload] = useState("{}");
+  const [pathParams, setPathParams] = useState<Record<string, string>>({});
   const [result, setResult] = useState<InvokeResult | null>(null);
   // One Idempotency-Key per logical call: pressing "Call provider" again after
   // a lost answer replays the first call instead of sending a second provider
@@ -254,12 +255,19 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
   const [callKey, setCallKey] = useState(() => platformApi.uuid());
   const changeCall = (apply: () => void) => { apply(); setCallKey(platformApi.uuid()); };
 
+  // Placeholders in the operation's path, e.g. {plan_code} in
+  // /plan/plan_code/{plan_code}: each needs a value before the call can go.
+  const selectedOp = (ops.data ?? []).find((o) => o.operation_name === operation);
+  const placeholders = Array.from(new Set(Array.from((selectedOp?.path_template ?? "").matchAll(/\{([^}]+)\}/g), (m) => m[1])));
+  const callPathParams = Object.fromEntries(placeholders.map((p) => [p, (pathParams[p] ?? "").trim()]));
+  const missingPathParam = placeholders.some((p) => !callPathParams[p]);
+
   let parsed: unknown = null;
   let parseError = "";
   try { parsed = payload.trim() ? JSON.parse(payload) : {}; } catch { parseError = "Payload is not valid JSON."; }
 
   const invoke = useMutation({
-    mutationFn: () => integrationApi.invoke(tenant, connector.connector_id, operation, parsed, callKey),
+    mutationFn: () => integrationApi.invoke(tenant, connector.connector_id, operation, parsed, callKey, callPathParams),
     onSuccess: (r) => { setResult(r); setCallKey(platformApi.uuid()); qc.invalidateQueries({ queryKey: key }); },
     onError: (e) => {
       // No status, a gateway error or a timeout means no answer came back: the
@@ -279,7 +287,7 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
     <div className="panel">
       <h3>Calls</h3>
       <Lead>Make a call to the provider through this connector, and see every call made.</Lead>
-      <form onSubmit={(e) => { e.preventDefault(); if (operation && !parseError) invoke.mutate(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (operation && !parseError && !missingPathParam) invoke.mutate(); }}>
         <Field label="Operation">
           <select style={inputStyle} value={operation} onChange={(e) => { const v = e.target.value; changeCall(() => setOperation(v)); }}>
             <option value="">— select —</option>
@@ -288,11 +296,20 @@ export function CallsPanel({ tenant, connector }: { tenant: string; connector: C
             ))}
           </select>
         </Field>
+        {selectedOp && placeholders.length > 0 && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8 }}>
+            {placeholders.map((p) => (
+              <Field key={p} label={p} hint={`Fills {${p}} in ${selectedOp.http_method} ${selectedOp.path_template}`}>
+                <input style={inputStyle} aria-label={`Path value ${p}`} value={pathParams[p] ?? ""} onChange={(e) => { const v = e.target.value; changeCall(() => setPathParams({ ...pathParams, [p]: v })); }} />
+              </Field>
+            ))}
+          </div>
+        )}
         <Field label="Payload (JSON)" hint={connector.status === "SANDBOX" ? "Testing: every MSISDN and ICCID must be a registered test SIM." : undefined}>
           <textarea style={{ ...inputStyle, fontFamily: "monospace" }} rows={5} value={payload} onChange={(e) => { const v = e.target.value; changeCall(() => setPayload(v)); }} />
         </Field>
         {parseError && <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>{parseError}</p>}
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!operation || !!parseError || invoke.isPending}>{invoke.isPending ? "Calling…" : "Call provider"}</button>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={!operation || !!parseError || missingPathParam || invoke.isPending}>{invoke.isPending ? "Calling…" : "Call provider"}</button>
       </form>
       {result && (
         <div style={{ marginTop: 12, padding: 10, border: "1px solid var(--line, #e2e8f0)", borderRadius: 8 }}>
