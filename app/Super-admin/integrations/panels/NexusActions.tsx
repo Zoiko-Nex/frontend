@@ -91,7 +91,8 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
   const [iccid, setIccid] = useState("");
   const [planCode, setPlanCode] = useState("");
   const [zip, setZip] = useState("");
-  const [number, setNumber] = useState("");
+  // Phone or SIM number to look up; null until typed, so the SIM used above is suggested.
+  const [lookup, setLookup] = useState<string | null>(null);
   const [plan, setPlan] = useState({ name: "", code: "", codeTouched: false, dataGb: "1", voicemail: true, wifiCalling: true, roaming: false, renewDays: "30", autoRenew: false });
   const [confirmActivate, setConfirmActivate] = useState(false);
   const [answer, setAnswer] = useState<{ action: Action; result: InvokeResult } | null>(null);
@@ -102,7 +103,9 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
   const iccidOk = /^\d{19,20}$/.test(digits(iccid));
   const zipOk = /^\d{5}$/.test(digits(zip));
   const planCodeOk = /^[A-Za-z0-9]{1,8}$/.test(planCode.trim());
-  const numberOk = /^\d{10,11}$/.test(digits(number));
+  const lookupDigits = digits(lookup ?? iccid);
+  const lookupIsNumber = /^\d{10,11}$/.test(lookupDigits);
+  const lookupOk = lookupIsNumber || /^\d{19,20}$/.test(lookupDigits);
   const effectivePlanCode = (plan.codeTouched ? plan.code : planCodeFrom(plan.name)).trim();
   const planOk = plan.name.trim() !== "" && /^[A-Za-z0-9]{1,8}$/.test(effectivePlanCode) && Number(plan.dataGb) > 0 && Number(plan.renewDays) >= 1;
 
@@ -127,7 +130,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
         // Our plan code doubles as the billing code (Nexus: free text, we decide it).
         return call.mutate({ action: a, operation: "nexus_subscriber_sim", payload: { iccid: digits(iccid), planId: planCode.trim().toUpperCase(), billingCode: planCode.trim().toUpperCase(), zip: digits(zip) } });
       case "lookup":
-        return call.mutate({ action: a, operation: "nexus_subscriber_information", payload: numberOk ? { msisdn: digits(number) } : { iccid: digits(iccid) } });
+        return call.mutate({ action: a, operation: "nexus_subscriber_information", payload: lookupIsNumber ? { msisdn: lookupDigits } : { iccid: lookupDigits } });
       case "plan": {
         const socs: { productId: string; limit?: number }[] = [{ productId: "NC_DO_B", limit: Math.round(Number(plan.dataGb) * 1024) }];
         if (plan.voicemail) socs.push({ productId: "VM" });
@@ -180,7 +183,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
         )}
         {action === "lookup" && (
           <Field label="Phone number, or SIM number" hint="Either one finds the line.">
-            <input style={inputStyle} inputMode="numeric" value={number || iccid} onChange={(e) => { const v = e.target.value; if (digits(v).length >= 19) { setIccid(v); setNumber(""); } else { setNumber(v); } }} />
+            <input style={inputStyle} inputMode="numeric" value={lookup ?? iccid} onChange={(e) => setLookup(e.target.value)} />
           </Field>
         )}
         {action === "plan" && (
@@ -192,7 +195,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
               </Field>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
-              <Field label="Data (GB)"><input style={inputStyle} type="number" min="0.1" step="0.5" value={plan.dataGb} onChange={(e) => setPlan({ ...plan, dataGb: e.target.value })} /></Field>
+              <Field label="Data (GB)"><input style={inputStyle} type="number" min="0" step="any" value={plan.dataGb} onChange={(e) => setPlan({ ...plan, dataGb: e.target.value })} /></Field>
               <Field label="Lasts (days)"><input style={inputStyle} type="number" min="1" value={plan.renewDays} onChange={(e) => setPlan({ ...plan, renewDays: e.target.value })} /></Field>
             </div>
             <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13, marginBottom: 12 }}>
@@ -206,7 +209,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
         )}
         <button type="submit" className="btn btn-primary btn-sm" disabled={call.isPending ||
           (action === "check" && !iccidOk) || (action === "activate" && !(iccidOk && planCodeOk && zipOk)) ||
-          (action === "lookup" && !(numberOk || iccidOk)) || (action === "plan" && !planOk)}>
+          (action === "lookup" && !lookupOk) || (action === "plan" && !planOk)}>
           {call.isPending ? "Working…" : ACTIONS.find((a) => a.id === action)!.title}
         </button>
       </form>
