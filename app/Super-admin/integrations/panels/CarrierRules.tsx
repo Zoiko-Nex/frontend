@@ -306,7 +306,7 @@ function RatePolicies({ tenant, connector }: { tenant: string; connector: Connec
   );
 }
 
-export function TestSubscribers({ tenant, connector }: { tenant: string; connector: Connector }) {
+function TestSubscribers({ tenant, connector }: { tenant: string; connector: Connector }) {
   const qc = useQueryClient();
   const key = integrationKeys.part(tenant, connector.connector_id, "test-subscribers");
   const subs = useQuery({ queryKey: key, queryFn: () => integrationApi.listTestSubscribers(tenant, connector.connector_id) });

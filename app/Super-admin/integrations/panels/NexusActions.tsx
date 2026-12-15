@@ -2,7 +2,7 @@
 
 // Everyday Nexus (MVNOC / T-Mobile) actions as plain forms: no operation names,
 // no JSON. Each action builds the provider request from a few fields and shows
-// the answer in words. The raw call tool stays available under "Advanced".
+// the answer in words. The raw call tool is in the technical view.
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -13,13 +13,22 @@ import { platformApi } from "@/lib/admin/platform/client";
 import { integrationApi, integrationKeys, type Connector, type InvokeResult } from "@/lib/admin/integration";
 import { Disclosure, Field, Modal, inputStyle } from "../console";
 
-type Action = "check" | "activate" | "lookup" | "plan";
+type Action = "check" | "activate" | "lookup" | "manage" | "plan";
+type LineChange = "suspend" | "restore" | "deactivate" | "reactivate";
 
 const ACTIONS: { id: Action; title: string; blurb: string }[] = [
   { id: "check", title: "Check a SIM", blurb: "Is this SIM ours and ready to activate?" },
   { id: "activate", title: "Activate a SIM", blurb: "Give a SIM a phone number on a plan." },
   { id: "lookup", title: "Look up a line", blurb: "Status, plan and number of an active line." },
+  { id: "manage", title: "Change a line", blurb: "Pause, resume, turn off or turn back on." },
   { id: "plan", title: "Create a plan", blurb: "Define a plan customers can be put on." },
+];
+
+const LINE_CHANGES: { id: LineChange; title: string; done: string; effect: string; operation: string }[] = [
+  { id: "suspend", title: "Pause", done: "The line is paused.", effect: "Calls, texts and data stop until you resume it.", operation: "nexus_subscriber_suspend" },
+  { id: "restore", title: "Resume", done: "The line is working again.", effect: "A paused line starts working again.", operation: "nexus_subscriber_restore" },
+  { id: "deactivate", title: "Turn off", done: "The line is turned off.", effect: "The line is closed with the carrier. The number could be lost if it is not turned back on.", operation: "nexus_subscriber_deactivate" },
+  { id: "reactivate", title: "Turn back on", done: "The line is turned back on.", effect: "A line that was turned off starts again on the plan below.", operation: "nexus_subscriber_reactivate" },
 ];
 
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -42,7 +51,7 @@ const yesNo = (v: unknown) => (v === true ? "Yes" : v === false ? "No" : undefin
 const words = (v: unknown) => str(v)?.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
 /** Readable lines for the answer, per action. Only fields Nexus actually returned are shown. */
-function summarise(action: Action, r: InvokeResult): { headline: string; lines: [string, string][] } {
+function summarise(action: Action, r: InvokeResult, change: LineChange): { headline: string; lines: [string, string][] } {
   const ok = r.outcome === "SUCCESS";
   const res = resultOf(r);
   const pick = (pairs: [string, string | undefined][]) => pairs.filter((p): p is [string, string] => !!p[1]);
@@ -51,6 +60,12 @@ function summarise(action: Action, r: InvokeResult): { headline: string; lines: 
       headline: "Nexus does not allow this login to do that.",
       lines: [["What to do", "Ask Nexus to allow this action for your login. If you were given a different login, change it under Connect."]],
     };
+  }
+  if (r.outcome === "PENDING") {
+    return { headline: "The carrier accepted it and is still working on it.", lines: [["What to do", "Look up the line in a few minutes to see the result."]] };
+  }
+  if (r.outcome === "OUTCOME_UNKNOWN") {
+    return { headline: "We could not confirm what happened.", lines: [["What to do", "Look up the line before trying again, so the same change is not made twice."]] };
   }
   if (!ok) {
     return { headline: r.provider_message || r.outcome.replace(/_/g, " ").toLowerCase(), lines: pick([["What to do", r.action_to_fix]]) };
@@ -85,23 +100,31 @@ function summarise(action: Action, r: InvokeResult): { headline: string; lines: 
           ["SIM ends in", str(res.iccid)?.slice(-4)],
         ]),
       };
+    case "manage":
+      return { headline: LINE_CHANGES.find((c) => c.id === change)!.done, lines: [] };
     case "plan":
       return { headline: "Plan created. You can now activate SIMs on it.", lines: [] };
   }
 }
 
-export function NexusActions({ tenant, connector }: { tenant: string; connector: Connector }) {
+export function NexusActions({ tenant, connector, iccid, setIccid }: {
+  tenant: string;
+  connector: Connector;
+  /** Held by the page, so a SIM typed once is filled in everywhere. The server keeps only its last digits. */
+  iccid: string;
+  setIccid: (v: string) => void;
+}) {
   const qc = useQueryClient();
   const [action, setAction] = useState<Action>("check");
-  // Shared across actions, so a SIM checked once is already filled in for activation.
-  const [iccid, setIccid] = useState("");
+  const [change, setChange] = useState<LineChange>("suspend");
+  const [number, setNumber] = useState("");
   const [planCode, setPlanCode] = useState("");
   const [billingCode, setBillingCode] = useState("");
   const [zip, setZip] = useState("");
   // Phone or SIM number to look up; null until typed, so the SIM used above is suggested.
   const [lookup, setLookup] = useState<string | null>(null);
   const [plan, setPlan] = useState({ name: "", code: "", codeTouched: false, dataGb: "1", voicemail: true, wifiCalling: true, roaming: false, renewDays: "30", autoRenew: false });
-  const [confirmActivate, setConfirmActivate] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const [answer, setAnswer] = useState<{ action: Action; result: InvokeResult } | null>(null);
   // One key per logical call: pressing again after a lost answer replays it instead of sending a second write.
   const [callKey, setCallKey] = useState(() => platformApi.uuid());
@@ -109,6 +132,7 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
   const testing = connector.status !== "ACTIVE";
   const iccidOk = /^\d{19,20}$/.test(digits(iccid));
   const zipOk = /^\d{5}$/.test(digits(zip));
+  const numberOk = /^\d{10,11}$/.test(digits(number));
   const billingCodeOk = /^\S{1,13}$/.test(billingCode.trim());
   const planCodeOk = /^[A-Za-z0-9]{1,8}$/.test(planCode.trim());
   const lookupDigits = digits(lookup ?? iccid);
@@ -117,6 +141,13 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
   const effectivePlanCode = (plan.codeTouched ? plan.code : planCodeFrom(plan.name)).trim();
   const planOk = plan.name.trim() !== "" && /^[A-Za-z0-9]{1,8}$/.test(effectivePlanCode) && Number(plan.dataGb) > 0 && Number(plan.renewDays) >= 1;
 
+  const registerNumber = useMutation({
+    mutationFn: (msisdn: string) => integrationApi.addTestSubscriber(tenant, connector.connector_id,
+      { identifier_type: "MSISDN", identifier: msisdn, label: `Number of test SIM ${digits(iccid).slice(-4)}` }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, connector.connector_id, "test-subscribers") }),
+    onError: (e) => toast.error(errMessage(e, "The new number could not be added to the test list, so changes to this line will be refused")),
+  });
+
   const call = useMutation({
     mutationFn: (req: { action: Action; operation: string; payload: unknown; pathParams?: Record<string, string> }) =>
       integrationApi.invoke(tenant, connector.connector_id, req.operation, req.payload, callKey, req.pathParams).then((result) => ({ action: req.action, result })),
@@ -124,7 +155,20 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
       setAnswer(a);
       setCallKey(platformApi.uuid());
       qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, connector.connector_id, "invocations") });
-      if (a.action === "plan" && a.result.outcome === "SUCCESS") setPlanCode(effectivePlanCode);
+      if (a.result.outcome !== "SUCCESS") return;
+      if (a.action === "plan") setPlanCode(effectivePlanCode);
+      if (a.action === "activate" || a.action === "lookup") {
+        // What the carrier just told us is filled in for the next action.
+        const res = resultOf(a.result);
+        const msisdn = digits(str(res.msisdn) ?? str(res.mdn) ?? "");
+        if (msisdn) { setNumber(msisdn); setLookup(msisdn); }
+        if (str(res.iccid)) setIccid(str(res.iccid)!);
+        if (str(res.planId)) setPlanCode(str(res.planId)!);
+        if (str(res.billingCode)) setBillingCode(str(res.billingCode)!);
+        // While testing, every number in a request must be registered, so the
+        // number a test SIM was just given is registered too.
+        if (a.action === "activate" && testing && msisdn) registerNumber.mutate(msisdn);
+      }
     },
     onError: (e) => toast.error(errMessage(e, "The request did not reach the carrier")),
   });
@@ -139,6 +183,13 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
         return call.mutate({ action: a, operation: "nexus_subscriber_sim", payload: { iccid: digits(iccid), planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip) } });
       case "lookup":
         return call.mutate({ action: a, operation: "nexus_subscriber_information", payload: lookupIsNumber ? { msisdn: lookupDigits } : { iccid: lookupDigits } });
+      case "manage": {
+        const line = { iccid: digits(iccid), msisdn: digits(number) };
+        return call.mutate({
+          action: a, operation: LINE_CHANGES.find((c) => c.id === change)!.operation,
+          payload: change === "reactivate" ? { ...line, planId: planCode.trim().toUpperCase(), billingCode: billingCode.trim(), zip: digits(zip) } : line,
+        });
+      }
       case "plan": {
         const socs: { productId: string; limit?: number }[] = [{ productId: "NC_DO_B", limit: Math.round(Number(plan.dataGb) * 1024) }];
         if (plan.voicemail) socs.push({ productId: "VM" });
@@ -155,12 +206,13 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
     }
   };
 
-  const shown = answer && answer.action === action ? summarise(answer.action, answer.result) : null;
+  const shown = answer && answer.action === action ? summarise(answer.action, answer.result, change) : null;
   const success = answer?.result.outcome === "SUCCESS";
+  const unsettled = answer?.result.outcome === "PENDING" || answer?.result.outcome === "OUTCOME_UNKNOWN";
 
   return (
     <div style={{ marginBottom: 16 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8, marginBottom: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8, marginBottom: 12 }}>
         {ACTIONS.map((a) => (
           <button key={a.id} type="button" onClick={() => { setAction(a.id); setAnswer(null); }}
             className={`btn ${action === a.id ? "btn-primary" : "btn-ghost"}`}
@@ -173,15 +225,29 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
 
       {testing && <p className="ix-note" style={{ marginTop: 0 }}>Testing mode: only the registered test SIMs can be used.</p>}
 
-      <form onSubmit={(e) => { e.preventDefault(); if (action === "activate") setConfirmActivate(true); else run(action); }}>
-        {(action === "check" || action === "activate") && (
-          <Field label="SIM number (ICCID)" hint="The 19 or 20 digits printed on the SIM card. Spaces are fine.">
+      <form onSubmit={(e) => { e.preventDefault(); if (action === "activate" || action === "manage") setConfirm(true); else run(action); }}>
+        {action === "manage" && (
+          <>
+            <div className="ix-row" role="radiogroup" aria-label="What to do with the line">
+              {LINE_CHANGES.map((c) => (
+                <button key={c.id} type="button" role="radio" aria-checked={change === c.id} className={`btn btn-sm ${change === c.id ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => { setChange(c.id); setAnswer(null); }}>{c.title}</button>
+              ))}
+            </div>
+            <p className="ix-note" style={{ marginBottom: 12 }}>{LINE_CHANGES.find((c) => c.id === change)!.effect}</p>
+            <Field label="Phone number" hint="Filled in after you activate or look up a line.">
+              <input style={inputStyle} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} />
+            </Field>
+          </>
+        )}
+        {(action === "check" || action === "activate" || action === "manage") && (
+          <Field label="SIM number" hint="The 19 or 20 digits printed on the SIM card. Spaces are fine.">
             <input style={inputStyle} inputMode="numeric" value={iccid} onChange={(e) => setIccid(e.target.value)} placeholder="8901 2403 ..." />
           </Field>
         )}
-        {action === "activate" && (
+        {(action === "activate" || (action === "manage" && change === "reactivate")) && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0 12px" }}>
-            <Field label="Plan code" hint="The code of a plan created here, e.g. ZMTEST1.">
+            <Field label="Plan code" hint="A plan Nexus gave you, or one you created here.">
               <input style={inputStyle} value={planCode} onChange={(e) => setPlanCode(e.target.value.toUpperCase())} />
             </Field>
             <Field label="Billing code" hint="The code Nexus set up for your account.">
@@ -220,18 +286,18 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
         )}
         <button type="submit" className="btn btn-primary btn-sm" disabled={call.isPending ||
           (action === "check" && !iccidOk) || (action === "activate" && !(iccidOk && planCodeOk && billingCodeOk && zipOk)) ||
-          (action === "lookup" && !lookupOk) || (action === "plan" && !planOk)}>
-          {call.isPending ? "Working…" : ACTIONS.find((a) => a.id === action)!.title}
+          (action === "manage" && !(iccidOk && numberOk && (change !== "reactivate" || (planCodeOk && billingCodeOk && zipOk)))) || (action === "lookup" && !lookupOk) || (action === "plan" && !planOk)}>
+          {call.isPending ? "Working…" : action === "manage" ? LINE_CHANGES.find((c) => c.id === change)!.title : ACTIONS.find((a) => a.id === action)!.title}
         </button>
       </form>
 
       {shown && (
-        <div role="status" style={{ marginTop: 12, padding: 12, borderRadius: 8, border: `1px solid ${success ? "var(--ok, #16a34a)" : "var(--danger, #dc2626)"}` }}>
-          <div className="strong" style={{ marginBottom: shown.lines.length ? 8 : 0 }}>{success ? "Done: " : "Not done: "}{shown.headline}</div>
+        <div role="status" style={{ marginTop: 12, padding: 12, borderRadius: 8, border: `1px solid ${success ? "var(--ok, #16a34a)" : unsettled ? "var(--warning, #b45309)" : "var(--danger, #dc2626)"}` }}>
+          <div className="strong" style={{ marginBottom: shown.lines.length ? 8 : 0 }}>{success ? "Done: " : unsettled ? "" : "Not done: "}{shown.headline}</div>
           {shown.lines.map(([k, v]) => (
             <div key={k} style={{ display: "flex", gap: 8, fontSize: 13 }}><span style={{ minWidth: 140, opacity: 0.7 }}>{k}</span><span>{v}</span></div>
           ))}
-          <Disclosure label="Technical details">
+          <Disclosure label="Details for support">
             <div style={{ fontSize: 12 }} className="mono">
               {answer!.result.provider_code && <div>Carrier code: {answer!.result.provider_code} {answer!.result.provider_message}</div>}
               <div>Reference: {answer!.result.provider_transaction_id ?? "none"}</div>
@@ -240,10 +306,16 @@ export function NexusActions({ tenant, connector }: { tenant: string; connector:
         </div>
       )}
 
-      {confirmActivate && (
-        <Modal title="Activate this SIM?" subtitle="This is a real T-Mobile activation." onClose={() => setConfirmActivate(false)}
-          footer={<button type="button" className="btn btn-primary" onClick={() => { setConfirmActivate(false); run("activate"); }}>Activate</button>}>
+      {confirm && action === "activate" && (
+        <Modal title="Activate this SIM?" subtitle="This is a real T-Mobile activation." onClose={() => setConfirm(false)}
+          footer={<button type="button" className="btn btn-primary" onClick={() => { setConfirm(false); run("activate"); }}>Activate</button>}>
           <p style={{ fontSize: 13 }}>SIM ending {digits(iccid).slice(-4)} gets a phone number from ZIP {digits(zip)} on plan {planCode.trim().toUpperCase()}. The line starts using the plan right away.</p>
+        </Modal>
+      )}
+      {confirm && action === "manage" && (
+        <Modal title={`${LINE_CHANGES.find((c) => c.id === change)!.title} this line?`} subtitle="This changes a real T-Mobile line." onClose={() => setConfirm(false)}
+          footer={<button type="button" className={`btn ${change === "deactivate" ? "btn-danger" : "btn-primary"}`} onClick={() => { setConfirm(false); run("manage"); }}>{LINE_CHANGES.find((c) => c.id === change)!.title}</button>}>
+          <p style={{ fontSize: 13 }}>Number ending {digits(number).slice(-4)}, SIM ending {digits(iccid).slice(-4)}. {LINE_CHANGES.find((c) => c.id === change)!.effect}</p>
         </Modal>
       )}
     </div>
