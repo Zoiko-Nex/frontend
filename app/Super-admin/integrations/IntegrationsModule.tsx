@@ -19,7 +19,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/integration";
-import { StatusChip, TableState, TenantPicker, useVocabulary, type TenantOption } from "./console";
+import { Disclosure, StatusChip, TableState, TenantPicker, useVocabulary, type TenantOption } from "./console";
+import { ConnectPanel, ConnectProviderModal } from "./ConnectProvider";
+import { presetForProvider } from "./providerPresets";
 import { RegisterConnectorModal } from "./RegisterConnector";
 import { TopologyPanel, CredentialsPanel, TOPOLOGY } from "./panels/Setup";
 import { CarrierRulesPanel } from "./panels/CarrierRules";
@@ -69,7 +71,8 @@ export default function IntegrationsModule({
   const tenant = urlTenant || focusTenant || "";
   const connectorId = useUrlParam("connector");
   const openConnector = useCallback((id: string) => writeParams({ connector: id, step: "" }), []);
-  const [registerOpen, setRegisterOpen] = useState(false);
+  // "connect" asks only for a login (known providers); "manual" is the full form.
+  const [adding, setAdding] = useState<"connect" | "manual" | null>(null);
   const qc = useQueryClient();
 
   const tenantInfo = tenants.find((t) => t.tenant_id === tenant);
@@ -97,7 +100,7 @@ export default function IntegrationsModule({
             }}
           />
           {tenantInfo && !connectorId && (
-            <button type="button" className="btn btn-primary" onClick={() => setRegisterOpen(true)}>+ Register connector</button>
+            <button type="button" className="btn btn-primary" disabled={!connectors.isSuccess} onClick={() => setAdding("connect")}>+ Connect a provider</button>
           )}
         </div>
       </div>
@@ -118,7 +121,7 @@ export default function IntegrationsModule({
             <thead><tr><th>Connector</th><th>Provider</th><th>Status</th><th /></tr></thead>
             <tbody>
               <TableState colSpan={4} loading={connectors.isLoading} error={connectors.error}
-                empty={(connectors.data ?? []).length === 0} emptyLabel={`No connectors in ${tenantInfo.name} yet. Register one to start.`} />
+                empty={(connectors.data ?? []).length === 0} emptyLabel={`No connectors in ${tenantInfo.name} yet. Connect a provider to start.`} />
               {(connectors.data ?? []).map((c) => (
                 <tr key={c.connector_id}>
                   <td className="strong"><button type="button" className="linkish" onClick={() => openConnector(c.connector_id)}>{c.connector_name}</button></td>
@@ -134,13 +137,23 @@ export default function IntegrationsModule({
         </div>
       )}
 
-      {registerOpen && tenantInfo && (
+      {adding === "connect" && tenantInfo && (
+        <ConnectProviderModal
+          tenant={tenant}
+          tenantName={tenantInfo.name}
+          existing={connectors.data ?? []}
+          onClose={() => setAdding(null)}
+          onManual={() => setAdding("manual")}
+          onDone={(id) => { setAdding(null); openConnector(id); }}
+        />
+      )}
+      {adding === "manual" && tenantInfo && (
         <RegisterConnectorModal
           tenant={tenant}
           tenantName={tenantInfo.name}
-          onClose={() => setRegisterOpen(false)}
+          onClose={() => setAdding(null)}
           onCreated={(id) => {
-            setRegisterOpen(false);
+            setAdding(null);
             qc.invalidateQueries({ queryKey: integrationKeys.connectors(tenant) });
             openConnector(id);
           }}
@@ -161,7 +174,14 @@ const STEPS = [
   { id: "calls", label: "Calls" },
 ] as const;
 
-type StepId = (typeof STEPS)[number]["id"];
+/** A known provider needs only these; the steps above stay reachable under Advanced. */
+const simpleSteps = (provider: string) => [
+  { id: "connect", label: "Connect" },
+  { id: "activation", label: "Start testing" },
+  { id: "calls", label: `Use ${provider}` },
+] as const;
+
+type StepId = (typeof STEPS)[number]["id"] | "connect";
 
 function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
   tenant: string;
@@ -170,7 +190,6 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
   onBack: () => void;
 }) {
   const step = useUrlParam("step");
-  const current: StepId = STEPS.find((s) => s.id === step)?.id ?? "connector";
 
   const connector = useQuery({
     queryKey: integrationKeys.connector(tenant, connectorId),
@@ -199,7 +218,26 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
     );
   }
   const c: Connector = connector.data;
-  const nextStep = STEPS[STEPS.findIndex((s) => s.id === current) + 1];
+  const preset = presetForProvider(c.provider_name);
+  const main: readonly { id: StepId; label: string }[] = preset ? simpleSteps(preset.namePrefix) : STEPS;
+  const advanced: readonly { id: StepId; label: string }[] = preset ? STEPS.filter((s) => !main.some((m) => m.id === s.id)) : [];
+  const current: StepId = [...main, ...advanced].find((s) => s.id === step)?.id ?? main[0].id;
+  const at = main.findIndex((s) => s.id === current);
+  const nextStep = at >= 0 ? main[at + 1] : undefined;
+
+  const stepButton = (s: { id: StepId; label: string }, i?: number) => (
+    <button key={s.id} type="button" onClick={() => writeParams({ step: s.id })} aria-current={current === s.id ? "step" : undefined}
+      className={`btn btn-sm ${current === s.id ? "btn-primary" : "btn-ghost"}`}
+      style={{ display: "flex", width: "100%", marginBottom: 4 }}>
+      <span className={`ix-dot${done[s.id] ? " done" : ""}`} aria-hidden>{done[s.id] ? <CheckIcon /> : i === undefined ? "" : i + 1}</span>
+      <span style={{ flex: 1, textAlign: "left" }}>{s.label}{done[s.id] && <span className="sr-only"> (done)</span>}</span>
+      {s.id === "readiness" && blockedGates > 0 && (
+        <span className="chip c-amber" style={{ fontSize: 10 }}>
+          {blockedGates}<span className="sr-only"> gates blocked</span>
+        </span>
+      )}
+    </button>
+  );
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "210px 1fr", gap: 16, alignItems: "start" }}>
@@ -207,21 +245,13 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
         <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ marginBottom: 12 }}>← All connectors</button>
         <div className="strong" style={{ marginBottom: 6, lineHeight: 1.3 }}>{c.connector_name}</div>
         <div style={{ marginBottom: 12 }}><StatusChip status={c.status} /></div>
-        {STEPS.map((s, i) => (
-          <button key={s.id} type="button" onClick={() => writeParams({ step: s.id })} aria-current={current === s.id ? "step" : undefined}
-            className={`btn btn-sm ${current === s.id ? "btn-primary" : "btn-ghost"}`}
-            style={{ display: "flex", width: "100%", marginBottom: 4 }}>
-            <span className={`ix-dot${done[s.id] ? " done" : ""}`} aria-hidden>{done[s.id] ? <CheckIcon /> : i + 1}</span>
-            <span style={{ flex: 1, textAlign: "left" }}>{s.label}{done[s.id] && <span className="sr-only"> (done)</span>}</span>
-            {s.id === "readiness" && blockedGates > 0 && (
-              <span className="chip c-amber" style={{ fontSize: 10 }}>
-                {blockedGates}<span className="sr-only"> gates blocked</span>
-              </span>
-            )}
-          </button>
-        ))}
+        {main.map((s, i) => stepButton(s, i))}
+        {advanced.length > 0 && (
+          <Disclosure label="Advanced" open={at < 0}>{advanced.map((s) => stepButton(s))}</Disclosure>
+        )}
       </nav>
       <div>
+        {current === "connect" && preset && <ConnectPanel tenant={tenant} connector={c} preset={preset} />}
         {current === "connector" && <TopologyPanel tenant={tenant} connector={c} />}
         {current === "credentials" && <CredentialsPanel tenant={tenant} connector={c} />}
         {current === "rules" && <CarrierRulesPanel tenant={tenant} connector={c} brands={brands} />}
@@ -264,6 +294,8 @@ function useStepsDone(tenant: string, id: string, c: Connector | undefined, acti
   const ops = useQuery({ queryKey: part("operations"), queryFn: () => integrationApi.listOperations(tenant, id), enabled: !!c });
   if (!c) return {};
   return {
+    connect: (creds.data ?? []).some((x) => x.status === "ACTIVE") && (codes.data?.length ?? 0) > 0 && (policies.data?.length ?? 0) > 0
+      && (ops.data?.length ?? 0) > 0 && !!endpoint.data && (!uatOnProduction || (subs.data?.length ?? 0) > 0),
     connector: TOPOLOGY.every((f) => !!c[f.key]),
     credentials: (creds.data ?? []).some((x) => x.status === "ACTIVE"),
     rules: (codes.data?.length ?? 0) > 0 && (policies.data?.length ?? 0) > 0 && (!uatOnProduction || (subs.data?.length ?? 0) > 0),

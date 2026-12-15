@@ -4,12 +4,12 @@ import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector, type CreatedCallbackEndpoint } from "@/lib/admin/integration";
 import { Chip, Disclosure, Field, Lead, Modal, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
 import { presetForProvider, shipsReferenceData } from "../providerPresets";
 import { CallbackUrlDialog } from "./Callbacks";
+import { ProgressList, SETUP_LABELS, runProviderSetup, type ProgressStep } from "./ProviderSetup";
 
 /** Reads a JSON file the operator picked (a provider reference document). */
 function useJsonFile(onLoaded: (doc: unknown, name: string) => void) {
@@ -56,102 +56,23 @@ export function CarrierRulesPanel({ tenant, connector, brands }: { tenant: strin
   );
 }
 
-type SetupStepState = "pending" | "running" | "ok" | "present" | "error";
-interface SetupStep {
-  label: string;
-  state: SetupStepState;
-  detail?: string;
-}
-
-const SETUP_STEP_CHIP: Record<SetupStepState, { tone: string; text: string }> = {
-  pending: { tone: "c-grey", text: "waiting" },
-  running: { tone: "c-grey", text: "running…" },
-  ok: { tone: "c-green", text: "done" },
-  present: { tone: "c-green", text: "already present" },
-  error: { tone: "c-red", text: "error" },
-};
-
-/**
- * One click for the provider's standard first steps, each an existing action
- * run in order: carrier rules (result codes and rate limits), the operation
- * catalogue, and the callback endpoint. Nothing already there is changed:
- * loaded carrier rules are left as they are (reloading resets hand
- * corrections; that stays a separate, confirmed action), the catalogue
- * registers only what is missing, and an existing endpoint is never rotated.
- * A step that fails does not stop the next. The individual buttons stay.
- */
+/** One click for the provider's standard first steps (runProviderSetup). The individual buttons stay. */
 function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: Connector }) {
   const qc = useQueryClient();
   const id = connector.connector_id;
   const providerLabel = presetForProvider(connector.provider_name)?.namePrefix ?? connector.provider_name;
-  const [steps, setSteps] = useState<SetupStep[] | null>(null);
+  const [steps, setSteps] = useState<ProgressStep[] | null>(null);
   const [running, setRunning] = useState(false);
   // The new callback URL carries a secret: it lives only here until the dialog closes.
   const [created, setCreated] = useState<CreatedCallbackEndpoint | null>(null);
 
   const run = async () => {
     setRunning(true);
-    const out: SetupStep[] = [
-      { label: "Carrier rules (result codes and rate limits)", state: "pending" },
-      { label: "Provider operation catalogue", state: "pending" },
-      { label: "Callback endpoint", state: "pending" },
-    ];
-    const mark = (i: number, state: SetupStepState, detail?: string) => {
+    const out: ProgressStep[] = SETUP_LABELS.map((label) => ({ label, state: "pending" }));
+    setCreated(await runProviderSetup(tenant, id, (i, state, detail) => {
       out[i] = { ...out[i], state, detail };
       setSteps([...out]);
-    };
-
-    mark(0, "running");
-    try {
-      const [codes, policies] = await Promise.all([integrationApi.listResultCodes(tenant, id), integrationApi.listRatePolicies(tenant, id)]);
-      if (codes.length > 0 || policies.length > 0) {
-        mark(0, "present", `${codes.length} result codes and ${policies.length} rate limits already loaded; left as they are. ` +
-          "Use Reload carrier rules below to reset them to the shipped values.");
-      } else {
-        const r = await integrationApi.applyReferenceData(tenant, id);
-        mark(0, "ok", `Loaded from ${r.source_document} ${r.source_version}: ${r.result_codes.created} result codes, ` +
-          `${r.rate_policies.set} rate limits.`);
-      }
-    } catch (e) {
-      mark(0, "error", errMessage(e, "Could not load the carrier rules"));
-    }
-
-    mark(1, "running");
-    try {
-      const r = await integrationApi.seedOperations(tenant, id);
-      // The backend sends a Go nil slice as null when nothing is new.
-      const registered = r.result?.registered?.length ?? 0;
-      const present = r.result?.already_present?.length ?? 0;
-      if (r.status === "PARTIAL") mark(1, "error", `Partly registered (${registered} new, ${present} already present): ${r.error ?? "some operations failed"}`);
-      else if (registered === 0 && present > 0) mark(1, "present", `All ${present} operations were already registered.`);
-      else mark(1, "ok", `${registered} operations registered${present ? `, ${present} already present` : ""}; each starts UNCERTIFIED.`);
-    } catch (e) {
-      mark(1, "error", errMessage(e, "Could not register the catalogue"));
-    }
-
-    mark(2, "running");
-    try {
-      let exists = true;
-      try {
-        await integrationApi.getCallbackEndpoint(tenant, id);
-      } catch (e) {
-        // Only the API's own "no endpoint yet" means create; anything else is an error.
-        if (e instanceof ApiException && e.status === 404 && e.code === "NOT_FOUND") exists = false;
-        else throw e;
-      }
-      if (exists) {
-        mark(2, "present", "An endpoint already exists; it was left as it is (rotate it in step 4 if needed).");
-      } else {
-        // No settings are sent, as with Create endpoint when nothing is typed in step 4.
-        const r = await integrationApi.createCallbackEndpoint(tenant, id, {});
-        setCreated(r);
-        mark(2, "ok", "Created. Copy the URL now and give it to the provider; add its source addresses in step 4, " +
-          "until then every callback is refused.");
-      }
-    } catch (e) {
-      mark(2, "error", errMessage(e, "Could not create the endpoint"));
-    }
-
+    }));
     for (const part of ["result-codes", "rate-policies", "operations", "callback-endpoint", "readiness"]) {
       qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, id, part) });
     }
@@ -182,17 +103,7 @@ function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: 
           {running ? "Applying…" : `Apply ${providerLabel} setup`}
         </button>
       </div>
-      {steps && (
-        <ul style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "flex", flexDirection: "column", gap: 8 }}>
-          {steps.map((st) => (
-            <li key={st.label} style={{ fontSize: 12 }}>
-              <Chip tone={SETUP_STEP_CHIP[st.state].tone}>{SETUP_STEP_CHIP[st.state].text}</Chip>{" "}
-              <span className="strong">{st.label}</span>
-              {st.detail && <div style={{ opacity: 0.75, marginTop: 2, color: st.state === "error" ? "var(--danger)" : undefined }}>{st.detail}</div>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {steps && <ProgressList steps={steps} />}
       <Disclosure label="Reload carrier rules">
         <ProviderDefaults tenant={tenant} connector={connector} />
       </Disclosure>
@@ -395,11 +306,11 @@ function RatePolicies({ tenant, connector }: { tenant: string; connector: Connec
   );
 }
 
-function TestSubscribers({ tenant, connector }: { tenant: string; connector: Connector }) {
+export function TestSubscribers({ tenant, connector }: { tenant: string; connector: Connector }) {
   const qc = useQueryClient();
   const key = integrationKeys.part(tenant, connector.connector_id, "test-subscribers");
   const subs = useQuery({ queryKey: key, queryFn: () => integrationApi.listTestSubscribers(tenant, connector.connector_id) });
-  const [form, setForm] = useState({ identifier_type: "", identifier: "", label: "", expires_at: "" });
+  const [form, setForm] = useState({ identifier_type: "ICCID", identifier: "", label: "", expires_at: "" });
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: key });
     qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, connector.connector_id, "readiness") });
