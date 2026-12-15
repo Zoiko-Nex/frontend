@@ -1,9 +1,8 @@
-name: CD - Build, Push, Deploy (frontend)
+name: CD - Build and deploy (frontend)
 
-# Builds the frontend image in GitHub Actions, pushes it to Artifact Registry
-# tagged with the exact commit SHA, then rolls it out to the production VM.
-# Same pattern as the backend CD: SHA-pinned, health-gated, auto-rollback,
-# old images pruned after a healthy rollout.
+# Builds the frontend image in GitHub Actions from the exact commit on main,
+# copies it to the production VM over SSH (no container registry involved),
+# then rolls it out with a health gate and automatic rollback.
 on:
   push:
     branches: [main]
@@ -17,16 +16,13 @@ concurrency:
   group: zoikonex-frontend-deploy
   cancel-in-progress: false
 
-env:
-  GCP_PROJECT_ID: project-4b10b0ae-f69d-47e2-90d
-  AR_REPO: zoikonex-images
-  AR_HOST: us-central1-docker.pkg.dev
-  IMAGE_NAME: frontend
-
 jobs:
-  build-and-push:
-    name: Build & push image
+  build-and-deploy:
+    name: Build and deploy
     runs-on: ubuntu-latest
+    environment: production   # required reviewers (if configured) gate this job
+    env:
+      IMAGE_TAG: ${{ github.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,58 +52,61 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-
-      - name: Configure Docker for Artifact Registry
-        run: gcloud auth configure-docker ${{ env.AR_HOST }} --quiet
-
       # `next build` runs the TypeScript check, so a type error fails here and
-      # nothing is pushed or deployed.
-      - name: Build and push
+      # nothing is copied to or deployed on the VM.
+      - name: Build image to a tarball
         uses: docker/build-push-action@v5
         with:
           context: .
-          push: true
+          push: false
           provenance: false
-          tags: ${{ env.AR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+          tags: zoikonex-frontend:${{ github.sha }}
+          outputs: type=docker,dest=${{ runner.temp }}/frontend.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  deploy:
-    name: Deploy to VM
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    environment: production   # same environment as the backend: required reviewers apply
-    env:
-      IMAGE_TAG: ${{ github.sha }}
-    steps:
-      - name: SSH into VM and roll out (SHA-pinned, health-gated, auto-rollback)
+      - name: Compress image
+        run: |
+          set -euo pipefail
+          gzip -1 -c "${{ runner.temp }}/frontend.tar" > frontend.tar.gz
+          ls -lh frontend.tar.gz
+
+      - name: Copy image to the VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          source: frontend.tar.gz
+          target: frontend-app/.deploy-incoming
+          timeout: 120s
+          command_timeout: 15m
+
+      - name: Roll out on the VM (SHA-pinned, health-gated, auto-rollback)
         uses: appleboy/ssh-action@v1.2.1
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
-          envs: AR_HOST,GCP_PROJECT_ID,AR_REPO,IMAGE_NAME,IMAGE_TAG
+          envs: IMAGE_TAG
           command_timeout: 10m
           script: |
             set -euo pipefail
             cd ~/frontend-app
 
-            IMAGE="${AR_HOST}/${GCP_PROJECT_ID}/${AR_REPO}/${IMAGE_NAME}"
             PREV_SHA="$(cat .deployed_sha 2>/dev/null || true)"
             echo "Rolling out ${IMAGE_TAG} (previous: ${PREV_SHA:-none})"
 
-            docker pull "${IMAGE}:${IMAGE_TAG}"
+            gunzip -c .deploy-incoming/frontend.tar.gz | docker load
+            rm -f .deploy-incoming/frontend.tar.gz
+            docker image inspect "zoikonex-frontend:${IMAGE_TAG}" >/dev/null
 
             # The image serving traffic right now is the rollback target.
             if [ "${PREV_SHA}" != "${IMAGE_TAG}" ]; then
               docker tag zoikonex-frontend:latest zoikonex-frontend:previous 2>/dev/null \
                 || echo "No running image to keep for rollback."
             fi
-            docker tag "${IMAGE}:${IMAGE_TAG}" zoikonex-frontend:latest
+            docker tag "zoikonex-frontend:${IMAGE_TAG}" zoikonex-frontend:latest
             docker compose up -d --no-build --force-recreate
 
             # Health gate: the site must answer (2xx/3xx) within ~2 minutes.
@@ -137,19 +136,18 @@ jobs:
             echo "Deploy of ${IMAGE_TAG} complete."
 
             # ── Cleanup ──────────────────────────────────────────────────────
-            # Keep this release and the previous one; remove other SHA tags of
-            # our image, the hand-built candidate, dangling layers and old build
+            # Keep this release and the previous one; remove other SHA-tagged
+            # builds, the hand-built candidate, dangling layers and old build
             # cache. Runs only after a healthy rollout; a failure here never
             # fails the deploy.
             set +e
             echo "Disk before cleanup:"; df -h / | tail -1
             KEEP=" ${IMAGE_TAG} ${PREV_SHA} "
-            docker images --filter "reference=${IMAGE}" --format '{{.Repository}}:{{.Tag}}' \
-              | while read -r ref; do
-                  tag="${ref##*:}"
+            docker images zoikonex-frontend --format '{{.Tag}}' | grep -E '^[0-9a-f]{40}$' \
+              | while read -r tag; do
                   case "$KEEP" in
                     *" ${tag} "*) ;;
-                    *) echo "Removing old image ${ref}"; docker rmi "$ref" >/dev/null ;;
+                    *) echo "Removing old image zoikonex-frontend:${tag}"; docker rmi "zoikonex-frontend:${tag}" >/dev/null ;;
                   esac
                 done
             docker rmi zoikonex-frontend:candidate >/dev/null 2>&1
