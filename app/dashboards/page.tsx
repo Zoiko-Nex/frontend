@@ -32,6 +32,7 @@ import EvidenceLedger from "./EvidenceLedger";
 import ScreenGuide from "./ScreenGuide";
 import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
 import { readProxyEnvelope } from "@/lib/proxy-envelope";
+import { errMessage, isNotFound } from "@/lib/admin/envelope";
 import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { fetchHealthSnapshot } from "@/lib/admin/health";
 
@@ -944,22 +945,6 @@ interface DomainService {
   iconPath: string;
 }
 
-/**
- * Static by design, not a stale binding: there is no document-management domain
- * among the 19 services, so this catalogue has no source of truth to read from.
- * The Trust tab says so on screen. If a document service is ever added, this is
- * the array to delete.
- */
-const trustDocuments = [
-  { name: "MSA preview", category: "Legal", version: "2.1", status: "APPROVED" },
-  { name: "Data Processing Addendum", category: "Legal", version: "1.4", status: "APPROVED" },
-  { name: "Security overview", category: "Security", version: "3.0", status: "APPROVED" },
-  { name: "Penetration test summary", category: "Security", version: "2026-Q1", status: "RESTRICTED" },
-  { name: "Data residency overview", category: "Compliance", version: "1.2", status: "APPROVED" },
-  { name: "AI governance overview", category: "Governance", version: "1.1", status: "REQUESTED" },
-  { name: "SOC 2 report", category: "Compliance", version: "2026", status: "RESTRICTED" },
-];
-
 /** Documentation index — editorial content, deliberately not API-backed. */
 const docGuides = [
   { title: "Getting started", category: "PLATFORM", desc: "Overview & first steps" },
@@ -1394,7 +1379,30 @@ export default function DashboardsPage() {
   const [custPortalAccountId, setCustPortalAccountId] = useState("");
   const [orderOfferId, setOrderOfferId] = useState("");
   const [orderProductId, setOrderProductId] = useState("");
-  const [prepaidBalance, setPrepaidBalance] = useState(15.00);
+  // Prepaid wallet: read from rating-charging GET /v1/balance-accounts/{subscriberID}.
+  // The balance is keyed by subscriber, so nothing is shown until one is entered.
+  // There is no top-up endpoint in rating-charging, so no top-up control is offered.
+  const [walletSubscriberInput, setWalletSubscriberInput] = useState("");
+  const [walletSubscriber, setWalletSubscriber] = useState("");
+  const walletQ = useQuery({
+    queryKey: ["rating", "balance", walletSubscriber],
+    enabled: !!walletSubscriber,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await api.get<{
+          subscriber_id: string;
+          balance_minor_units: number;
+          reserved_minor_units: number;
+          currency: string;
+          status: string;
+        }>("rating", `/v1/balance-accounts/${encodeURIComponent(walletSubscriber)}`);
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    },
+  });
   const [portalInvoices, setPortalInvoices] = useState<any[]>([]);
   const [portalLoading, setPortalLoading] = useState(false);
   const [portalMessage, setPortalMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
@@ -3168,20 +3176,56 @@ export default function DashboardsPage() {
                   <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between min-h-[220px]">
                     <div>
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Prepaid Balance Wallet</span>
-                      <h3 className="text-4xl font-extrabold text-slate-800 mt-3">${prepaidBalance.toFixed(2)}</h3>
-                      <p className="text-xs text-slate-500 mt-1.5 font-sans leading-relaxed">
-                        Prepaid balance managed on rating-charging engine (port 8085).
+                      {!walletSubscriber ? (
+                        <p className="text-xs text-slate-500 mt-3 font-sans leading-relaxed">
+                          Enter a subscriber ID to read its prepaid balance from rating-charging.
+                        </p>
+                      ) : walletQ.isLoading ? (
+                        <p className="text-xs text-slate-500 mt-3 font-sans">Loading balance...</p>
+                      ) : walletQ.isError ? (
+                        <p className="text-xs text-rose-600 mt-3 font-sans leading-relaxed">
+                          Could not load balance: {errMessage(walletQ.error, "request failed")}
+                        </p>
+                      ) : walletQ.data ? (
+                        <>
+                          <h3 className="text-4xl font-extrabold text-slate-800 mt-3">
+                            {formatMoney(walletQ.data.balance_minor_units, walletQ.data.currency)}
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-1.5 font-sans leading-relaxed">
+                            Reserved {formatMoney(walletQ.data.reserved_minor_units, walletQ.data.currency)} &middot; {walletQ.data.status}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-xs text-slate-500 mt-3 font-sans leading-relaxed">
+                          No prepaid balance account exists for this subscriber.
+                        </p>
+                      )}
+                      <p className="text-[10px] text-slate-400 mt-2 font-sans leading-relaxed">
+                        Top-up is not available yet: rating-charging has no top-up endpoint.
                       </p>
                     </div>
-                    <button
-                      onClick={() => {
-                        setPrepaidBalance(prev => prev + 10);
-                        setPortalMessage({ text: "Wallet top-up simulation completed! $10.00 added.", type: "success" });
+                    <form
+                      className="flex gap-2 mt-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setWalletSubscriber(walletSubscriberInput.trim());
                       }}
-                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition text-center flex items-center justify-center gap-1.5"
                     >
-                      Top Up $10.00
-                    </button>
+                      <input
+                        type="text"
+                        value={walletSubscriberInput}
+                        onChange={(e) => setWalletSubscriberInput(e.target.value)}
+                        placeholder="Subscriber ID"
+                        className="flex-1 h-9 border border-slate-200 rounded px-2 text-[11px] text-slate-700 bg-slate-50 font-mono"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!walletSubscriberInput.trim()}
+                        className="px-3 h-9 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition disabled:bg-slate-400"
+                      >
+                        Check balance
+                      </button>
+                    </form>
                   </div>
 
                   {/* 3. Run Billing Invoice Cycle */}
@@ -3286,96 +3330,17 @@ export default function DashboardsPage() {
                     </div>
                     <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
                       <div className="w-[902px] justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-                        Controlled access to procurement, security, and legal materials. Sensitive documents are gated and logged.
-                        <span className="block mt-1 text-[11px] text-amber-700">
-                          Static catalogue — no document-management service owns this list yet, so versions and statuses
-                          are maintained in code rather than read from a system of record.
-                        </span>
+                        Procurement, security, and legal materials for this tenant.
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="self-stretch pt-2 bg-white rounded-2xl outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex flex-col justify-start items-start overflow-hidden shadow-sm mt-4">
-                  <div className="self-stretch min-w-[560px] flex flex-col justify-start items-start w-full">
-                    <div className="self-stretch inline-flex justify-center items-start w-full">
-                      <div className="w-80 px-4 py-3 bg-slate-50 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                        <div className="justify-center text-slate-500 text-[9.50px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">DOCUMENT</div>
-                      </div>
-                      <div className="w-44 px-4 py-3 bg-slate-50 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                        <div className="justify-center text-slate-500 text-[9.50px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">CATEGORY</div>
-                      </div>
-                      <div className="w-36 px-4 py-3 bg-slate-50 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                        <div className="justify-center text-slate-500 text-[9.50px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">VERSION</div>
-                      </div>
-                      <div className="w-52 px-4 py-3 bg-slate-50 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                        <div className="justify-center text-slate-500 text-[9.50px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">ACCESS</div>
-                      </div>
-                      <div className="flex-1 min-w-[12rem] h-10 bg-slate-50 border-b-[0.80px] border-slate-200"></div>
-                    </div>
-                    <div className="self-stretch flex flex-col justify-start items-start w-full">
-                      {trustDocuments.map((doc, i) => (
-                        <div key={i} className="self-stretch inline-flex justify-center items-start w-full hover:bg-slate-50/50 transition duration-150">
-                          <div className="w-80 px-4 py-5 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                            <div className="justify-center text-slate-800 text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-5">{doc.name}</div>
-                          </div>
-                          <div className="w-44 px-4 py-5 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                            <div className="justify-center text-slate-600 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-5">{doc.category}</div>
-                          </div>
-                          <div className="w-36 px-4 py-5 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                            <div className="justify-center text-slate-600 text-xs font-normal font-['IBM_Plex_Mono'] leading-5">{doc.version}</div>
-                          </div>
-                          <div className="w-52 px-4 py-4 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-start items-start">
-                            {doc.status === "APPROVED" && (
-                              <div className="px-2 py-[2.80px] bg-stone-200 rounded-md outline outline-1 outline-offset-[-1px] outline-lime-500/30 inline-flex justify-start items-center gap-[5px]">
-                                <div className="size-2.5 relative overflow-hidden flex justify-center items-center">
-                                  <svg className="w-2.5 h-2.5 text-lime-600" fill="none" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="2.5"><path d="M2 5L4 7L8 3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                                </div>
-                                <div className="justify-center text-lime-600 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">APPROVED</div>
-                              </div>
-                            )}
-                            {doc.status === "RESTRICTED" && (
-                              <div className="px-2 py-[2.80px] bg-slate-50 rounded-md outline outline-1 outline-offset-[-1px] outline-slate-300 inline-flex justify-start items-center gap-[5px]">
-                                <div className="size-2.5 relative overflow-hidden flex justify-center items-center">
-                                  <svg className="w-2.5 h-2.5 text-slate-500" fill="none" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.8"><rect x="2" y="3" width="6" height="5" rx="1" /><path d="M3.5 3V2a1.5 1.5 0 113 0v1" /></svg>
-                                </div>
-                                <div className="justify-center text-slate-500 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">RESTRICTED</div>
-                              </div>
-                            )}
-                            {doc.status === "REQUESTED" && (
-                              <div className="px-2 py-[2.80px] bg-indigo-500/10 rounded-md outline outline-1 outline-offset-[-1px] outline-indigo-500/40 inline-flex justify-start items-center gap-[5px]">
-                                <div className="size-2.5 relative overflow-hidden flex justify-center items-center">
-                                  <svg className="w-2.5 h-2.5 text-indigo-500 animate-pulse" fill="none" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.8"><circle cx="5" cy="5" r="4" /><path d="M5 2.5v3M5.01 7.5h.01" /></svg>
-                                </div>
-                                <div className="justify-center text-indigo-500 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">REQUESTED</div>
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-[12rem] px-4 py-3 border-b-[0.80px] border-slate-200 inline-flex flex-col justify-center items-end self-stretch">
-                            {doc.status === "APPROVED" ? (
-                              <div className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 transition cursor-pointer rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex justify-center items-center">
-                                <div className="text-center justify-center text-slate-600 text-xs font-bold font-['Plus_Jakarta_Sans']">Download</div>
-                              </div>
-                            ) : doc.status === "RESTRICTED" ? (
-                              <div className="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 transition cursor-pointer rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex justify-center items-center">
-                                <div className="text-center justify-center text-slate-600 text-xs font-bold font-['Plus_Jakarta_Sans']">Request access</div>
-                              </div>
-                            ) : (
-                              <div className="text-right justify-center text-slate-400 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">Pending</div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="self-stretch inline-flex justify-start items-center gap-2 mt-2">
-                  <svg className="w-4 h-4 text-amber-500 shrink-0" fill="none" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5">
-                    <circle cx="10" cy="10" r="8" /><path d="M10 6v4M10 14h.01" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  <div className="justify-center text-slate-500 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-4">
-                    Document access is recorded for controlled trust materials. Some items require NDA or qualified review.
+                <div className="self-stretch bg-white rounded-2xl outline outline-1 outline-offset-[-1px] outline-slate-200 shadow-sm mt-4 px-6 py-10 flex flex-col items-center justify-center gap-2 text-center">
+                  <div className="text-slate-700 text-sm font-semibold font-['Plus_Jakarta_Sans']">No documents available</div>
+                  <div className="max-w-xl text-slate-500 text-xs font-['Plus_Jakarta_Sans'] leading-5">
+                    The trust vault is not connected to a document service yet, so there are no documents to list,
+                    download or request here.
                   </div>
                 </div>
               </div>

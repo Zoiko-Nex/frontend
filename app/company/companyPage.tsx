@@ -235,8 +235,8 @@ export default function CompanyPage() {
 
               <div className="flex flex-col gap-0 mt-2.5">
                 <div className="p-4 bg-white/5 border border-white/10 flex flex-col gap-1">
-                  <span className="text-[#2b7c9f] text-base font-normal font-['Hanken_Grotesk'] leading-6">99.999%</span>
-                  <span className="text-gray-500 text-[10px] font-normal font-['JetBrains_Mono'] uppercase leading-4 tracking-widest">UPTIME DESIGN</span>
+                  <span className="text-[#2b7c9f] text-base font-normal font-['Hanken_Grotesk'] leading-6">High availability</span>
+                  <span className="text-gray-500 text-[10px] font-normal font-['JetBrains_Mono'] uppercase leading-4 tracking-widest">DESIGN GOAL</span>
                 </div>
                 <div className="p-4 bg-white/5 border border-white/10 flex flex-col gap-1 mt-[-1px]">
                   <span className="text-[#2b7c9f] text-base font-normal font-['Hanken_Grotesk'] leading-6">ISO 27001</span>

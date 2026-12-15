@@ -21,7 +21,7 @@ export default function BillingAndCharging() {
                         <div className="flex flex-col sm:flex-row gap-4 mt-2">
                             <div className="px-4 py-3 bg-white rounded-sm shadow-sm border border-slate-200 flex justify-start items-center gap-3">
                                 <img src="/image/bill/icon15.svg" alt="Accuracy" className="w-5 h-5 object-contain" />
-                                <span className="text-zinc-900 text-xs font-semibold font-mono tracking-wider">99.99% ACCURACY</span>
+                                <span className="text-zinc-900 text-xs font-semibold font-mono tracking-wider">AUDITABLE RATING</span>
                             </div>
                             <div className="px-4 py-3 bg-white rounded-sm shadow-sm border border-slate-200 flex justify-start items-center gap-3">
                                 <img src="/image/bill/icon16.svg" alt="Leakage Recovered" className="w-5 h-5 object-contain" />
@@ -213,7 +213,7 @@ export default function BillingAndCharging() {
                             <div className="w-full pl-12 relative border-l-2 border-transparent flex flex-col justify-start items-start">
                                 <div className="absolute left-[-9px] top-0 w-4 h-4 bg-[#bef264] rounded-full shadow-[0_0_0_4px_rgba(191,243,101,0.2)]"></div>
                                 <h4 className="text-black text-base font-bold font-['Inter'] leading-6">Instant Monetization</h4>
-                                <p className="text-slate-600 text-sm font-normal font-['Inter'] leading-5">Ledger updated in &lt;100ms. 99.99% accuracy.</p>
+                                <p className="text-slate-600 text-sm font-normal font-['Inter'] leading-5">Ledger updated as events are rated.</p>
                             </div>
                         </div>
                     </div>
@@ -233,10 +233,10 @@ export default function BillingAndCharging() {
                     </div>
                     <div className="flex-1 w-full grid grid-cols-1 sm:grid-cols-3 gap-8">
                         <div className="p-8 bg-white rounded-lg shadow-sm border-t-4 border-lime-300 flex flex-col justify-start items-start gap-2">
-                            <div className="text-zinc-900 text-4xl font-bold font-['Inter'] leading-10">99.99%</div>
+                            <div className="text-zinc-900 text-4xl font-bold font-['Inter'] leading-10">Auditable</div>
                             <div className="text-slate-600 text-xs font-bold font-mono leading-3 tracking-wider uppercase">DATA ACCURACY</div>
                             <div className="pt-2">
-                                <p className="text-slate-600 text-sm font-normal font-['Inter'] leading-5">Zero mediation gaps recorded in<br />fiscal Q3.</p>
+                                <p className="text-slate-600 text-sm font-normal font-['Inter'] leading-5">Designed so every rated event<br />traces back to its usage record.</p>
                             </div>
                         </div>
                         <div className="p-8 bg-white rounded-lg shadow-sm border-t-4 border-sky-600 flex flex-col justify-start items-start gap-2">

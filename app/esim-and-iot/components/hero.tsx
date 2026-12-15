@@ -2,43 +2,10 @@
 import Link from "next/link";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
 
 export default function ESIMHero() {
-  const [count, setCount] = useState(0);
-  const targetCount = 12482901;
-  const hasAnimated = useRef(false);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && !hasAnimated.current) {
-          hasAnimated.current = true;
-          const duration = 2000;
-          const steps = 60;
-          const increment = targetCount / steps;
-          let current = 0;
-          const timer = setInterval(() => {
-            current += increment;
-            if (current >= targetCount) {
-              setCount(targetCount);
-              clearInterval(timer);
-            } else {
-              setCount(Math.floor(current));
-            }
-          }, duration / steps);
-        }
-      },
-      { threshold: 0.3 }
-    );
-    if (sectionRef.current) observer.observe(sectionRef.current);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <section
-      ref={sectionRef}
       className="relative overflow-hidden py-16"
       style={{
         background:
@@ -162,40 +129,6 @@ export default function ESIMHero() {
                 className="w-full h-auto object-cover block"
                 priority
               />
-
-              {/* Live counter overlay — top right */}
-              <div
-                className="absolute top-4 right-4 rounded-lg px-3.5 py-2.5"
-                style={{
-                  backgroundColor: "rgba(15,26,46,0.82)",
-                  backdropFilter: "blur(6px)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                }}
-              >
-                <p className="text-[0.55rem] tracking-[0.18em] uppercase text-[#7ecbf0] font-mono mb-0.5">
-                  Active eSIM Profiles
-                </p>
-                <p className="text-[1.3rem] font-bold text-white tabular-nums leading-none">
-                  {count.toLocaleString()}
-                </p>
-              </div>
-
-              {/* Pulse indicator — top left */}
-              <div className="absolute top-[1.1rem] left-4 flex items-center gap-1.5">
-                <span className="relative flex w-2.5 h-2.5">
-                  <span
-                    className="animate-ping absolute inset-0 rounded-full opacity-75"
-                    style={{ backgroundColor: "#6DC02F" }}
-                  />
-                  <span
-                    className="relative inline-flex w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: "#6DC02F" }}
-                  />
-                </span>
-                <span className="text-[0.55rem] font-mono text-white/80 uppercase tracking-[0.15em]">
-                  Live
-                </span>
-              </div>
             </div>
 
             {/* Decorative dots */}

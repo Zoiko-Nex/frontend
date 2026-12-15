@@ -326,7 +326,7 @@ export default function CustomerManagement() {
     mutationFn: ({ id, action }: { id: string; action: string }) =>
       api.patch("kyc", `/v1/kyc/documents/${id}`, {
         action,
-        rejection_reason: action === "REJECT" ? "Rejected by operator from the KYC workspace" : undefined,
+        reason: action === "REJECT" ? "Rejected by operator from the KYC workspace" : undefined,
       }),
     onSuccess: (_r, v) => {
       toast.success(`Document ${v.action.toLowerCase()}ed`);
@@ -336,18 +336,30 @@ export default function CustomerManagement() {
     onError: (e) => toast.error(e instanceof ApiException ? e.message : "Document transition failed"),
   });
 
+  // Approval records the operator's own risk assessment. The KYC service stores
+  // risk_score and risk_level exactly as sent (an empty level fails its CHECK
+  // constraint), takes the reviewer from the signed-in caller's token, and ignores
+  // provider fields on APPROVE. No provider check is run, so none is claimed here.
+  const [approveRiskScore, setApproveRiskScore] = useState("");
+  const [approveRiskLevel, setApproveRiskLevel] = useState("");
+  const approveRiskScoreNum = Number(approveRiskScore);
+  const approveFormValid =
+    approveRiskScore.trim() !== "" &&
+    Number.isInteger(approveRiskScoreNum) &&
+    approveRiskScoreNum >= 0 &&
+    approveRiskScoreNum <= 100 &&
+    approveRiskLevel !== "";
   const approveKYC = useMutation({
     mutationFn: (caseId: string) =>
       api.patch("kyc", `/v1/kyc/cases/${caseId}`, {
         action: "APPROVE",
-        provider_ref: "ext-jumio-verification-1",
-        provider_name: "Jumio",
-        reviewed_by: "system-operator",
-        risk_score: 8,
-        risk_level: "LOW",
+        risk_score: approveRiskScoreNum,
+        risk_level: approveRiskLevel,
       }),
     onSuccess: () => {
       toast.success("KYC case approved. Customer activation queued.");
+      setApproveRiskScore("");
+      setApproveRiskLevel("");
       qc.invalidateQueries({ queryKey: ["customers", "kyc-case", selectedCustomerId] });
       // Invalidate customer list to show status change
       setTimeout(() => {
@@ -673,14 +685,53 @@ export default function CustomerManagement() {
                       </form>
                     )}
 
-                    {(kycCase.status === "DRAFT" || kycCase.status === "SUBMITTED" || kycCase.status === "IN_REVIEW") && (
-                      <button
-                        onClick={() => approveKYC.mutate(kycCase.case_id)}
-                        disabled={approveKYC.isPending}
-                        className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold transition text-[11px] shadow-sm cursor-pointer"
+                    {kycCase.status === "DRAFT" && (
+                      <div className="text-[10px] text-slate-500 border-t border-slate-200/60 pt-2">
+                        A DRAFT case cannot be approved. Submit it for review from the Lifecycle &amp; KYC screen first.
+                      </div>
+                    )}
+
+                    {(kycCase.status === "SUBMITTED" || kycCase.status === "IN_REVIEW") && (
+                      <form
+                        className="flex flex-col gap-1.5 border-t border-slate-200/60 pt-2"
+                        onSubmit={(e) => { e.preventDefault(); if (approveFormValid) approveKYC.mutate(kycCase.case_id); }}
                       >
-                        {approveKYC.isPending ? "Approving..." : "Approve Verification"}
-                      </button>
+                        <label className="text-[10px] font-semibold text-slate-600">Your risk assessment</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={approveRiskScore}
+                          onChange={(e) => setApproveRiskScore(e.target.value)}
+                          placeholder="Risk score (0-100)"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded-md text-[11px] font-mono"
+                          aria-label="Risk score"
+                          required
+                        />
+                        <select
+                          value={approveRiskLevel}
+                          onChange={(e) => setApproveRiskLevel(e.target.value)}
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded-md text-[11px] bg-white"
+                          aria-label="Risk level"
+                          required
+                        >
+                          <option value="">Select risk level</option>
+                          {["LOW", "MEDIUM", "HIGH", "BLOCKED"].map((l) => (
+                            <option key={l} value={l}>{l}</option>
+                          ))}
+                        </select>
+                        <div className="text-[10px] text-slate-400">
+                          Recorded with your signed-in identity as reviewer. No external provider check is run.
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={approveKYC.isPending || !approveFormValid}
+                          className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg font-bold transition text-[11px] shadow-sm cursor-pointer"
+                        >
+                          {approveKYC.isPending ? "Approving..." : "Approve Verification"}
+                        </button>
+                      </form>
                     )}
 
                     {/* Documents on this case */}

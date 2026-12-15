@@ -26,7 +26,6 @@ const steps = [
 
 export default function ScaleWithoutComplexity() {
   const [visible, setVisible] = useState(false);
-  const [throughput, setThroughput] = useState(1.2);
   const hasAnimated = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -36,12 +35,6 @@ export default function ScaleWithoutComplexity() {
         if (entry.isIntersecting && !hasAnimated.current) {
           hasAnimated.current = true;
           setVisible(true);
-          const interval = setInterval(() => {
-            setThroughput((prev) =>
-              parseFloat((prev + (Math.random() * 0.04 - 0.02)).toFixed(2))
-            );
-          }, 2000);
-          return () => clearInterval(interval);
         }
       },
       { threshold: 0.1 }
@@ -138,27 +131,6 @@ export default function ScaleWithoutComplexity() {
               >
                 NETWORK DENSITY MAP
               </span>
-              <div className="flex items-center gap-2">
-                <span className="relative inline-flex w-1.5 h-1.5">
-                  <span
-                    className="animate-ping absolute inset-0 rounded-full opacity-75"
-                    style={{ backgroundColor: "#6DC02F" }}
-                  />
-                  <span
-                    className="relative inline-flex w-1.5 h-1.5 rounded-full"
-                    style={{ backgroundColor: "#6DC02F" }}
-                  />
-                </span>
-                <span
-                  style={{
-                    color: "rgba(255,255,255,.4)",
-                    fontSize: "16px",
-                    fontFamily: "JetBrains Mono"
-                  }}
-                >
-                  LIVE UPDATING...
-                </span>
-              </div>
             </div>
 
             {/* Green accent line */}
@@ -190,18 +162,18 @@ export default function ScaleWithoutComplexity() {
                 style={{ borderRight: "1px solid rgba(255,255,255,0.08)" }}
               >
                 <p className="text-[0.6rem] font-mono tracking-[0.18em] uppercase text-slate-500 mb-1.5">
-                  Data Throughput
+                  Throughput
                 </p>
-                <p className="text-[1.6rem] font-bold text-white tabular-nums">
-                  {throughput.toFixed(1)} PB/s
+                <p className="text-[1.1rem] font-bold text-white">
+                  Built for fleet-scale traffic
                 </p>
               </div>
               <div className="px-6 py-5">
                 <p className="text-[0.6rem] font-mono tracking-[0.18em] uppercase text-slate-500 mb-1.5">
-                  System Uptime
+                  Availability
                 </p>
-                <p className="text-[1.6rem] font-bold text-[#6DC02F] tabular-nums">
-                  99.9999%
+                <p className="text-[1.1rem] font-bold text-[#6DC02F]">
+                  Designed for high availability
                 </p>
               </div>
             </div>

@@ -25,7 +25,6 @@ import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from ".
 import { sendTenantOnboardingEmail } from "@/app/actions/sendTenantOnboardingEmail";
 import "./super-admin.css";
 import type { Connector } from "@/lib/admin/integration";
-import { analyzeVeritasQuery, type VeritasContextPayload } from "@/lib/admin/veritas-ai";
 
 // ─── Types (mirrored from the Go handlers) ────────────────────────────────────
 
@@ -119,7 +118,7 @@ const MODULE_NAMES: Record<ModuleKey, string> = {
   evidence: "Evidence & Governance",
   integrations: "Integrations",
   platform: "Platform Administration",
-  veritas: "Veritas AI",
+  veritas: "Platform Summary",
   docs: "Documentation",
   support: "Support",
   settings: "Settings",
@@ -392,7 +391,6 @@ export default function SuperAdminPage() {
   const [topSearch, setTopSearch] = useState("");
   const [veritasPrompt, setVeritasPrompt] = useState("");
   const [veritasChat, setVeritasChat] = useState<{ sender: "user" | "ai"; text: string; time?: string }[]>([]);
-  const [veritasThinking, setVeritasThinking] = useState(false);
 
   // ─── Interactive Navbar & Toolbar States ────────────────────────────────────
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -1121,42 +1119,39 @@ export default function SuperAdminPage() {
     const q = (customQuery || veritasPrompt).trim();
     if (!q) return;
     if (!customQuery) setVeritasPrompt("");
-    setVeritasChat((prev) => [...prev, { sender: "user", text: q }]);
-    setVeritasThinking(true);
-    setTimeout(() => {
-      const probeSummary = dynamicMetrics.servicesResponding
-        ? `${dynamicMetrics.servicesResponding} services responding to /health`
-        : "health probes still running";
-      let reply = `Live scan: ${probeSummary}. ${activeTenants} active ${activeTenants === 1 ? "tenant" : "tenants"} with ${dynamicMetrics.tenantUsersFormatted} identity user accounts.`;
-      const lower = q.toLowerCase();
-      if (lower.includes("activation") || lower.includes("carrier") || lower.includes("retry") || lower.includes("order")) {
-        if (dynamicMetrics.ordersReceived === 0) {
-          reply = `Carrier Activation Diagnosis: no orders returned for the focused tenant${focus ? ` (${focus.name})` : ""}, so there is no activation rate to report.`;
-        } else if (dynamicMetrics.failedRetried > 0) {
-          reply = `Carrier Activation Diagnosis: ${dynamicMetrics.failedRetried} of ${dynamicMetrics.ordersReceived} orders for the focused tenant are FAILED, RETRYING or REJECTED. Activation success rate is ${dynamicMetrics.successRate}%.`;
-        } else {
-          reply = `Carrier Activation Diagnosis: ${dynamicMetrics.ordersReceived} orders for the focused tenant, ${dynamicMetrics.successRate}% activated, none failed or retrying.`;
-        }
-      } else if (lower.includes("billing") || lower.includes("adjustment") || lower.includes("revenue") || lower.includes("exposure")) {
-        reply = "Billing Analysis: not available. Revenue, bill runs, payments and unbilled exposure have no platform-level data source yet (billing and payments are tenant-scoped from the JWT).";
-      } else if (lower.includes("health") || lower.includes("status") || lower.includes("service") || lower.includes("diagnostic")) {
-        reply = health
-          ? `Platform Status: ${liveCount}/${SERVICE_KEYS.length} services responding to /health (${degradedServicesCount === 0 ? "all live" : `${degradedServicesCount} not live`}). This is a point-in-time probe, not an availability measurement.`
-          : "Platform Status: health probes are still running.";
-      } else if (lower.includes("tenant") || lower.includes("operator")) {
-        reply = `Tenant Registry: ${tenants.length} onboarded ${tenants.length === 1 ? "operator" : "operators"} (${activeTenants} active, ${suspendedTenants} suspended). Total identity user accounts: ${totalUsers}.`;
-      } else if (lower.includes("issue") || lower.includes("critical") || lower.includes("attention") || lower.includes("review")) {
-        if (dynamicMetrics.critCount > 0) {
-          reply = `Operational Review: Identified ${dynamicMetrics.critCount} active platform items across ${tenants.length} tenants requiring review (${dynamicMetrics.highCrit} high, ${dynamicMetrics.medCrit} medium).`;
-        } else if (!health) {
-          reply = "Operational Review: health probes are still running; check again shortly.";
-        } else {
-          reply = `Operational Review: no open items across ${tenants.length} onboarded ${tenants.length === 1 ? "tenant" : "tenants"} (no suspended tenants, non-live services, inactive connectors, or failed orders for the focused tenant).`;
-        }
+    // Keyword-matched summary of the numbers already loaded on this console.
+    // No model is involved, so the reply is composed synchronously.
+    const probeSummary = dynamicMetrics.servicesResponding
+      ? `${dynamicMetrics.servicesResponding} services responding to /health`
+      : "health probes still running";
+    let reply = `Summary: ${probeSummary}. ${activeTenants} active ${activeTenants === 1 ? "tenant" : "tenants"} with ${dynamicMetrics.tenantUsersFormatted} identity user accounts.`;
+    const lower = q.toLowerCase();
+    if (lower.includes("activation") || lower.includes("carrier") || lower.includes("retry") || lower.includes("order")) {
+      if (dynamicMetrics.ordersReceived === 0) {
+        reply = `Order activation: no orders returned for the focused tenant${focus ? ` (${focus.name})` : ""}, so there is no activation rate to report.`;
+      } else if (dynamicMetrics.failedRetried > 0) {
+        reply = `Order activation: ${dynamicMetrics.failedRetried} of ${dynamicMetrics.ordersReceived} orders for the focused tenant are FAILED, RETRYING or REJECTED. Activation success rate is ${dynamicMetrics.successRate}%.`;
+      } else {
+        reply = `Order activation: ${dynamicMetrics.ordersReceived} orders for the focused tenant, ${dynamicMetrics.successRate}% activated, none failed or retrying.`;
       }
-      setVeritasChat((prev) => [...prev, { sender: "ai", text: reply }]);
-      setVeritasThinking(false);
-    }, 450);
+    } else if (lower.includes("billing") || lower.includes("adjustment") || lower.includes("revenue") || lower.includes("exposure")) {
+      reply = "Billing: not available. Revenue, bill runs, payments and unbilled exposure have no platform-level data source yet (billing and payments are tenant-scoped from the JWT).";
+    } else if (lower.includes("health") || lower.includes("status") || lower.includes("service") || lower.includes("diagnostic")) {
+      reply = health
+        ? `Platform Status: ${liveCount}/${SERVICE_KEYS.length} services responding to /health (${degradedServicesCount === 0 ? "all live" : `${degradedServicesCount} not live`}). This is a point-in-time probe, not an availability measurement.`
+        : "Platform Status: health probes are still running.";
+    } else if (lower.includes("tenant") || lower.includes("operator")) {
+      reply = `Tenant Registry: ${tenants.length} onboarded ${tenants.length === 1 ? "operator" : "operators"} (${activeTenants} active, ${suspendedTenants} suspended). Total identity user accounts: ${totalUsers}.`;
+    } else if (lower.includes("issue") || lower.includes("critical") || lower.includes("attention") || lower.includes("review")) {
+      if (dynamicMetrics.critCount > 0) {
+        reply = `Open items: ${dynamicMetrics.critCount} active platform items across ${tenants.length} tenants requiring review (${dynamicMetrics.highCrit} high, ${dynamicMetrics.medCrit} medium).`;
+      } else if (!health) {
+        reply = "Open items: health probes are still running; check again shortly.";
+      } else {
+        reply = `Open items: none across ${tenants.length} onboarded ${tenants.length === 1 ? "tenant" : "tenants"} (no suspended tenants, non-live services, inactive connectors, or failed orders for the focused tenant).`;
+      }
+    }
+    setVeritasChat((prev) => [...prev, { sender: "user", text: q }, { sender: "ai", text: reply }]);
   };
 
   if (authorised !== true) {
@@ -1416,7 +1411,7 @@ export default function SuperAdminPage() {
                             }}
                             className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition flex items-center gap-1 cursor-pointer"
                           >
-                            ✨ Ask Veritas AI
+                            Platform Summary
                           </button>
                         </div>
                       </div>
@@ -2578,49 +2573,37 @@ export default function SuperAdminPage() {
                     </div>
                   </div>
 
-                  {/* Panel 6: Veritas AI (4 cols) */}
+                  {/* Panel 6: Platform summary (4 cols) */}
                   <div className="xl:col-span-4 bg-gradient-to-b from-[#F5F3FF] to-white border border-[#DDD6FE] rounded-2xl p-4 shadow-sm flex flex-col justify-between min-w-0">
                     <div>
                       <div className="flex items-center justify-between pb-2">
                         <div
                           onClick={() => {
                             setModule("veritas");
-                            toast.info("Opening Veritas AI Operational Copilot");
                           }}
                           className="flex items-center gap-2.5 cursor-pointer group select-none"
-                          title="Click to open full Veritas AI Console"
+                          title="Open the platform summary page"
                         >
                           <div className="w-8 h-8 rounded-xl bg-[#6366F1] text-white flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform">
                             <img src="/image/super/icon-veritas-sparkle-white.svg" className="w-4 h-4" alt="" />
                           </div>
-                          <h2 className="text-base font-extrabold text-[#0F172A] group-hover:text-[#6366F1] transition-colors">Veritas AI</h2>
+                          <h2 className="text-base font-extrabold text-[#0F172A] group-hover:text-[#6366F1] transition-colors">Platform Summary</h2>
                         </div>
-                        <span
-                          onClick={() => {
-                            setModule("veritas");
-                            toast.info("Veritas AI Copilot is fully active and streaming telemetry");
-                          }}
-                          className="px-2 py-0.5 bg-[#DCFCE7] text-[#16A34A] rounded-full text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer hover:bg-[#BBF7D0] transition"
-                        >
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-pulse" />
-                          Online
-                        </span>
                       </div>
                       <p className="text-xs text-[#64748B] pl-10 mb-3">
-                        Your operational intelligence assistant.
+                        A quick summary of the numbers loaded on this console. Not an AI model.
                       </p>
 
-                      {/* AI Insights Card */}
+                      {/* Summary card */}
                       <div className="p-3 bg-white border border-[#E2E8F0] rounded-xl space-y-2.5 shadow-sm">
                         {dynamicMetrics.critCount === 0 ? (
                           <>
                             <div
                               onClick={() => {
-                                handleVeritasSubmit(undefined, "Run full platform diagnostic across all microservices and tenant databases");
-                                toast.info("Veritas AI is running full platform diagnostic...");
+                                handleVeritasSubmit(undefined, "Summarise platform health status");
                               }}
                               className="flex items-start gap-2 cursor-pointer hover:bg-slate-50 p-1.5 -m-1.5 rounded-lg transition select-none group"
-                              title="Click to run full diagnostic"
+                              title="Summarise platform status"
                             >
                               <div className="w-6 h-6 rounded-lg bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
                                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -2641,11 +2624,10 @@ export default function SuperAdminPage() {
 
                             <div
                               onClick={() => {
-                                handleVeritasSubmit(undefined, "Summarize active tenants and microservice telemetry status");
-                                toast.info("Veritas AI is summarizing service telemetry...");
+                                handleVeritasSubmit(undefined, "Summarise service health status");
                               }}
                               className="flex items-start gap-2 text-xs cursor-pointer hover:bg-emerald-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-emerald-100"
-                              title="Click to inspect service telemetry"
+                              title="Summarise service health"
                             >
                               <span className="w-2 h-2 rounded-full bg-[#22C55E] shrink-0 mt-1" />
                               <div>
@@ -2653,14 +2635,14 @@ export default function SuperAdminPage() {
                                   Tenants &amp; Service Probes
                                 </div>
                                 <div className="text-[11px] text-[#64748B]">
-                                  {activeTenants} active {activeTenants === 1 ? "tenant" : "tenants"} · {dynamicMetrics.tenantUsersFormatted} user accounts · {dynamicMetrics.servicesResponding ?? "…"} services responding · <span className="text-[#2563EB] font-semibold group-hover:underline">View Telemetry →</span>
+                                  {activeTenants} active {activeTenants === 1 ? "tenant" : "tenants"} · {dynamicMetrics.tenantUsersFormatted} user accounts · {dynamicMetrics.servicesResponding ?? "…"} services responding · <span className="text-[#2563EB] font-semibold group-hover:underline">Summarise →</span>
                                 </div>
                               </div>
                             </div>
 
                             <div
                               onClick={() => {
-                                handleVeritasSubmit(undefined, "Review order activation for the focused tenant");
+                                handleVeritasSubmit(undefined, "Summarise order activation for the focused tenant");
                               }}
                               className="flex items-start gap-2 text-xs cursor-pointer hover:bg-blue-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-blue-100"
                               title="Click to review order activation"
@@ -2680,11 +2662,10 @@ export default function SuperAdminPage() {
                           <>
                             <div
                               onClick={() => {
-                                handleVeritasSubmit(undefined, "Review all critical issues requiring operational attention across onboarded tenants");
-                                toast.info("Veritas AI is analyzing active issues...");
+                                handleVeritasSubmit(undefined, "Summarise open issues");
                               }}
                               className="flex items-start gap-2 cursor-pointer hover:bg-slate-50 p-1.5 -m-1.5 rounded-lg transition select-none group"
-                              title="Click to analyze all issues"
+                              title="Summarise open items"
                             >
                               <div className="w-6 h-6 rounded-lg bg-[#EFF6FF] text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
                                 <img src="/image/super/icon-ai-insight-bulb.svg" className="w-4 h-4" alt="" />
@@ -2694,7 +2675,7 @@ export default function SuperAdminPage() {
                                   {dynamicMetrics.critCount} {dynamicMetrics.critCount === 1 ? "issue requires" : "issues require"} your attention
                                 </div>
                                 <div className="text-[#64748B] text-[11px] leading-tight mt-0.5">
-                                  I&apos;ve analysed recent activity across {tenants.length} {tenants.length === 1 ? "tenant" : "tenants"} and found {dynamicMetrics.critCount} {dynamicMetrics.critCount === 1 ? "item that needs" : "items that need"} your review.
+                                  Counted from suspended tenants, non-live services, inactive connectors and failed orders across {tenants.length} {tenants.length === 1 ? "tenant" : "tenants"}.
                                 </div>
                               </div>
                             </div>
@@ -2702,16 +2683,15 @@ export default function SuperAdminPage() {
                             {dynamicMetrics.failedRetried > 0 && (
                               <div
                                 onClick={() => {
-                                  handleVeritasSubmit(undefined, `Investigate carrier activation retries for ${dynamicMetrics.failedRetried} affected orders`);
-                                  toast.warning("Veritas AI is diagnosing carrier activation retries...");
+                                  handleVeritasSubmit(undefined, "Summarise carrier activation retries");
                                 }}
                                 className="flex items-start gap-2 text-xs cursor-pointer hover:bg-red-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-red-100"
-                                title="Click to diagnose carrier activation retries"
+                                title="Summarise activation retries"
                               >
                                 <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0 mt-1" />
                                 <div>
                                   <div className="font-bold text-[#0F172A] group-hover:text-[#EF4444] transition-colors">Carrier activation retries ({dynamicMetrics.failedRetried})</div>
-                                  <div className="text-[11px] text-[#64748B]">Impact: {dynamicMetrics.failedRetried} orders affected · <span className="text-[#2563EB] font-semibold group-hover:underline">Run Diagnosis →</span></div>
+                                  <div className="text-[11px] text-[#64748B]">Impact: {dynamicMetrics.failedRetried} orders affected · <span className="text-[#2563EB] font-semibold group-hover:underline">Summarise →</span></div>
                                 </div>
                               </div>
                             )}
@@ -2719,11 +2699,10 @@ export default function SuperAdminPage() {
                             {suspendedTenants > 0 && (
                               <div
                                 onClick={() => {
-                                  handleVeritasSubmit(undefined, `Inspect ${suspendedTenants} suspended tenants requiring compliance or billing reactivation`);
-                                  toast.warning("Veritas AI is analyzing suspended tenants...");
+                                  handleVeritasSubmit(undefined, "Summarise suspended tenants");
                                 }}
                                 className="flex items-start gap-2 text-xs cursor-pointer hover:bg-red-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-red-100"
-                                title="Click to analyze suspended tenants"
+                                title="Summarise suspended tenants"
                               >
                                 <span className="w-2 h-2 rounded-full bg-[#EF4444] shrink-0 mt-1" />
                                 <div>
@@ -2736,11 +2715,10 @@ export default function SuperAdminPage() {
                             {(dynamicMetrics.degradedServices > 0 || dynamicMetrics.downServices > 0) && (
                               <div
                                 onClick={() => {
-                                  handleVeritasSubmit(undefined, `Investigate service degradation on ${dynamicMetrics.downServices + dynamicMetrics.degradedServices} microservices`);
-                                  toast.warning("Veritas AI is analyzing degraded services...");
+                                  handleVeritasSubmit(undefined, "Summarise degraded services");
                                 }}
                                 className="flex items-start gap-2 text-xs cursor-pointer hover:bg-amber-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-amber-100"
-                                title="Click to analyze degraded services"
+                                title="Summarise degraded services"
                               >
                                 <span className="w-2 h-2 rounded-full bg-[#F59E0B] shrink-0 mt-1" />
                                 <div>
@@ -2753,11 +2731,10 @@ export default function SuperAdminPage() {
                             {nonActiveConnectorsCount > 0 && (
                               <div
                                 onClick={() => {
-                                  handleVeritasSubmit(undefined, `Analyze ${nonActiveConnectorsCount} non-active partner connectors and external carrier API gateways`);
-                                  toast.info("Veritas AI is diagnosing connector health...");
+                                  handleVeritasSubmit(undefined, "Summarise open issues");
                                 }}
                                 className="flex items-start gap-2 text-xs cursor-pointer hover:bg-amber-50/60 p-1.5 -m-1.5 rounded-lg transition select-none group border border-transparent hover:border-amber-100"
-                                title="Click to analyze partner connectors"
+                                title="Summarise partner connectors"
                               >
                                 <span className="w-2 h-2 rounded-full bg-[#F97316] shrink-0 mt-1" />
                                 <div>
@@ -2780,27 +2757,20 @@ export default function SuperAdminPage() {
                                   : "bg-[#F5F3FF] text-[#4338CA] mr-4 border border-[#DDD6FE]"
                                   }`}
                               >
-                                <span className="font-bold block mb-0.5">{msg.sender === "user" ? "You" : "✨ Veritas AI"}</span>
+                                <span className="font-bold block mb-0.5">{msg.sender === "user" ? "You" : "Summary"}</span>
                                 <span style={{ whiteSpace: "pre-line" }}>{msg.text}</span>
-                                {msg.text}
                               </div>
                             ))}
-                            {veritasThinking && (
-                              <div className="text-[11px] text-[#6366F1] font-semibold italic flex items-center gap-1 px-1">
-                                <span className="animate-spin inline-block w-3 h-3 border-2 border-[#6366F1] border-t-transparent rounded-full" />
-                                <span>Veritas is analyzing telemetry…</span>
-                              </div>
-                            )}
                           </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Ask Veritas Input */}
+                    {/* Summary query input */}
                     <form onSubmit={(e) => handleVeritasSubmit(e)} className="relative mt-3">
                       <input
                         type="text"
-                        placeholder="Ask Veritas anything…"
+                        placeholder="Ask about tenants, services, orders…"
                         value={veritasPrompt}
                         onChange={(e) => setVeritasPrompt(e.target.value)}
                         className="w-full pl-3.5 pr-10 py-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs text-[#0F172A] placeholder-[#94A3B8] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#6366F1] focus:border-[#6366F1]"
@@ -2809,7 +2779,7 @@ export default function SuperAdminPage() {
                         type="submit"
                         disabled={!veritasPrompt.trim()}
                         className="absolute inset-y-1 right-1 px-2.5 bg-[#6366F1] hover:bg-[#4F46E5] text-white rounded-lg flex items-center justify-center transition disabled:opacity-40 cursor-pointer"
-                        title="Send query to Veritas AI"
+                        title="Get summary"
                       >
                         <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                           <line x1="22" y1="2" x2="11" y2="13" />
@@ -3321,29 +3291,29 @@ export default function SuperAdminPage() {
               </section>
             )}
 
-            {/* ─── Veritas AI Console ────────────────────────────────────────── */}
+            {/* ─── Platform Summary ──────────────────────────────────────────── */}
             {module === "veritas" && (
               <section className="module active">
                 <div className="headrow">
                   <div>
-                    <div className="crumb">Platform / <b>Veritas AI</b></div>
-                    <div className="ptitle">Veritas AI Autonomous Copilot</div>
+                    <div className="crumb">Platform / <b>Platform Summary</b></div>
+                    <div className="ptitle">Platform Summary</div>
                     <div className="psub">
-                      Operational intelligence, automated telemetry root-cause analysis, and cross-tenant anomaly detection.
+                      Short keyword-matched summaries of the tenant, health-probe and order numbers already loaded on this console. No AI model is involved.
                     </div>
                   </div>
                 </div>
                 <div className="panel">
-                  <h3>Veritas AI Operational Copilot</h3>
+                  <h3>Ask for a summary</h3>
                   <p className="psub">Answers are composed in the browser from the live data already loaded on this console.</p>
 
                   {/* Quick Action Chips */}
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
                     {[
-                      { label: "⚡ Carrier Activation Retries", q: `Investigate carrier activation retries for ${dynamicMetrics.failedRetried} affected orders` },
-                      { label: "💳 Billing Adjustments", q: "Audit billing adjustments" },
-                      { label: "🌐 Platform Health Status", q: "Analyze platform health and service probes" },
-                      { label: "👥 Tenant Registry Telemetry", q: "Summarize active tenants" },
+                      { label: "Order activation", q: "Summarise order activation for the focused tenant" },
+                      { label: "Billing", q: "Summarise billing" },
+                      { label: "Service health", q: "Summarise service health probes" },
+                      { label: "Tenants", q: "Summarise tenants" },
                     ].map((chip) => (
                       <button
                         key={chip.label}
@@ -3361,26 +3331,21 @@ export default function SuperAdminPage() {
                     <div style={{ display: "flex", gap: 8 }}>
                       <input
                         type="text"
-                        placeholder="Ask Veritas anything about network telemetry, billing reconciliations, carrier gates..."
+                        placeholder="Keywords: tenants, health, orders, billing, issues"
                         value={veritasPrompt}
                         onChange={(e) => setVeritasPrompt(e.target.value)}
                         style={{ flex: 1, padding: "10px 14px", borderRadius: 10, border: "1px solid var(--line-strong)", background: "var(--field)" }}
                       />
                       <button type="submit" className="btn btn-primary" disabled={!veritasPrompt.trim()}>
-                        Ask Veritas
+                        Summarise
                       </button>
                     </div>
                   </form>
-                  {veritasThinking && (
-                    <div style={{ marginTop: 12, fontSize: 12, color: "var(--blue)", fontStyle: "italic" }}>
-                      Veritas is analyzing platform telemetry…
-                    </div>
-                  )}
                   {veritasChat.length > 0 && (
                     <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
                       {veritasChat.map((m, idx) => (
                         <div key={idx} className="card pad" style={{ background: m.sender === "user" ? "var(--blue-soft)" : "var(--field-soft)" }}>
-                          <b>{m.sender === "user" ? "You" : "✨ Veritas AI"}:</b> {m.text}
+                          <b>{m.sender === "user" ? "You" : "Summary"}:</b> {m.text}
                         </div>
                       ))}
                     </div>

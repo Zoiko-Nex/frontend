@@ -19,7 +19,7 @@ export default function TravelEsimBrandPage() {
                 { value: "180", label: "COUNTRIES COVERED" },
                 { value: "<1s", label: "BALANCE ENFORCEMENT" },
                 { value: "0.00%", label: "OVERAGE LEAKAGE" },
-                { value: "99.999%", label: "PROVISIONING UPTIME" }
+                { value: "HA", label: "DESIGNED FOR HIGH AVAILABILITY" }
             ]}
         />
     );
