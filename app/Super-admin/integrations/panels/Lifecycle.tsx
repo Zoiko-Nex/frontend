@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { platformApi } from "@/lib/admin/platform/client";
+import { getPlatformSession } from "@/lib/admin/platform/session";
 import { integrationApi, integrationKeys, type Activation, type Connector, type InvokeResult } from "@/lib/admin/integration";
 import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
 import { ActivationChecklist, useActivationChecklist, type SetupStep } from "./ActivationChecklist";
@@ -86,14 +87,23 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
   const [reason, setReason] = useState("");
   const checklist = useActivationChecklist(tenant, connector, env);
 
+  // Super-admin override: one person may run every stage, with a reason that
+  // is stored on each stage. The backend accepts it only from a super-admin.
+  const isSuperAdmin = !!getPlatformSession()?.roles?.some((r) => r === "role_platform_admin" || r === "super_admin");
+  const [solo, setSolo] = useState(false);
+  const [soloReason, setSoloReason] = useState("");
+  const soloReasonOk = soloReason.trim().length >= 10 && soloReason.trim().length <= 500;
+  const override = solo && soloReasonOk ? soloReason.trim() : undefined;
+  const soloBlocked = solo && !soloReasonOk;
+
   const request = useMutation({ mutationFn: () => integrationApi.requestActivation(tenant, connector.connector_id, env),
     // A refusal is shown inline under the checklist, where it stays until the next attempt.
     onSuccess: () => { toast.success(`${env} activation requested`); invalidate(); } });
-  const qualify = useMutation({ mutationFn: (a: Activation) => integrationApi.recordQualification(tenant, a.activation_id, { suite: qual.suite.trim(), digest: qual.digest.trim(), passed: qual.passed }),
+  const qualify = useMutation({ mutationFn: (a: Activation) => integrationApi.recordQualification(tenant, a.activation_id, { suite: qual.suite.trim(), digest: qual.digest.trim(), passed: qual.passed, override_reason: override }),
     onSuccess: () => { toast.success("Qualification recorded"); invalidate(); }, onError: fail("Qualification refused") });
-  const approve = useMutation({ mutationFn: (a: Activation) => integrationApi.approve(tenant, a.activation_id, { role: decision!.role, decision: decision!.decision, note: note.trim() || undefined }),
+  const approve = useMutation({ mutationFn: (a: Activation) => integrationApi.approve(tenant, a.activation_id, { role: decision!.role, decision: decision!.decision, note: note.trim() || undefined, override_reason: override }),
     onSuccess: () => { toast.success("Decision recorded"); setDecision(null); setNote(""); invalidate(); }, onError: fail("Decision refused") });
-  const activate = useMutation({ mutationFn: (a: Activation) => integrationApi.activate(tenant, a.activation_id),
+  const activate = useMutation({ mutationFn: (a: Activation) => integrationApi.activate(tenant, a.activation_id, override),
     onSuccess: (a) => { toast.success(a.environment === "SANDBOX" ? "UAT opened — the connector is in SANDBOX" : "Connector activated"); invalidate(); }, onError: fail("Activation refused") });
   const withdraw = useMutation({ mutationFn: (a: Activation) => integrationApi.withdraw(tenant, a.activation_id, reason.trim()),
     onSuccess: () => { toast.success("Request withdrawn"); setWithdrawOpen(false); setReason(""); invalidate(); }, onError: fail("Withdrawal refused") });
@@ -128,12 +138,26 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
         <>
           <KV k="Request"><span className="mono">{open.environment}</span> · <StatusChip status={open.state} /> · opened by {open.maker_identity}</KV>
 
+          {isSuperAdmin && (
+            <div style={{ marginTop: 10, padding: 10, border: "1px solid var(--line, #e2e8f0)", borderRadius: 8 }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                <input type="checkbox" checked={solo} onChange={(e) => setSolo(e.target.checked)} />
+                <span className="strong">Do every step myself (super-admin)</span>
+              </label>
+              {solo && (
+                <Field label="Reason" hint="Saved on every step you do alone, and shown in the history. 10 to 500 characters.">
+                  <input style={inputStyle} value={soloReason} maxLength={500} placeholder="e.g. Nexus UAT on the dev environment" onChange={(e) => setSoloReason(e.target.value)} />
+                </Field>
+              )}
+            </div>
+          )}
+
           <div className="sectitle" style={{ marginTop: 12 }}>1 · Qualification</div>
           {qualified ? (
-            <KV k="Passed"><span className="mono">{open.qualification_suite} · {open.qualification_digest}</span></KV>
+            <KV k="Passed"><span className="mono">{open.qualification_suite} · {open.qualification_digest}</span>{open.qualification_override_reason && <div style={{ fontSize: 11 }}>Super-admin override: {open.qualification_override_reason}</div>}</KV>
           ) : (
             <form onSubmit={(e) => { e.preventDefault(); qualify.mutate(open); }}>
-              <p style={{ fontSize: 12 }}>Recorded by someone other than {open.maker_identity}, with the evidence approvers will sign off.</p>
+              <p style={{ fontSize: 12 }}>{solo ? "Recorded by you, with the evidence approvers will sign off." : `Recorded by someone other than ${open.maker_identity}, with the evidence approvers will sign off.`}</p>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8, alignItems: "end" }}>
                 <Field label="Suite"><input style={inputStyle} value={qual.suite} onChange={(e) => setQual({ ...qual, suite: e.target.value })} /></Field>
                 <Field label="Results digest"><input style={inputStyle} value={qual.digest} onChange={(e) => setQual({ ...qual, digest: e.target.value })} /></Field>
@@ -143,7 +167,7 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
                   </select>
                 </Field>
               </div>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={!qual.suite.trim() || !qual.digest.trim() || qualify.isPending}>Record qualification</button>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={!qual.suite.trim() || !qual.digest.trim() || soloBlocked || qualify.isPending}>Record qualification</button>
             </form>
           )}
 
@@ -157,7 +181,7 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
                   return (
                     <tr key={role}>
                       <td className="mono">{role}</td>
-                      <td>{d ? <StatusChip status={d.decision} /> : <span style={{ opacity: 0.6 }}>awaiting</span>}{d?.note && <div style={{ fontSize: 11 }}>{d.note}</div>}</td>
+                      <td>{d ? <StatusChip status={d.decision} /> : <span style={{ opacity: 0.6 }}>awaiting</span>}{d?.note && <div style={{ fontSize: 11 }}>{d.note}</div>}{d?.override_reason && <div style={{ fontSize: 11 }}>Super-admin override: {d.override_reason}</div>}</td>
                       <td>{d?.approver_identity ?? "—"}</td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         {!d && qualified && (
@@ -173,13 +197,13 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
               </tbody>
             </table>
           </div>
-          <p className="ix-note">Each role is decided once, by a different person; the person who opened the request cannot decide any.</p>
+          <p className="ix-note">{solo ? "Each role is decided once. With the override on, you can decide them all." : "Each role is decided once, by a different person; the person who opened the request cannot decide any."}</p>
           {approvalRoles.length > 0 && <Disclosure label="All approval roles"><p className="ix-note" style={{ marginTop: 0 }}>{approvalRoles.join(", ")}</p></Disclosure>}
 
           <div className="sectitle" style={{ marginTop: 12 }}>3 · Activate</div>
-          <p className="ix-note" style={{ marginTop: 0, marginBottom: 10 }}>By someone who neither opened the request nor approved it.</p>
+          <p className="ix-note" style={{ marginTop: 0, marginBottom: 10 }}>{solo ? "By you, with the override reason saved." : "By someone who neither opened the request nor approved it."}</p>
           <div className="ix-row">
-            <button type="button" className="btn btn-primary btn-sm" disabled={!qualified || !allApproved || activate.isPending} onClick={() => activate.mutate(open)}>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!qualified || !allApproved || soloBlocked || activate.isPending} onClick={() => activate.mutate(open)}>
               {open.environment === "SANDBOX" ? "Open UAT" : "Activate"}
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWithdrawOpen(true)}>Withdraw request…</button>
@@ -192,6 +216,7 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
           {history.map((a) => (
             <KV key={a.activation_id} k={new Date(a.created_at).toLocaleDateString()}>
               <span className="mono">{a.environment}</span> <StatusChip status={a.state} /> {a.reject_reason && <span style={{ fontSize: 11 }}>{a.reject_reason}</span>}
+              {a.checker_override_reason && <span style={{ fontSize: 11 }}> · super-admin override: {a.checker_override_reason}</span>}
             </KV>
           ))}
         </Disclosure>
@@ -199,7 +224,7 @@ export function ActivationPanel({ tenant, connector, approvalRoles, onGoToStep }
 
       {decision && open && (
         <Modal title={`${decision.decision === "APPROVED" ? "Approve" : "Reject"} as ${decision.role}`} subtitle="Final: it cannot be changed afterwards." onClose={() => setDecision(null)}
-          footer={<button type="button" className={`btn ${decision.decision === "APPROVED" ? "btn-primary" : "btn-danger"}`} disabled={approve.isPending} onClick={() => approve.mutate(open)}>Confirm</button>}>
+          footer={<button type="button" className={`btn ${decision.decision === "APPROVED" ? "btn-primary" : "btn-danger"}`} disabled={approve.isPending || soloBlocked} onClick={() => approve.mutate(open)}>Confirm</button>}>
           <Field label="Note"><textarea style={inputStyle} rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         </Modal>
       )}

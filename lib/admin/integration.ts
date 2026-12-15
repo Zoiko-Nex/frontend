@@ -105,6 +105,8 @@ export interface Approval {
   decision: "APPROVED" | "REJECTED";
   note?: string;
   decided_at: string;
+  /** Set when a super-admin signed this role alone; the reason they gave. */
+  override_reason?: string;
 }
 
 export interface Activation {
@@ -118,9 +120,11 @@ export interface Activation {
   qualification_suite?: string;
   qualification_digest?: string;
   qualification_at?: string;
+  qualification_override_reason?: string;
   approvals_complete: boolean;
   checker_identity?: string;
   checked_at?: string;
+  checker_override_reason?: string;
   state: string;
   reject_reason?: string;
   approvals?: Approval[];
@@ -394,12 +398,14 @@ export const integrationApi = {
   requestActivation: (tenant: string, id: string, environment: string, adapterVersion?: string) =>
     platformApi.post<{ activation: Activation; required_approvals: string[] }>(SVC, `${c(id)}/activation-requests`,
       { environment, adapter_version: adapterVersion }, mutate(tenant)),
-  recordQualification: (tenant: string, activationId: string, body: { suite: string; digest: string; passed: boolean }) =>
+  recordQualification: (tenant: string, activationId: string, body: { suite: string; digest: string; passed: boolean; override_reason?: string }) =>
     platformApi.post<Activation>(SVC, `/v1/activations/${encodeURIComponent(activationId)}/qualification`, body, mutate(tenant)),
-  approve: (tenant: string, activationId: string, body: { role: string; decision: "APPROVED" | "REJECTED"; note?: string }) =>
+  approve: (tenant: string, activationId: string, body: { role: string; decision: "APPROVED" | "REJECTED"; note?: string; override_reason?: string }) =>
     platformApi.post<Activation>(SVC, `/v1/activations/${encodeURIComponent(activationId)}/approvals`, body, mutate(tenant)),
-  activate: (tenant: string, activationId: string) =>
-    platformApi.post<Activation>(SVC, `/v1/activations/${encodeURIComponent(activationId)}/activate`, {}, mutate(tenant)),
+  /** override_reason: a super-admin acting alone (backend refuses it from anyone else). */
+  activate: (tenant: string, activationId: string, overrideReason?: string) =>
+    platformApi.post<Activation>(SVC, `/v1/activations/${encodeURIComponent(activationId)}/activate`,
+      overrideReason ? { override_reason: overrideReason } : {}, mutate(tenant)),
   withdraw: (tenant: string, activationId: string, reason: string) =>
     platformApi.post<Activation>(SVC, `/v1/activations/${encodeURIComponent(activationId)}/withdraw`, { reason }, mutate(tenant)),
 
