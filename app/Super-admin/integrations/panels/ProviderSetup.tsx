@@ -8,7 +8,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type CreatedCallbackEndpoint } from "@/lib/admin/integration";
 import { platformApi } from "@/lib/admin/platform/client";
 import { Chip } from "../console";
-import { environmentForUatMode, type ProviderPreset } from "../providerPresets";
+import { environmentForUatMode, type ProviderLogin, type ProviderPreset } from "../providerPresets";
 
 type ProgressState = "pending" | "running" | "ok" | "present" | "error";
 export interface ProgressStep {
@@ -52,11 +52,15 @@ export const SETUP_LABELS = ["Load the carrier's rules", "Load the list of carri
  * the next. Returns the callback URL when one was created: it carries a secret
  * and is never readable again, so the caller must show it.
  */
-export async function runProviderSetup(tenant: string, id: string, mark: Mark): Promise<CreatedCallbackEndpoint | null> {
+export async function runProviderSetup(tenant: string, id: string, mark: Mark,
+  { shipsReferenceData = true }: { shipsReferenceData?: boolean } = {}): Promise<CreatedCallbackEndpoint | null> {
   let created: CreatedCallbackEndpoint | null = null;
 
   mark(0, "running");
-  try {
+  if (!shipsReferenceData) {
+    // Nothing to load: the platform reads this carrier's answers itself.
+    mark(0, "present", "Not needed for this carrier.");
+  } else try {
     const [codes, policies] = await Promise.all([integrationApi.listResultCodes(tenant, id), integrationApi.listRatePolicies(tenant, id)]);
     if (codes.length > 0 && policies.length > 0) {
       mark(0, "present", `${codes.length} result codes and ${policies.length} rate limits, left as they are.`);
@@ -109,7 +113,7 @@ export async function runProviderSetup(tenant: string, id: string, mark: Mark): 
 const PARTS = ["credentials", "result-codes", "rate-policies", "operations", "callback-endpoint", "readiness"];
 
 /**
- * Connects a known provider from a username and password: registers the
+ * Connects a known provider from the login it issued: registers the
  * connector (unless one is given), stores the login, then runs the standard
  * setup. State lives here, not in the form, so the once-only callback URL
  * survives the form going away when the stored login appears. Running again
@@ -131,7 +135,7 @@ export function useProviderConnect({ tenant, tenantName, preset, connector }: {
   const [created, setCreated] = useState<CreatedCallbackEndpoint | null>(null);
 
   /** Without a login, only the standard setup runs. */
-  const run = async (login?: { username: string; password: string }) => {
+  const run = async (login?: ProviderLogin) => {
     setRunning(true);
     const labels = [...(connector ? [] : ["Create the connection"]), ...(login || loginSaved ? ["Save the login"] : []), ...SETUP_LABELS];
     setSteps(labels.map((label) => ({ label, state: "pending" })));
@@ -159,15 +163,16 @@ export function useProviderConnect({ tenant, tenantName, preset, connector }: {
         mark(i++, "ok");
       } else if (login) {
         mark(i, "running");
-        await integrationApi.submitCredential(tenant, id, {
-          environment: environmentForUatMode(connector?.uat_mode ?? preset.fields.uat_mode),
-          credential_type: preset.fields.auth_type, username: login.username, password: login.password, login_url: preset.loginUrl,
-        });
+        const environment = environmentForUatMode(connector?.uat_mode ?? preset.fields.uat_mode);
+        await integrationApi.submitCredential(tenant, id, login.kind === "client"
+          ? { environment, credential_type: preset.fields.auth_type, client_id: login.clientId, client_secret: login.clientSecret, token_url: preset.tokenUrl }
+          : { environment, credential_type: preset.fields.auth_type, username: login.username, password: login.password, login_url: preset.loginUrl });
         setSaves((n) => n + 1);
         mark(i++, "ok", "Kept in the secure vault. It is first used when you make a call.");
       }
       const offset = i;
-      const url = await runProviderSetup(tenant, id, (n, state, detail) => mark(offset + n, state, detail));
+      const url = await runProviderSetup(tenant, id, (n, state, detail) => mark(offset + n, state, detail),
+        { shipsReferenceData: preset.shipsReferenceData });
       if (url) setCreated(url);
     } catch (e) {
       // Only creating the connection or saving the login lands here; without them the rest cannot run.

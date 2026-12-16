@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector, type ConnectorVocabulary } from "@/lib/admin/integration";
 import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, VocabSelect, inputStyle, useVocabulary } from "../console";
-import { environmentForUatMode, presetForProvider } from "../providerPresets";
+import { environmentForUatMode, usePresetForProvider } from "../providerPresets";
 
 export const TOPOLOGY: { key: keyof Connector; label: string; list?: keyof ConnectorVocabulary; hint?: string; max?: number }[] = [
   { key: "tenancy_mode", label: "Tenancy mode", list: "tenancy_modes", hint: "Whose provider account is used." },
@@ -183,23 +183,37 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
   const creds = useQuery({ queryKey: key, queryFn: () => integrationApi.listCredentials(tenant, connector.connector_id) });
 
   const isJwt = connector.auth_type === "JWT_PASSWORD_GRANT";
+  const isClient = connector.auth_type === "OAUTH2_CLIENT_CREDENTIALS";
   const vocab = useVocabulary();
   const impliedEnvironment = environmentForUatMode(connector.uat_mode);
-  const templateLoginUrl = presetForProvider(connector.provider_name)?.loginUrl ?? "";
-  const [form, setForm] = useState(() => ({
-    environment: impliedEnvironment, username: "", password: "", login_url: isJwt ? templateLoginUrl : "", value: "",
+  const preset = usePresetForProvider(connector.provider_name);
+  const templateLoginUrl = preset?.loginUrl ?? "";
+  const templateTokenUrl = preset?.tokenUrl ?? "";
+  // login_url and token_url stay null until the operator types one: until then
+  // the provider template's URL is used, including once the provider list
+  // finishes loading after the first render.
+  const [form, setForm] = useState<{
+    environment: string; username: string; password: string; login_url: string | null;
+    client_id: string; client_secret: string; token_url: string | null; value: string;
+  }>(() => ({
+    environment: impliedEnvironment, username: "", password: "", login_url: null,
+    client_id: "", client_secret: "", token_url: null, value: "",
   }));
+  const loginUrl = form.login_url ?? (isJwt ? templateLoginUrl : "");
+  const tokenUrl = form.token_url ?? (isClient ? templateTokenUrl : "");
   const [revoke, setRevoke] = useState<{ id: string; compromised: boolean } | null>(null);
   const [note, setNote] = useState("");
 
   const submit = useMutation({
     mutationFn: () =>
       integrationApi.submitCredential(tenant, connector.connector_id, isJwt
-        ? { environment: form.environment, credential_type: connector.auth_type, username: form.username.trim(), password: form.password, login_url: form.login_url.trim() }
-        : { environment: form.environment, credential_type: connector.auth_type, value: form.value }),
+        ? { environment: form.environment, credential_type: connector.auth_type, username: form.username.trim(), password: form.password, login_url: loginUrl.trim() }
+        : isClient
+          ? { environment: form.environment, credential_type: connector.auth_type, client_id: form.client_id.trim(), client_secret: form.client_secret, token_url: tokenUrl.trim() }
+          : { environment: form.environment, credential_type: connector.auth_type, value: form.value }),
     onSuccess: () => {
       toast.success("Credential stored in Vault");
-      setForm((f) => ({ ...f, password: "", value: "" }));
+      setForm((f) => ({ ...f, password: "", client_secret: "", value: "" }));
       qc.invalidateQueries({ queryKey: key });
       qc.invalidateQueries({ queryKey: integrationKeys.connector(tenant, connector.connector_id) });
     },
@@ -225,8 +239,13 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
   if (isJwt) {
     if (!form.username.trim()) missing.push("enter the username");
     if (!form.password) missing.push("enter the password");
-    if (!form.login_url.trim()) missing.push("enter the login URL");
-    else if (!/^https:\/\/\S+$/.test(form.login_url.trim())) missing.push("make the login URL a single https:// address with no spaces");
+    if (!loginUrl.trim()) missing.push("enter the login URL");
+    else if (!/^https:\/\/\S+$/.test(loginUrl.trim())) missing.push("make the login URL a single https:// address with no spaces");
+  } else if (isClient) {
+    if (!form.client_id.trim()) missing.push("enter the client ID");
+    if (!form.client_secret) missing.push("enter the client secret");
+    if (!tokenUrl.trim()) missing.push("enter the token URL");
+    else if (!/^https:\/\/\S+$/.test(tokenUrl.trim())) missing.push("make the token URL a single https:// address with no spaces");
   } else if (!form.value) {
     missing.push("enter the secret");
   }
@@ -245,8 +264,18 @@ export function CredentialsPanel({ tenant, connector }: { tenant: string; connec
               <Field label="Username"><input style={inputStyle} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
               <Field label="Password"><input style={inputStyle} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
             </div>
-            <Field label="Login URL" hint={`Must be https: the password is sent to it on every token refresh.${templateLoginUrl && form.login_url === templateLoginUrl ? " Filled from the provider template." : ""}`}>
-              <input style={inputStyle} value={form.login_url} placeholder="https://…/auth/login" onChange={(e) => setForm({ ...form, login_url: e.target.value })} />
+            <Field label="Login URL" hint={`Must be https: the password is sent to it on every token refresh.${templateLoginUrl && loginUrl === templateLoginUrl ? " Filled from the provider template." : ""}`}>
+              <input style={inputStyle} value={loginUrl} placeholder="https://…/auth/login" onChange={(e) => setForm({ ...form, login_url: e.target.value })} />
+            </Field>
+          </>
+        ) : isClient ? (
+          <>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 12px" }}>
+              <Field label="Client ID"><input style={inputStyle} value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} /></Field>
+              <Field label="Client secret"><input style={inputStyle} type="password" autoComplete="new-password" value={form.client_secret} onChange={(e) => setForm({ ...form, client_secret: e.target.value })} /></Field>
+            </div>
+            <Field label="Token URL" hint={`Must be https and on the same host as the connector's base URL.${templateTokenUrl && tokenUrl === templateTokenUrl ? " Filled from the provider template." : ""}`}>
+              <input style={inputStyle} value={tokenUrl} placeholder="https://…/token" onChange={(e) => setForm({ ...form, token_url: e.target.value })} />
             </Field>
           </>
         ) : (

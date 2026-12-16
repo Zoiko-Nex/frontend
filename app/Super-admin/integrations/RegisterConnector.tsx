@@ -8,15 +8,13 @@ import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi } from "@/lib/admin/integration";
 import { platformApi } from "@/lib/admin/platform/client";
 import { Disclosure, Field, Modal, PanelError, inputStyle, useVocabulary } from "./console";
-import { PROVIDER_PRESETS, findPreset, type ProviderPreset } from "./providerPresets";
+import { useProviderPresets, type ProviderPreset } from "./providerPresets";
 
 const EMPTY = {
   connector_name: "", provider_name: "", connector_type: "", auth_type: "", base_url: "", api_version: "",
   timeout_ms: "", uat_mode: "", tenancy_mode: "", contracting_entity: "", credential_scope: "", funds_flow_mode: "",
   merchant_or_payee_role: "", regulated_role: "", data_processing_role: "", revenue_presentation: "", arrangement_version: "",
 };
-
-const ONLY_PRESET: ProviderPreset | undefined = PROVIDER_PRESETS.length === 1 ? PROVIDER_PRESETS[0] : undefined;
 
 /** The fields shown as a select, keyed to the vocabulary list their options come from. */
 const SELECTS = {
@@ -28,7 +26,8 @@ const SELECTS = {
 /**
  * Registers a connector in the selected tenant. Every option comes from the
  * backend's vocabulary — the wizard this replaces offered tenancy modes the
- * API refused. A known provider can be picked from PROVIDER_PRESETS, which
+ * API refused. A known provider can be picked from the backend's provider
+ * catalogue (useProviderPresets), which
  * fills its transport settings only; the commercial topology is never
  * pre-filled: it is a legal declaration, and production activation is refused
  * until it is complete.
@@ -40,12 +39,10 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
   onCreated: (connectorId: string) => void;
 }) {
   const vocab = useVocabulary();
-  // With exactly one known provider, its template is preselected: the operator
-  // sees every value it fills and can switch to "Other provider".
-  const [f, setF] = useState(() => ONLY_PRESET
-    ? { ...EMPTY, ...ONLY_PRESET.fields, connector_name: `${ONLY_PRESET.namePrefix} — ${tenantName}` }
-    : EMPTY);
-  const [presetId, setPresetId] = useState(ONLY_PRESET?.id ?? "");
+  const { presets } = useProviderPresets();
+  const findPreset = (id: string): ProviderPreset | undefined => presets.find((p) => p.id === id);
+  const [f, setF] = useState(EMPTY);
+  const [presetId, setPresetId] = useState("");
   const [registrationKey] = useState(() => platformApi.uuid());
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -123,7 +120,7 @@ export function RegisterConnectorModal({ tenant, tenantName, onClose, onCreated 
           : "Pick a known provider to fill its settings."}>
           <select style={inputStyle} value={presetId} onChange={(e) => applyPreset(e.target.value)}>
             <option value="">Other provider — enter settings</option>
-            {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            {presets.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
         </Field>
         <Field label="Name"><input style={inputStyle} value={f.connector_name} onChange={set("connector_name")} placeholder="e.g. Nexus — Zoiko Mobile" /></Field>

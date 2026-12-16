@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { errMessage } from "@/lib/admin/envelope";
 import { integrationApi, integrationKeys, type Connector, type CreatedCallbackEndpoint } from "@/lib/admin/integration";
 import { Chip, Disclosure, Field, Lead, Modal, StatusChip, TableState, VocabSelect, inputStyle } from "../console";
-import { presetForProvider, shipsReferenceData } from "../providerPresets";
+import { usePresetForProvider } from "../providerPresets";
 import { CallbackUrlDialog } from "./Callbacks";
 import { ProgressList, SETUP_LABELS, runProviderSetup, type ProgressStep } from "./ProviderSetup";
 
@@ -45,9 +45,10 @@ export interface BrandOption {
 }
 
 export function CarrierRulesPanel({ tenant, connector, brands }: { tenant: string; connector: Connector; brands: BrandOption[] }) {
+  const shipsReferenceDataFor = !!usePresetForProvider(connector.provider_name)?.shipsReferenceData;
   return (
     <>
-      {shipsReferenceData(connector.provider_name) && <ApplyProviderSetup tenant={tenant} connector={connector} />}
+      {shipsReferenceDataFor && <ApplyProviderSetup tenant={tenant} connector={connector} />}
       <TestSubscribers tenant={tenant} connector={connector} />
       <ResultCodes tenant={tenant} connector={connector} />
       <RatePolicies tenant={tenant} connector={connector} />
@@ -60,7 +61,7 @@ export function CarrierRulesPanel({ tenant, connector, brands }: { tenant: strin
 function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: Connector }) {
   const qc = useQueryClient();
   const id = connector.connector_id;
-  const providerLabel = presetForProvider(connector.provider_name)?.namePrefix ?? connector.provider_name;
+  const providerLabel = usePresetForProvider(connector.provider_name)?.namePrefix ?? connector.provider_name;
   const [steps, setSteps] = useState<ProgressStep[] | null>(null);
   const [running, setRunning] = useState(false);
   // The new callback URL carries a secret: it lives only here until the dialog closes.
@@ -72,7 +73,7 @@ function ApplyProviderSetup({ tenant, connector }: { tenant: string; connector: 
     setCreated(await runProviderSetup(tenant, id, (i, state, detail) => {
       out[i] = { ...out[i], state, detail };
       setSteps([...out]);
-    }));
+    }, { shipsReferenceData: true }));
     for (const part of ["result-codes", "rate-policies", "operations", "callback-endpoint", "readiness"]) {
       qc.invalidateQueries({ queryKey: integrationKeys.part(tenant, id, part) });
     }
@@ -192,7 +193,7 @@ function ResultCodes({ tenant, connector }: { tenant: string; connector: Connect
     !filter || `${c.code} ${c.message} ${c.outcome_class}`.toLowerCase().includes(filter.toLowerCase()));
 
   const total = codes.data?.length ?? 0;
-  const shipped = shipsReferenceData(connector.provider_name);
+  const shipped = !!usePresetForProvider(connector.provider_name)?.shipsReferenceData;
   const importButton = (
     <button type="button" className={`btn btn-sm ${!shipped && total === 0 ? "btn-primary" : "btn-ghost"}`} disabled={importDoc.isPending} onClick={file.open}>
       {importDoc.isPending ? "Importing…" : "Import document…"}
@@ -259,7 +260,7 @@ function RatePolicies({ tenant, connector }: { tenant: string; connector: Connec
   const [confirm, setConfirm] = useState<string | null>(null);
 
   const rows = policies.data ?? [];
-  const shipped = shipsReferenceData(connector.provider_name);
+  const shipped = !!usePresetForProvider(connector.provider_name)?.shipsReferenceData;
   const applyButton = (
     <>
       <button type="button" className={`btn btn-sm ${!shipped && rows.length === 0 ? "btn-primary" : "btn-ghost"}`} disabled={apply.isPending} onClick={file.open}>
