@@ -191,10 +191,10 @@ export interface RatePolicy {
 
 /** Names the mapping a connector's plan and billing codes are kept in. The connector id follows it: the backend allows a name once across all tenants. */
 export const PROVIDER_CODES_MAPPING = "provider-plan-codes";
-export interface MappingDefinition { mapping_id: string; mapping_name: string; version: string; is_registered: boolean; is_active: boolean }
+export interface MappingDefinition { mapping_id: string; mapping_name: string; version: string; is_registered: boolean; is_active: boolean; created_by?: string; registered_by?: string; registration_override_reason?: string }
 export interface NewMappingEntry { entry_kind: "PLAN" | "BILLING_CODE"; canonical_value: string; provider_value: string; notes?: string }
 export interface MappingEntry { entry_id: string; entry_kind: string; canonical_value: string; provider_value: string; notes?: string; is_active: boolean }
-export interface ProviderCodes { mappingId?: string; plans: MappingEntry[]; billingCodes: MappingEntry[] }
+export interface ProviderCodes { mappingId?: string; mapping?: MappingDefinition; plans: MappingEntry[]; billingCodes: MappingEntry[] }
 
 export interface TestSubscriber {
   test_subscriber_id: string;
@@ -408,8 +408,10 @@ export const integrationApi = {
     const entries = (await Promise.all(defs.map(async (d) =>
       (await platformApi.get<{ entries: MappingEntry[] | null }>(SVC, `/v1/mappings/${encodeURIComponent(d.mapping_id)}/entries`, as(tenant))).entries ?? []))).flat().filter((e) => e.is_active)
       .sort((x, y) => x.provider_value.localeCompare(y.provider_value));
+    const mapping = defs.find((d) => d.mapping_name.startsWith(PROVIDER_CODES_MAPPING));
     return {
-      mappingId: defs.find((d) => d.mapping_name.startsWith(PROVIDER_CODES_MAPPING))?.mapping_id,
+      mappingId: mapping?.mapping_id,
+      mapping,
       plans: entries.filter((e) => e.entry_kind === "PLAN"),
       billingCodes: entries.filter((e) => e.entry_kind === "BILLING_CODE"),
     };
@@ -419,6 +421,11 @@ export const integrationApi = {
     const target = mappingId ?? (await platformApi.post<MappingDefinition>(SVC, `${c(id)}/mappings`, { mapping_name: `${PROVIDER_CODES_MAPPING}:${id}`, version: "1" }, mutate(tenant))).mapping_id;
     return platformApi.post<{ entries: MappingEntry[] }>(SVC, `/v1/mappings/${encodeURIComponent(target)}/entries`, { entries }, mutate(tenant));
   },
+
+  /** Approves the code list so orders can use it. A super-admin approving codes they added gives a reason. */
+  registerMapping: (tenant: string, mappingId: string, overrideReason?: string) =>
+    platformApi.post<{ status: string }>(SVC, `/v1/mappings/${encodeURIComponent(mappingId)}/register`,
+      overrideReason ? { override_reason: overrideReason } : {}, mutate(tenant)),
 
   getCallbackEndpoint: (tenant: string, id: string) =>
     platformApi.get<CallbackEndpoint>(SVC, `${c(id)}/callback-endpoints`, as(tenant)),
