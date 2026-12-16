@@ -24,7 +24,7 @@ const APEX_DOMAINS = new Set([
  */
 export function isApexDomain(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/:\d+$/, "");
-  return APEX_DOMAINS.has(host) || host.endsWith(".vercel.app");
+  return APEX_DOMAINS.has(host);
 }
 
 /**
