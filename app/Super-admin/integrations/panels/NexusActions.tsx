@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { platformApi } from "@/lib/admin/platform/client";
 import { integrationApi, integrationKeys, type Connector, type InvokeResult, type MappingEntry, type NewMappingEntry, type ProviderCodes } from "@/lib/admin/integration";
@@ -211,6 +212,21 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
     onError: (e) => toast.error(errMessage(e, "The codes could not be saved")),
     onSettled: () => qc.invalidateQueries({ queryKey: codesKey }),
   });
+  // Approving the code list lets orders use it. When the same person added the
+  // codes, the server asks for a reason (super-admin only) and stores it.
+  const [approveReason, setApproveReason] = useState<string | null>(null);
+  const approve = useMutation({
+    mutationFn: () => integrationApi.registerMapping(tenant, codes.data!.mappingId!, approveReason?.trim() || undefined),
+    onSuccess: () => { toast.success("Codes approved. Orders can use them now."); setApproveReason(null); },
+    onError: (e) => {
+      if (e instanceof ApiException && e.code === "SELF_REGISTRATION" && approveReason === null) {
+        setApproveReason("Checked against the codes MVNOC sent us");
+        return;
+      }
+      toast.error(errMessage(e, "The codes could not be approved"));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: codesKey }),
+  });
 
   const testing = connector.status !== "ACTIVE";
   const iccidOk = /^\d{19,20}$/.test(digits(iccid));
@@ -346,7 +362,21 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
             </Field>
             <div style={{ gridColumn: "1 / -1", fontSize: 12, marginBottom: 12 }}>
               {codes.error ? <span role="alert" style={{ color: "var(--danger)" }}>{errMessage(codes.error, "The saved codes could not be loaded. You can still type them.")}</span>
-                : <button type="button" className="btn btn-ghost btn-sm" disabled={!codes.data} onClick={() => setEditCodes(true)}>Add plans or billing codes</button>}
+                : <>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!codes.data} onClick={() => setEditCodes(true)}>Add plans or billing codes</button>
+                  {codes.data?.mapping && (codes.data.mapping.is_registered
+                    ? <span style={{ marginLeft: 8 }}>Approved for orders{codes.data.mapping.registration_override_reason ? " (approved alone by a super admin)" : ""}.</span>
+                    : <span style={{ marginLeft: 8, display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                        Not approved yet, so orders cannot use these codes.
+                        {approveReason !== null && (
+                          <input aria-label="Reason for approving alone" style={{ ...inputStyle, width: 280, margin: 0 }} value={approveReason} onChange={(e) => setApproveReason(e.target.value)} />
+                        )}
+                        <button type="button" className="btn btn-primary btn-sm" disabled={approve.isPending || (approveReason !== null && approveReason.trim().length < 10)} onClick={() => approve.mutate()}>
+                          {approve.isPending ? "Approving..." : approveReason !== null ? "Approve alone" : "Approve codes"}
+                        </button>
+                        {approveReason !== null && <span className="ix-note" style={{ margin: 0 }}>You added these codes, so give a reason. It is saved with the approval.</span>}
+                      </span>)}
+                </>}
             </div>
           </div>
         )}
