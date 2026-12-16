@@ -11,6 +11,7 @@ import { LoginForm } from "./ConnectProvider";
 import { Chip, Field, KV, Lead, Modal, PanelError, inputStyle } from "./console";
 import { CallbackUrlDialog, fetchCallbackEndpoint } from "./panels/Callbacks";
 import { NexusActions } from "./panels/NexusActions";
+import { TransatelActions } from "./panels/TransatelActions";
 import { ProgressList, useProviderConnect } from "./panels/ProviderSetup";
 import type { ProviderPreset } from "./providerPresets";
 
@@ -164,7 +165,7 @@ export function ProviderHome({ tenant, connector, preset, onBack, onTechnicalVie
             )}
             {next === "start" && (isSuperAdmin ? (
               <>
-                <Lead>Everything is ready. Testing uses the real T-Mobile network, but only with your test SIMs. It is recorded under your name.</Lead>
+                <Lead>Everything is ready. Testing uses the real {preset.fields.provider_name === "transatel" ? "EE" : "T-Mobile"} network, but only with your test SIMs. It is recorded under your name.</Lead>
                 <button type="button" className="btn btn-primary" disabled={start.isPending} onClick={() => start.mutate()}>{start.isPending ? "Starting…" : "Start testing"}</button>
                 {start.error ? <PanelError error={start.error} fallback="Testing could not be started." /> : null}
               </>
@@ -186,7 +187,9 @@ export function ProviderHome({ tenant, connector, preset, onBack, onTechnicalVie
       {usable && (
         <div className="panel">
           <h3>What do you want to do?</h3>
-          <NexusActions tenant={tenant} connector={connector} iccid={iccid} setIccid={setIccid} />
+          {preset.fields.provider_name === "transatel"
+            ? <TransatelActions tenant={tenant} connector={connector} iccid={iccid} setIccid={setIccid} />
+            : <NexusActions tenant={tenant} connector={connector} iccid={iccid} setIccid={setIccid} />}
         </div>
       )}
 
