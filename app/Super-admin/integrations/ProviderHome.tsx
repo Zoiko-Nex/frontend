@@ -76,7 +76,10 @@ export function ProviderHome({ tenant, connector, preset, onBack, onTechnicalVie
   const error = lists.find((q) => q.error)?.error;
   const loading = lists.some((q) => q.isLoading);
   const login = creds.data?.find((c) => c.status === "ACTIVE");
-  const setUp = !!codes.data?.length && !!policies.data?.length && !!ops.data?.length && !!endpoint.data;
+  // Carrier rules count only for a provider that ships them (Nexus); a
+  // provider whose answers the platform reads itself (Transatel) has none.
+  const rulesLoaded = !preset.shipsReferenceData || (!!codes.data?.length && !!policies.data?.length);
+  const setUp = rulesLoaded && !!ops.data?.length && !!endpoint.data;
   const needsSims = connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS";
   const testSims = (sims.data ?? []).filter((s) => s.identifier_type === "ICCID");
   const notStarted = connector.status === "DRAFT" || connector.status === "CONTRACTED";
