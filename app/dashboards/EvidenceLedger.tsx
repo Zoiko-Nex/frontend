@@ -221,12 +221,12 @@ export default function EvidenceLedger() {
         <SummaryTile
           label="STORAGE TARGET"
           value="Write once"
-          hint="Depends on deployment storage, not verified here"
+          hint="Planned. Depends on where the service is hosted"
         />
         <SummaryTile
-          label="GOVERNING ADR"
-          value="ZN-ADR-012"
-          hint="Append-only evidence chain"
+          label="RECORD RULE"
+          value="Add only"
+          hint="Records can be added, never changed"
         />
       </div>
 
