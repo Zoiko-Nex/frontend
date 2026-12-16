@@ -22,7 +22,7 @@ import { integrationApi, integrationKeys, type Connector } from "@/lib/admin/int
 import { StatusChip, TableState, TenantPicker, useVocabulary, type TenantOption } from "./console";
 import { ConnectProviderModal } from "./ConnectProvider";
 import { ProviderHome } from "./ProviderHome";
-import { presetForProvider } from "./providerPresets";
+import { presetFor, useProviderPresets } from "./providerPresets";
 import { RegisterConnectorModal } from "./RegisterConnector";
 import { TopologyPanel, CredentialsPanel, TOPOLOGY } from "./panels/Setup";
 import { CarrierRulesPanel } from "./panels/CarrierRules";
@@ -192,6 +192,7 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
     retry: (count, e) => !(e instanceof ApiException && e.status === 404) && count < 2,
   });
   const vocab = useVocabulary();
+  const { presets } = useProviderPresets();
   const readiness = useQuery({
     queryKey: integrationKeys.part(tenant, connectorId, "readiness"),
     queryFn: () => integrationApi.readiness(tenant, connectorId),
@@ -212,7 +213,7 @@ function ConnectorWorkspace({ tenant, connectorId, brands, onBack }: {
     );
   }
   const c: Connector = connector.data;
-  const preset = presetForProvider(c.provider_name);
+  const preset = presetFor(presets, c.provider_name);
   // A known provider gets one plain page; the steps below are its technical view.
   if (preset && !STEPS.some((s) => s.id === step)) {
     return <ProviderHome tenant={tenant} connector={c} preset={preset} onBack={onBack} onTechnicalView={() => writeParams({ step: STEPS[0].id })} />;

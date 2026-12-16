@@ -1,31 +1,26 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { integrationApi, integrationKeys, type CatalogProvider } from "@/lib/admin/integration";
+
 /**
  * Technical settings for providers whose integration contract is known, so an
- * operator registering one picks the provider instead of typing eight exact
- * values. Each preset fills only transport settings that the provider's
- * interface document fixes. The commercial topology is never part of a preset:
+ * operator registering one picks the provider instead of typing exact values.
+ * They come from the integration service (GET /v1/providers/catalog), the same
+ * list the backend applies when a connector is registered, so the console and
+ * the API cannot disagree. The commercial topology is never part of a preset:
  * it is a legal declaration made per connection (RegisterConnector.tsx).
- *
- * Add a provider here only when its values come from an agreed interface
- * document, and cite it in `source`.
  */
 export interface ProviderPreset {
   id: string;
   label: string;
-  /** Where the values come from, for maintainers. Not shown to operators. */
-  source: string;
   /** Suggested connector name; the tenant's name is appended. */
   namePrefix: string;
-  /**
-   * The integration service ships this provider's result codes and rate limits
-   * (backend `reference-data/<provider_name>/`), applied with
-   * POST …/reference-data/apply. Set it only when that directory exists.
-   */
-  shipsReferenceData?: boolean;
-  /**
-   * The provider's login endpoint for a JWT_PASSWORD_GRANT credential. The
-   * credential form pre-fills it; the operator still sees and can change it.
-   */
+  /** The service ships this provider's result codes and rate limits. */
+  shipsReferenceData: boolean;
+  /** Login endpoint of a JWT_PASSWORD_GRANT credential; pre-filled, still editable. */
   loginUrl?: string;
+  /** Token endpoint of an OAUTH2_CLIENT_CREDENTIALS credential; pre-filled, still editable. */
+  tokenUrl?: string;
   fields: {
     provider_name: string;
     connector_type: string;
@@ -37,45 +32,50 @@ export interface ProviderPreset {
   };
 }
 
-export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
-  {
-    id: "nexus",
-    label: "MVNOC Nexus (T-Mobile US)",
-    source: "ZN-INT-IDD-001 header, §3 (login) and §9 (timeout); no provider sandbox, so UAT runs on registered test SIMs (§15)",
-    namePrefix: "Nexus",
-    shipsReferenceData: true,
-    loginUrl: "https://api.nexus.mvnoc.ai/auth/login",
+function toPreset(p: CatalogProvider): ProviderPreset {
+  return {
+    id: p.provider_name,
+    label: p.label,
+    namePrefix: p.name_prefix,
+    shipsReferenceData: p.ships_reference_data,
+    loginUrl: p.login_url || undefined,
+    tokenUrl: p.token_url || undefined,
     fields: {
-      provider_name: "nexus",
-      connector_type: "MVNE_PLATFORM",
-      auth_type: "JWT_PASSWORD_GRANT",
-      base_url: "https://api.nexus.mvnoc.ai",
-      api_version: "v1",
-      timeout_ms: "30000",
-      uat_mode: "PRODUCTION_TEST_SUBSCRIBERS",
+      provider_name: p.provider_name,
+      connector_type: p.connector_type,
+      auth_type: p.auth_type,
+      base_url: p.base_url,
+      api_version: p.api_version,
+      timeout_ms: String(p.timeout_ms),
+      uat_mode: p.uat_mode,
     },
-  },
-];
-
-export function findPreset(id: string): ProviderPreset | undefined {
-  return PROVIDER_PRESETS.find((p) => p.id === id);
+  };
 }
 
-/**
- * The preset whose provider_name matches a registered connector's. Matches the
- * backend, which lower-cases and trims provider_name.
- */
-export function presetForProvider(providerName: string): ProviderPreset | undefined {
+/** The providers the integration service knows. Empty while loading or on error. */
+export function useProviderPresets(): { presets: ProviderPreset[]; loading: boolean; error: unknown } {
+  const q = useQuery({ queryKey: integrationKeys.providerCatalog(), queryFn: integrationApi.providerCatalog, staleTime: Infinity });
+  return { presets: (q.data ?? []).map(toPreset), loading: q.isLoading, error: q.error };
+}
+
+/** The preset whose provider_name matches a connector's, as the backend matches it (trimmed, lower-case). */
+export function presetFor(presets: readonly ProviderPreset[], providerName: string): ProviderPreset | undefined {
   const name = providerName.trim().toLowerCase();
-  return PROVIDER_PRESETS.find((p) => p.fields.provider_name === name);
+  return presets.find((p) => p.fields.provider_name === name);
 }
 
-/**
- * True when the integration service ships reference data for this connector's
- * provider. Matches the backend, which lower-cases and trims provider_name.
- */
-export function shipsReferenceData(providerName: string): boolean {
-  return !!presetForProvider(providerName)?.shipsReferenceData;
+/** The preset for one connector's provider. */
+export function usePresetForProvider(providerName: string): ProviderPreset | undefined {
+  return presetFor(useProviderPresets().presets, providerName);
+}
+
+/** The kind of login a preset needs: a username and password, or a client id and secret. */
+export type ProviderLogin =
+  | { kind: "password"; username: string; password: string }
+  | { kind: "client"; clientId: string; clientSecret: string };
+
+export function loginKind(preset: ProviderPreset): ProviderLogin["kind"] {
+  return preset.fields.auth_type === "OAUTH2_CLIENT_CREDENTIALS" ? "client" : "password";
 }
 
 /**

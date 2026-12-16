@@ -74,6 +74,23 @@ export interface ConnectorVocabulary {
   subscriber_identifier_types: string[];
 }
 
+/** One provider's fixed settings, from GET /v1/providers/catalog. */
+export interface CatalogProvider {
+  provider_name: string;
+  label: string;
+  name_prefix: string;
+  source: string;
+  connector_type: string;
+  auth_type: string;
+  base_url: string;
+  api_version: string;
+  timeout_ms: number;
+  uat_mode: string;
+  login_url?: string;
+  token_url?: string;
+  ships_reference_data: boolean;
+}
+
 export interface Credential {
   credential_id: string;
   connector_id: string;
@@ -319,6 +336,7 @@ export interface InvokeResult {
 export const integrationKeys = {
   all: (tenant: string) => ["integration", tenant] as const,
   vocabulary: () => ["integration", "vocabulary"] as const,
+  providerCatalog: () => ["integration", "provider-catalog"] as const,
   connectors: (tenant: string) => ["integration", tenant, "connectors"] as const,
   connector: (tenant: string, id: string) => ["integration", tenant, "connector", id] as const,
   part: (tenant: string, id: string, part: string) => ["integration", tenant, "connector", id, part] as const,
@@ -332,6 +350,8 @@ const c = (id: string) => `/v1/connectors/${encodeURIComponent(id)}`;
 
 export const integrationApi = {
   vocabulary: () => platformApi.get<ConnectorVocabulary>(SVC, "/v1/connector-vocabulary"),
+  providerCatalog: async () =>
+    (await platformApi.get<{ providers: CatalogProvider[] }>(SVC, "/v1/providers/catalog")).providers ?? [],
 
   listConnectors: async (tenant: string) =>
     (await platformApi.get<{ connectors: Connector[] }>(SVC, "/v1/connectors", as(tenant))).connectors ?? [],
