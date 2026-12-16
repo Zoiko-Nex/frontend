@@ -216,7 +216,8 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
   const iccidOk = /^\d{19,20}$/.test(digits(iccid));
   const zipOk = /^\d{5}$/.test(digits(zip));
   const numberOk = /^\d{10,11}$/.test(digits(number));
-  // Any saved billing code works with any plan, so the lowest one is the default.
+  // The lowest saved code is the default for test lines. Which code goes with which
+  // plan for customer sales still needs MVNOC's written confirmation.
   const billingCode = typedBillingCode ?? (codes.data?.billingCodes ?? []).map((b) => b.provider_value).sort()[0] ?? "";
   const billingCodeOk = /^\S{1,13}$/.test(billingCode.trim());
   const planCodeOk = /^[A-Za-z0-9]{1,10}$/.test(planCode.trim());
