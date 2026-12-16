@@ -51,7 +51,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
       auth_type: "JWT_PASSWORD_GRANT",
       base_url: "https://api.nexus.mvnoc.ai",
       api_version: "v1",
-      timeout_ms: "5000",
+      timeout_ms: "30000",
       uat_mode: "PRODUCTION_TEST_SUBSCRIBERS",
     },
   },

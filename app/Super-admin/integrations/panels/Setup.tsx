@@ -49,6 +49,22 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
     onError: (e) => toast.error(errMessage(e, "Could not suspend the connector")),
   });
 
+  const refresh = () => qc.invalidateQueries({ queryKey: integrationKeys.all(tenant) });
+  const resume = useMutation({
+    mutationFn: () => integrationApi.resumeConnector(tenant, connector.connector_id),
+    onSuccess: () => { toast.success("Connector resumed. Calls work again."); refresh(); },
+    onError: (e) => toast.error(errMessage(e, "Could not resume the connector")),
+  });
+  // null = not editing. Shown in seconds, stored in milliseconds.
+  const [seconds, setSeconds] = useState<string | null>(null);
+  const timeoutMs = Math.round(Number(seconds) * 1000);
+  const timeoutValid = seconds !== null && timeoutMs >= 1000 && timeoutMs <= 50000 && timeoutMs !== connector.timeout_ms;
+  const saveTimeout = useMutation({
+    mutationFn: () => integrationApi.setConnectorTimeout(tenant, connector.connector_id, timeoutMs),
+    onSuccess: () => { toast.success("Time limit saved"); setSeconds(null); refresh(); },
+    onError: (e) => toast.error(errMessage(e, "The time limit could not be saved")),
+  });
+
   const uatLabel = connector.uat_mode === "PRODUCTION_TEST_SUBSCRIBERS"
     ? "On production, test SIMs only (no provider sandbox)"
     : connector.uat_mode === "PROVIDER_SANDBOX" ? "Provider sandbox" : connector.uat_mode;
@@ -66,8 +82,20 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
         <KV k="Type"><span className="mono">{connector.connector_type}</span></KV>
         <KV k="Auth"><span className="mono">{connector.auth_type}</span></KV>
         <KV k="UAT mode"><span className="mono">{connector.uat_mode}</span></KV>
-        <KV k="Timeout"><span className="mono">{connector.timeout_ms} ms</span></KV>
       </Disclosure>
+      <KV k="Time limit per call">
+        {seconds === null ? (
+          <>{connector.timeout_ms / 1000} seconds{" "}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSeconds(String(connector.timeout_ms / 1000))}>Change</button></>
+        ) : (
+          <form style={{ display: "inline-flex", gap: 6, alignItems: "center" }} onSubmit={(e) => { e.preventDefault(); if (timeoutValid) saveTimeout.mutate(); }}>
+            <input aria-label="Time limit in seconds" type="number" min={1} max={50} style={{ ...inputStyle, width: 80 }} value={seconds} onChange={(e) => setSeconds(e.target.value)} />
+            <span className="ix-note" style={{ margin: 0 }}>1 to 50 seconds</span>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={!timeoutValid || saveTimeout.isPending}>{saveTimeout.isPending ? "Saving..." : "Save"}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSeconds(null)}>Cancel</button>
+          </form>
+        )}
+      </KV>
 
       <div className="sectitle" style={{ marginTop: 20 }}>
         Commercial details <span className={`chip ${missing.length ? "c-amber" : "c-green"}`}>{TOPOLOGY.length - missing.length} of {TOPOLOGY.length} declared</span>
@@ -108,7 +136,18 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
         </Modal>
       )}
 
-      {connector.status !== "SUSPENDED" && connector.status !== "RETIRED" && (
+      {connector.status === "SUSPENDED" && (
+        <div style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--line)" }} className="ix-row">
+          <button type="button" className="btn btn-primary btn-sm" disabled={resume.isPending} onClick={() => resume.mutate()}>
+            {resume.isPending ? "Resuming..." : "Resume"}
+          </button>
+          <span className="ix-note" style={{ margin: 0 }}>
+            Every call is stopped. Resuming puts the connector back {connector.suspended_from === "SANDBOX" ? "in test mode" : connector.suspended_from === "CERTIFIED" ? "to certified, not yet live" : "live"}.
+          </span>
+        </div>
+      )}
+
+      {["SANDBOX", "CERTIFIED", "ACTIVE"].includes(connector.status) && (
         <div style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--line)" }} className="ix-row">
           <button type="button" className="btn btn-danger btn-sm" onClick={() => setSuspendOpen(true)}>
             Emergency suspend
@@ -120,7 +159,7 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
       {suspendOpen && (
         <Modal
           title="Suspend connector"
-          subtitle="Every call through this connector stops immediately."
+          subtitle="Every call through this connector stops immediately. SIMs that are already active keep working. You can resume it later."
           onClose={() => setSuspendOpen(false)}
           footer={
             <button type="button" className="btn btn-danger" disabled={!reason.trim() || suspend.isPending} onClick={() => suspend.mutate()}>
