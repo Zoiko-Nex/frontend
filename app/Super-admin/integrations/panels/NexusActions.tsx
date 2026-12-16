@@ -12,7 +12,8 @@ import { ApiException } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 import { platformApi } from "@/lib/admin/platform/client";
 import { integrationApi, integrationKeys, type Connector, type InvokeResult, type MappingEntry, type NewMappingEntry, type ProviderCodes } from "@/lib/admin/integration";
-import { Disclosure, Field, Modal, inputStyle } from "../console";
+import { Field, Modal, inputStyle } from "../console";
+import { ActionResult, toneOf } from "./ActionResult";
 
 type Action = "check" | "activate" | "lookup" | "manage" | "plan";
 type LineChange = "suspend" | "restore" | "wifi" | "deactivate" | "reactivate";
@@ -315,8 +316,6 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
   };
 
   const shown = answer && answer.action === action ? summarise(answer.action, answer.result, change) : null;
-  const success = answer?.result.outcome === "SUCCESS";
-  const unsettled = answer?.result.outcome === "PENDING" || answer?.result.outcome === "OUTCOME_UNKNOWN";
 
   return (
     <div style={{ marginBottom: 16 }}>
@@ -429,20 +428,7 @@ export function NexusActions({ tenant, connector, iccid, setIccid }: {
         </button>
       </form>
 
-      {shown && (
-        <div role="status" style={{ marginTop: 12, padding: 12, borderRadius: 8, border: `1px solid ${success ? "var(--ok, #16a34a)" : unsettled ? "var(--warning, #b45309)" : "var(--danger, #dc2626)"}` }}>
-          <div className="strong" style={{ marginBottom: shown.lines.length ? 8 : 0 }}>{success ? "Done: " : unsettled ? "" : "Not done: "}{shown.headline}</div>
-          {shown.lines.map(([k, v]) => (
-            <div key={k} style={{ display: "flex", gap: 8, fontSize: 13 }}><span style={{ minWidth: 140, opacity: 0.7 }}>{k}</span><span>{v}</span></div>
-          ))}
-          <Disclosure label="Details for support">
-            <div style={{ fontSize: 12 }} className="mono">
-              {answer!.result.provider_code && <div>Carrier code: {answer!.result.provider_code} {answer!.result.provider_message}</div>}
-              <div>Reference: {answer!.result.provider_transaction_id ?? "none"}</div>
-            </div>
-          </Disclosure>
-        </div>
-      )}
+      {shown && answer && <ActionResult tone={toneOf(answer.result)} headline={shown.headline} lines={shown.lines} result={answer.result} />}
 
       {editCodes && codes.data && (
         <CodeListModal codes={codes.data} saving={saveCodes.isPending} onSave={(e) => saveCodes.mutate(e)} onClose={() => setEditCodes(false)} />
