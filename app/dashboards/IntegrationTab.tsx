@@ -152,9 +152,9 @@ export default function IntegrationTab() {
     <div className="flex flex-col gap-6 max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Integration Ecosystem</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Integrations</h1>
         <p className="text-sm text-slate-600 font-normal">
-          Connect third-party services (Stripe, tax engines, KYC vendors), manage telecom gateways (SMPP, eSIM RSP, roaming), configure AS2/B2B, enforce mTLS profiles, and track 3-way financial reconciliation — all in compliance with ZN-INT-EXT-001 v2.1.
+          Connect your network provider and other outside systems, and check that they work.
         </p>
       </div>
 
@@ -678,7 +678,7 @@ function AddConnectorModal({ onClose, onDone }: { onClose: () => void; onDone: (
 
             {isPaymentLike && form.tenancy_mode === "ZOIKO_MANAGED" && (
               <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-300 rounded-lg p-2.5">
-                ⚠️ Zoiko-managed card acquiring means tenant payments flow through a central Zoiko account. This requires payment facilitator licensing approval before production activation.
+                Zoiko-managed card acquiring means tenant payments flow through a central Zoiko account. This requires payment facilitator licensing approval before production activation.
               </p>
             )}
 
@@ -1047,7 +1047,7 @@ function CredentialSection({ connector }: { connector: Connector }) {
   return (
     <div className="flex flex-col gap-4 text-xs">
       <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl text-sky-900 leading-relaxed">
-        🔒 <strong>Vault PCI Guard:</strong> Credentials (e.g. Stripe <code>sk_live_...</code>) are submitted directly to HashiCorp Vault. They are never stored in SQL databases and cannot be retrieved after saving.
+        <strong>Vault PCI Guard:</strong> Credentials (e.g. Stripe <code>sk_live_...</code>) are submitted directly to HashiCorp Vault. They are never stored in SQL databases and cannot be retrieved after saving.
       </div>
 
       <div>
@@ -1437,7 +1437,7 @@ function ActivationSection({ connector, onChanged }: { connector: Connector; onC
   return (
     <div className="flex flex-col gap-4 text-xs">
       <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 leading-relaxed">
-        🛡️ <strong>Maker-Checker Guard:</strong> The user who configures a connector (Maker) cannot approve or perform final activation (Checker).
+        <strong>Maker-Checker Guard:</strong> The user who configures a connector (Maker) cannot approve or perform final activation (Checker).
       </div>
 
       {!open && (
@@ -1612,7 +1612,7 @@ function WebhooksTab() {
         {signingSecret && (
           <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl flex flex-col gap-2">
             <div className="font-bold text-emerald-950 text-xs flex items-center gap-1.5">
-              🔑 Webhook Signing Secret (Copy Now! Shown only once):
+              Webhook Signing Secret (Copy Now! Shown only once):
             </div>
             <div className="p-3 bg-white border border-emerald-200 rounded-lg font-mono text-xs text-slate-900 select-all font-bold">
               {signingSecret}

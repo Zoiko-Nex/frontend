@@ -214,40 +214,20 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="w-full bg-[#030712] text-white flex items-center justify-center py-20 relative overflow-hidden font-sans min-h-screen">
+        <div className="w-full bg-[#030712] text-white flex items-center justify-center py-8 relative overflow-hidden font-sans min-h-screen">
             {/* Lime radial glow */}
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_92%_8%,rgba(132,204,22,0.08),transparent_60%)] pointer-events-none" />
 
-            <div className="relative w-[983px] min-h-[604px] flex rounded-2xl overflow-hidden border border-slate-800 shadow-2xl z-10">
-                {/* Left Panel */}
-                <div className="w-[483px] relative min-h-full hidden md:block">
-                    <Image
-                        src="/image/login/login.jpg"
-                        alt="ZoikoNex Professional Team"
-                        fill
-                        className="object-cover"
-                        priority
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-tr from-cyan-950/95 via-cyan-900/60 to-transparent rounded-tl-2xl rounded-bl-2xl" />
-                    <div className="absolute left-[32px] bottom-[40px] max-w-[360px]">
-                        <h2 className="text-blue-50 text-3xl font-bold leading-9 mb-4" style={{ fontFamily: "'Inter', sans-serif" }}>
-                            Intelligent <br />Infrastructure <br />Starts Here
-                        </h2>
-                        <p className="text-blue-100/90 text-sm font-normal leading-6" style={{ fontFamily: "'Inter', sans-serif" }}>
-                            Sign in to manage networks, subscribers, billing, and telecom operations.
-                        </p>
-                    </div>
-                </div>
-
-                {/* Right Panel */}
-                <div className="w-full md:w-[500px] bg-white text-slate-800 px-[32px] py-[40px] flex flex-col justify-center rounded-r-2xl">
+            <div className="relative w-full max-w-[500px] mx-4 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl z-10">
+                <div className="w-full bg-white text-slate-800 px-[32px] py-[40px] flex flex-col justify-center ">
                     <div className="w-full max-w-[400px] mx-auto">
+                        <Image src="/image/ZoikoNex_Logo_Official/PNG/ZoikoNex_Logo_PNG.png" alt="ZoikoNex" width={160} height={36} className="h-8 w-auto object-contain mb-6" priority />
                         <div className="mb-6">
                             <h2 className="text-[26px] font-bold text-slate-800 tracking-tight" style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
                                 {resolvedTenant ? `Sign In • ${resolvedTenant.name}` : 'Sign In to ZoikoNex'}
                             </h2>
                             <p className="text-slate-500 text-xs mt-1">
-                                Enterprise Telecom OSS/BSS Operations Console
+                                Use the email and password from your company admin.
                             </p>
                         </div>
 
@@ -343,7 +323,7 @@ export default function LoginPage() {
                                         </label>
                                         <input
                                             type="text"
-                                            placeholder="e.g. nova-cellular, acme, or domain.zoikonex.com"
+                                            placeholder="yourcompany.zoikonex.com"
                                             value={workspaceInput}
                                             onChange={(e) => setWorkspaceInput(e.target.value)}
                                             className="w-full h-11 bg-white rounded-xl border border-slate-300 px-3.5 text-slate-800 placeholder-slate-400 text-xs focus:outline-none focus:border-[#1664B1] transition-colors font-mono"
@@ -427,10 +407,7 @@ export default function LoginPage() {
                         )}
 
                         <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                            <span>Need assistance or access?</span>
-                            <Link href="/request-a-demo" className="text-sky-600 hover:text-sky-800 font-bold">
-                                Request Access →
-                            </Link>
+                            <span>No account? Ask your company admin to invite you.</span>
                         </div>
                     </div>
                 </div>

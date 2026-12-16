@@ -396,8 +396,7 @@ export default function OrderManagement() {
             Orders, Provisioning &amp; SIM Lifecycle
           </h2>
           <p className="text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-            Drive the commercial order saga, the network provisioning record and SIM/eSIM state. Only
-            transitions the backend permits are offered.
+            Place an order, then move it forward step by step. Only the steps allowed next are shown.
           </p>
         </div>
 
@@ -473,7 +472,7 @@ export default function OrderManagement() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-4">
           {!selectedOrder ? (
             <div className="text-slate-400 text-xs py-8 text-center">
-              Select an order to drive its saga and network state.
+              Select an order to see its progress.
             </div>
           ) : (
             <>
@@ -501,7 +500,7 @@ export default function OrderManagement() {
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                     }`}
                   >
-                    {p === "saga" ? "Order saga" : "Network state"}
+                    {p === "saga" ? "Order progress" : "Network state"}
                   </button>
                 ))}
               </div>
@@ -623,7 +622,7 @@ function SagaPanel({
       <div className="bg-slate-900 text-white rounded-xl p-4 flex flex-col gap-3.5 shadow-md">
         <div className="flex justify-between items-center border-b border-white/10 pb-2">
           <span className="text-lime-400 font-mono text-[10px] uppercase font-bold tracking-wider">
-            Order saga
+            Order progress
           </span>
           <span className="text-xs font-bold font-mono text-white bg-white/10 px-2 py-0.5 rounded">
             {order.status}

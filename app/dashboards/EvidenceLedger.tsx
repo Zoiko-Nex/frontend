@@ -164,10 +164,10 @@ export default function EvidenceLedger() {
       <div className="self-stretch inline-flex justify-between items-center flex-wrap gap-3">
         <div className="inline-flex flex-col justify-start items-start gap-1">
           <h2 className="text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
-            Cryptographic Evidence Ledger
+            Evidence Ledger
           </h2>
           <p className="text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-            WORM append-only tamper-evident hash chain for regulatory compliance and audit guarantees (Port 8093).
+            A permanent record of important events. Records can be added but never changed or removed.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -188,7 +188,9 @@ export default function EvidenceLedger() {
             integrityQ.isLoading
               ? "Checking…"
               : integrityQ.data?.verified
-                ? "Verified"
+                ? integrityQ.data.chain_sequence
+                  ? "Verified"
+                  : "No records yet"
                 : integrityQ.error
                   ? "Unverified"
                   : "FAILED"
@@ -197,7 +199,9 @@ export default function EvidenceLedger() {
             integrityQ.isLoading
               ? "Walking the chain from sequence 1"
               : integrityQ.data?.verified
-                ? `Reconciled to sequence ${integrityQ.data.chain_sequence}`
+                ? integrityQ.data.chain_sequence
+                  ? `Checked up to record ${integrityQ.data.chain_sequence}`
+                  : "There is nothing to check"
                 : integrityQ.error
                   ? errMessage(integrityQ.error, "The range could not be checked")
                   : "The chain did not reconcile — investigate"
@@ -216,7 +220,7 @@ export default function EvidenceLedger() {
         */}
         <SummaryTile
           label="STORAGE TARGET"
-          value="WORM"
+          value="Write once"
           hint="Depends on deployment storage, not verified here"
         />
         <SummaryTile
@@ -238,7 +242,7 @@ export default function EvidenceLedger() {
         <div className="self-stretch bg-white rounded-2xl border border-slate-200 p-6 flex flex-col gap-4 shadow-sm">
           <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 pb-4">
             <div className="flex-1 min-w-[280px]">
-              <Field label="Inspect Evidence ID" hint="Enter Evidence UUID returned by any billing, payment, or KYC outbox event.">
+              <Field label="Inspect Evidence ID" hint="Enter Evidence UUID from a billing, payment or KYC record.">
                 <input
                   className={inputMonoClass}
                   value={lookupId}
@@ -364,7 +368,7 @@ export default function EvidenceLedger() {
       {appendModalOpen && (
         <Modal
           title="Append Cryptographic Evidence"
-          subtitle="Seal an immutable record into the WORM hash chain."
+          subtitle="Seal an immutable record that can never be changed."
           onClose={() => setAppendModalOpen(false)}
           footer={
             <ModalActions

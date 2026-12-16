@@ -378,7 +378,7 @@ export default function CustomerManagement() {
             Subscribers & KYC Lifecycle
           </h2>
           <p className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-            Onboard new customers, manage legal entity party associations, and process identity verification KYC sagas.
+            Add customers, keep their details up to date and check their identity.
           </p>
         </div>
 

@@ -207,7 +207,7 @@ export default function CustomerLifecycleKyc() {
             Customer Lifecycle &amp; KYC Compliance
           </h2>
           <p className="text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
-            Identity verification cases, case documents, and customer lifecycle audit trails (Port 8091).
+            Identity verification cases, case documents, and customer lifecycle audit trails.
           </p>
         </div>
         <div className="flex items-center gap-2">

@@ -6,8 +6,7 @@ import Footer from "./Footer";
 
 /**
  * SiteChrome renders the public marketing Header/Footer for every route EXCEPT
- * the admin consoles (`/admin/**`, `/platform-admin/**`), which own their own
- * full-screen chrome.
+ * the consoles and the sign-in page, which own their own full-screen chrome.
  *
  * This keeps the marketing site untouched (zero route moves) while giving the
  * operations consoles a clean canvas.
@@ -19,7 +18,10 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
   const isDashboard = pathname?.startsWith("/dashboards");
   const isSuperAdmin = pathname?.startsWith("/Super-admin");
 
-  if (isAdmin || isPlatformAdmin || isDashboard || isSuperAdmin) {
+  // Sign-in is the door to the console, not a marketing page.
+  const isLogin = pathname === "/login";
+
+  if (isLogin || isAdmin || isPlatformAdmin || isDashboard || isSuperAdmin) {
     return <>{children}</>;
   }
 
