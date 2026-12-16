@@ -9,16 +9,16 @@ import { integrationApi, integrationKeys, type Connector, type ConnectorVocabula
 import { Disclosure, Field, KV, Lead, Modal, PanelError, StatusChip, VocabSelect, inputStyle, useVocabulary } from "../console";
 import { environmentForUatMode, presetForProvider } from "../providerPresets";
 
-export const TOPOLOGY: { key: keyof Connector; label: string; list?: keyof ConnectorVocabulary; hint?: string }[] = [
+export const TOPOLOGY: { key: keyof Connector; label: string; list?: keyof ConnectorVocabulary; hint?: string; max?: number }[] = [
   { key: "tenancy_mode", label: "Tenancy mode", list: "tenancy_modes", hint: "Whose provider account is used." },
-  { key: "contracting_entity", label: "Contracting entity", hint: "The company that signed with the provider." },
+  { key: "contracting_entity", label: "Contracting entity", hint: "The company that signed with the provider.", max: 255 },
   { key: "credential_scope", label: "Credential scope", list: "credential_scopes", hint: "Whose login it is." },
-  { key: "funds_flow_mode", label: "Funds flow", hint: "How money moves, in the words Finance uses." },
+  { key: "funds_flow_mode", label: "Funds flow", hint: "How money moves, in the words Finance uses. Up to 50 characters.", max: 50 },
   { key: "merchant_or_payee_role", label: "Merchant / payee role", list: "merchant_or_payee_roles", hint: "Who the customer pays." },
-  { key: "regulated_role", label: "Regulated role", hint: "As classified by Legal." },
+  { key: "regulated_role", label: "Regulated role", hint: "As classified by Legal.", max: 120 },
   { key: "data_processing_role", label: "Data processing role", list: "data_processing_roles", hint: "Our role for personal data." },
   { key: "revenue_presentation", label: "Revenue presentation", list: "revenue_presentations", hint: "As decided by Finance." },
-  { key: "arrangement_version", label: "Arrangement version", hint: "Version of the agreement this describes." },
+  { key: "arrangement_version", label: "Arrangement version", hint: "Version of the agreement this describes.", max: 120 },
 ];
 
 /** Step 1 — what this connector is, exactly as the backend holds it. */
@@ -129,7 +129,7 @@ export function TopologyPanel({ tenant, connector }: { tenant: string; connector
               <Field key={f.key} label={f.label} hint={f.hint}>
                 {f.list
                   ? <VocabSelect list={f.list} label={f.label} style={inputStyle} value={details[f.key]} onChange={(v) => setDetails({ ...details, [f.key]: v })} />
-                  : <input style={inputStyle} value={details[f.key]} onChange={(e) => setDetails({ ...details, [f.key]: e.target.value })} />}
+                  : <input style={inputStyle} maxLength={f.max} value={details[f.key]} onChange={(e) => setDetails({ ...details, [f.key]: e.target.value })} />}
               </Field>
             ))}
           </div>
