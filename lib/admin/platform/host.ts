@@ -38,8 +38,8 @@ export function isSuperAdminHost(hostname?: string | null): boolean {
     .replace(/:\d+$/, "");
   if (!host) return false;
   if (host === SUPER_ADMIN_HOST.toLowerCase()) return true;
-  // Dev/preview only — never a production zoikonex.com host.
-  return DEV_HOSTS.has(host) || host.endsWith(".vercel.app");
+  // Local dev only — never a production zoikonex.com host.
+  return DEV_HOSTS.has(host);
 }
 
 /** Absolute URL of the super-admin sign-in screen, for invites and redirects. */

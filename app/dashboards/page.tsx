@@ -2758,19 +2758,8 @@ export default function DashboardsPage() {
                   </div>
                 </div>
 
-                {/* Contracted scope has no service behind it. There is no
-                    tenant-contract domain among the 19, so pathway, usage band,
-                    term and renewal cannot be read from anywhere — and inventing
-                    them is what this panel used to do. */}
-                <div className="w-full bg-amber-50 border border-amber-200 rounded-xl px-5 py-4">
-                  <div className="text-xs font-bold text-amber-800">Contracted scope is not shown</div>
-                  <div className="text-[11px] text-amber-700 mt-0.5">
-                    Pathway, usage band, contract term and renewal date have no owning service — there is no
-                    tenant-contract domain among the 19. They were previously hardcoded here. Until a service owns
-                    them, this panel shows consumption and invoices only.
-                  </div>
-                </div>
-
+                {/* Contract details (pathway, usage band, term, renewal) are not
+                    shown: no service holds them, and they used to be invented here. */}
                 <div className="self-stretch bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
                   <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
                     <div className="text-slate-800 text-base font-bold font-['Plus_Jakarta_Sans']">Invoices</div>

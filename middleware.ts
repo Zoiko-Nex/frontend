@@ -40,12 +40,12 @@ const APEX_HOSTS = new Set([
 ]);
 
 function isApexHost(hostname: string): boolean {
-  return APEX_HOSTS.has(hostname) || hostname.endsWith('.vercel.app');
+  return APEX_HOSTS.has(hostname);
 }
 
-/** Local dev / preview, where there is no super-admin subdomain to serve from. */
+/** Local dev, where there is no super-admin subdomain to serve from. */
 function isDevHost(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.vercel.app');
+  return hostname === 'localhost' || hostname === '127.0.0.1';
 }
 
 function isSuperAdminPath(pathname: string): boolean {

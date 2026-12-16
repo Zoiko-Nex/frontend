@@ -63,7 +63,7 @@ export const NAV_SECTIONS: NavSection[] = [
         summary: "Live health of every backend service behind this console, one card per service.",
         steps: [
           "The badge counts services that answered their health check just now.",
-          "A card showing offline means that domain's screens will fail -- that is the cause, not your permissions.",
+          "A card marked offline means that area's screens will not load. It is not a permissions problem.",
           "Open a card to reach the screen that service powers.",
         ],
         keywords: ["health", "status", "uptime", "online", "services"],
@@ -72,10 +72,10 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Revenue Snapshot",
         tabKey: "Billing",
         iconPath: "/image/dashboard/bar-chart.svg",
-        summary: "One cross-domain count of customers, rated usage and issued invoices for this tenant.",
+        summary: "Your customers, usage and invoices at a glance.",
         steps: [
-          "Read it as a sanity check across domains, not as a report -- every figure is a live count from a service.",
-          "Issued value is grouped by currency deliberately; a single mixed total would be meaningless.",
+          "Every number is live, not an estimate.",
+          "Invoice totals are shown per currency.",
           "For anything you need to act on, open Billing & Invoice.",
         ],
         keywords: ["commercials", "billing and commercials", "summary", "totals", "revenue"],
