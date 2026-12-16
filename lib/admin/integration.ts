@@ -36,6 +36,8 @@ export interface Connector {
   base_url?: string;
   api_version?: string;
   timeout_ms: number;
+  /** Only while SUSPENDED: the state resuming returns to. */
+  suspended_from?: string;
   rate_limit_per_minute?: number;
   scope_type: string;
   uat_mode: string;
@@ -342,6 +344,12 @@ export const integrationApi = {
     platformApi.patch<Connector>(SVC, `${c(id)}/commercial-details`, details, mutate(tenant)),
   suspendConnector: (tenant: string, id: string, reason: string) =>
     platformApi.post(SVC, `${c(id)}/suspend`, { reason }, mutate(tenant)),
+  /** Ends a suspension: the connector returns to the state it was suspended from. */
+  resumeConnector: (tenant: string, id: string) =>
+    platformApi.post<{ status: string }>(SVC, `${c(id)}/resume`, {}, mutate(tenant)),
+  /** How long one provider call may take, 1000 to 50000 ms. */
+  setConnectorTimeout: (tenant: string, id: string, timeoutMs: number) =>
+    platformApi.patch<Connector>(SVC, `${c(id)}/timeout`, { timeout_ms: timeoutMs }, mutate(tenant)),
 
   listCredentials: async (tenant: string, id: string) =>
     (await platformApi.get<{ credentials: Credential[] }>(SVC, `${c(id)}/credentials`, as(tenant))).credentials ?? [],
