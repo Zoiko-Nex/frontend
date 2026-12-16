@@ -31,7 +31,10 @@ import CustomerLifecycleKyc from "./CustomerLifecycleKyc";
 import EvidenceLedger from "./EvidenceLedger";
 import ScreenGuide from "./ScreenGuide";
 import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
-import { readProxyEnvelope } from "@/lib/proxy-envelope";
+import { SERVICE_GROUPS } from "./service-areas";
+import ServiceCard, { type AreaHealth } from "./ServiceCard";
+import GettingStarted from "./GettingStarted";
+import { resolveTenant } from "@/lib/admin/tenant-resolver";
 import { errMessage, isNotFound } from "@/lib/admin/envelope";
 import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { fetchHealthSnapshot } from "@/lib/admin/health";
@@ -65,14 +68,10 @@ const SERVICE_DOMAIN: Record<string, string> = {
   "payments-collections": "payments",
   "partner-settlement": "partner",
   "cust-lifecycle": "customer",
-  "notifications-campaigns": "integration",
   "esim-sim-mgmt": "order",
-  "iot-connectivity": "order",
-  "number-inventory": "order",
   "taxation-regulatory": "tax",
   "compliance-kyc": "kyc",
   "evidence-ledger": "evidence",
-  "ai-gov-controls": "reporting",
   "analytics-reporting": "reporting",
   "mediation-usage": "usage",
   "api-gateway": "integration",
@@ -182,7 +181,7 @@ function BrandsPanel() {
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h3 className="text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">Brands</h3>
-            <p className="text-slate-500 text-xs mt-0.5">Every brand your company operates under this account (e.g. Vodafone, Idea, Vi).</p>
+            <p className="text-slate-500 text-xs mt-0.5">Every brand your company operates under this account.</p>
           </div>
           <button
             onClick={() => setCreateOpen(true)}
@@ -268,7 +267,6 @@ function BrandsPanel() {
 
 function SessionSecurityCard() {
   const [idleTimeoutEnabled, setIdleTimeoutEnabled] = useState<boolean>(true);
-  const [reauthEnabled, setReauthEnabled] = useState<boolean>(true);
   const [idleMinutes, setIdleMinutes] = useState<number>(30);
 
   useEffect(() => {
@@ -281,10 +279,6 @@ function SessionSecurityCard() {
       if (storedMins !== null) {
         const parsed = parseInt(storedMins, 10);
         if (!isNaN(parsed) && parsed > 0) setIdleMinutes(parsed);
-      }
-      const storedReauth = localStorage.getItem("zx_session_reauth_sensitive");
-      if (storedReauth !== null) {
-        setReauthEnabled(storedReauth === "true");
       }
     } catch {
       // localStorage not accessible
@@ -304,25 +298,12 @@ function SessionSecurityCard() {
     }
   };
 
-  const toggleReauth = () => {
-    const nextVal = !reauthEnabled;
-    setReauthEnabled(nextVal);
-    try {
-      localStorage.setItem("zx_session_reauth_sensitive", String(nextVal));
-    } catch {}
-    if (nextVal) {
-      toast.success("Re-authentication enabled for sensitive actions (key rotation, billing)");
-    } else {
-      toast.info("Re-authentication requirement disabled");
-    }
-  };
-
   return (
     <div className="p-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
       <div className="pb-2.5">
         <h3 className="text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">Session security</h3>
       </div>
-      <div className="py-3 border-b border-slate-200 flex justify-between items-center">
+      <div className="py-3 flex justify-between items-center">
         <div className="flex flex-col">
           <span className="text-slate-800 text-xs font-bold leading-5">Idle timeout</span>
           <span className="text-slate-500 text-xs leading-4">
@@ -342,26 +323,34 @@ function SessionSecurityCard() {
           <div className="size-4 bg-white rounded-full shadow-md transform transition-transform duration-200" />
         </button>
       </div>
-      <div className="py-3 flex justify-between items-center">
-        <div className="flex flex-col">
-          <span className="text-slate-800 text-xs font-bold leading-5">Re-auth for sensitive actions</span>
-          <span className="text-slate-500 text-xs leading-4">
-            {reauthEnabled ? "Key rotation, billing" : "Disabled"}
-          </span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={reauthEnabled}
-          aria-label="Toggle re-authentication for sensitive actions"
-          onClick={toggleReauth}
-          className={`w-11 h-6 rounded-full p-1 transition-colors duration-200 ease-in-out cursor-pointer flex items-center ${
-            reauthEnabled ? "bg-lime-600 justify-end" : "bg-slate-300 justify-start"
-          }`}
-        >
-          <div className="size-4 bg-white rounded-full shadow-md transform transition-transform duration-200" />
-        </button>
-      </div>
+    </div>
+  );
+}
+
+/**
+ * Whether this tenant's provider connections are live. Reads the connections
+ * themselves: the badge used to say PRODUCTION for everyone. Shows nothing when
+ * there is no connection yet or the list can't be read.
+ */
+function ConnectionModeBadge({ enabled }: { enabled: boolean }) {
+  const connectorsQ = useQuery({
+    queryKey: ["dash", "connection-mode"],
+    enabled,
+    retry: false,
+    queryFn: () => api.get<{ connectors?: { status?: string }[] }>("integration", "/v1/connectors"),
+  });
+  const statuses = (connectorsQ.data?.connectors ?? [])
+    .map((c) => c.status)
+    .filter((st) => st !== "ARCHIVED" && st !== "RETIRED");
+  if (statuses.length === 0) return null;
+  const live = statuses.includes("ACTIVE");
+  return (
+    <div
+      className={`h-10 px-4 py-2.5 rounded-[10px] outline outline-1 flex items-center gap-2 cursor-default ${live ? "bg-lime-500/20 outline-lime-500/40" : "bg-amber-500/20 outline-amber-400/40"}`}
+      title={live ? "At least one provider connection is live." : "No provider connection is live yet."}
+    >
+      <div className={`w-1.5 h-1.5 rounded-sm ${live ? "bg-lime-500" : "bg-amber-400"}`}></div>
+      <div className={`text-[11px] font-semibold leading-3 whitespace-nowrap ${live ? "text-lime-200" : "text-amber-100"}`}>{live ? "Live" : "Test mode"}</div>
     </div>
   );
 }
@@ -935,16 +924,6 @@ function AssignRoleModal({ user, roles, assignedRoleIds, onClose }: {
   );
 }
 
-interface DomainService {
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  badges: string[];
-  active: boolean;
-  iconPath: string;
-}
-
 /** Documentation index — editorial content, deliberately not API-backed. */
 const docGuides = [
   { title: "Getting started", category: "PLATFORM", desc: "Overview & first steps" },
@@ -1000,6 +979,19 @@ export default function DashboardsPage() {
   // nothing flickers locked-then-unlocked on first paint. A tenant admin or
   // platform admin (hasFullAccess) always sees everything; anyone else is
   // gated per-domain against their actual granted permissions.
+  // The tenant's real name. Looked up from the address this console is opened on,
+  // and used only when it belongs to the signed-in tenant.
+  const tenantQ = useQuery({
+    queryKey: ["dash", "tenant-name", sessionData.tenantId],
+    enabled: !!sessionData.tenantId,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const found = (await resolveTenant()) ?? (await resolveTenant(localStorage.getItem("zx_tenant_workspace") ?? undefined));
+      return found && found.tenant_id === sessionData.tenantId && found.domain_suffix !== found.tenant_id ? found.name : null;
+    },
+  });
+  const tenantName = tenantQ.data || (sessionData.tenantId ? `Tenant ${sessionData.tenantId.substring(0, 8)}` : "Tenant");
+
   const canAccess = (domain?: string) =>
     !domain || !meLoaded || hasFullAccess(me) || canAccessDomain(domain, me);
 
@@ -1009,20 +1001,10 @@ export default function DashboardsPage() {
   };
 
   // Modal states for API client
-  const [selectedService, setSelectedService] = useState<DomainService | null>(null);
-  const [selectedEndpoint, setSelectedEndpoint] = useState<string>("");
-  const [requestPath, setRequestPath] = useState<string>("");
-  const [requestMethod, setRequestMethod] = useState<string>("GET");
-  const [requestHeaders, setRequestHeaders] = useState<string>("");
-  const [requestBody, setRequestBody] = useState<string>("");
-  const [apiResponse, setApiResponse] = useState<any>(null);
-  const [apiLoading, setApiLoading] = useState<boolean>(false);
-
-  // Active Console View state (Tenant Admin, Super Admin, Customer Self-Service)
   const [currentConsole, setCurrentConsole] = useState<"tenant-admin" | "super-admin" | "customer-portal">("tenant-admin");
 
   // Active Tab state
-  const [currentTab, setCurrentTab] = useState<string>("Services");
+  const [currentTab, setCurrentTab] = useState<string>("Dashboard");
 
   /**
    * Backs the Billing & Commercials tab. Three services, one tile row: the
@@ -1215,7 +1197,7 @@ export default function DashboardsPage() {
 
   const [notifications, setNotifications] = useState<DashboardNotification[]>([]);
 
-  // Load tenant-scoped notifications from localStorage or provide clean onboarding notifications
+  // Load tenant-scoped notifications from localStorage 
   useEffect(() => {
     const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
     const storageKey = `zx_notifications_${tenantId}`;
@@ -1224,36 +1206,13 @@ export default function DashboardsPage() {
       try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          setNotifications(parsed);
+          // Older builds stored two made-up alerts for every new user.
+          setNotifications(parsed.filter((n) => n?.id !== "notif-welcome" && n?.id !== "notif-setup"));
           return;
         }
       } catch {}
     }
-    // For a new tenant without stored notifications, present relevant onboarding notifications
-    const defaultNotifs: DashboardNotification[] = [
-      {
-        id: "notif-welcome",
-        type: "info",
-        title: "Welcome to ZoikoNex! Your workspace is ready.",
-        description: "Review your admin settings and service connections to get started.",
-        time: "Just now",
-        read: false,
-        actionTab: "Settings"
-      },
-      {
-        id: "notif-setup",
-        type: "warning",
-        title: "Account Setup: Configure your brand & single sign-on",
-        description: "Navigate to Admin settings to finalize tenant configuration.",
-        time: "Just now",
-        read: false,
-        actionTab: "Settings"
-      }
-    ];
-    setNotifications(defaultNotifs);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(storageKey, JSON.stringify(defaultNotifs));
-    }
+    setNotifications([]);
   }, [sessionData.tenantId]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -1584,182 +1543,8 @@ export default function DashboardsPage() {
     }
   };
 
-  // State-bound list of the 18 BSS/OSS domains
-  const [services, setServices] = useState<DomainService[]>([
-    // Monetization & Revenue
-    {
-      id: "prod-catalog",
-      name: "Product Catalog",
-      version: "MONETIZATION · V4.6",
-      description: "Plans, bundles, add-ons, eligibility, and versioned offer management.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/services.svg"
-    },
-    {
-      id: "rt-charging",
-      name: "Real-Time Charging",
-      version: "MONETIZATION · V4.5",
-      description: "Online charging, balances, policy, and real-time authorization.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/charging-lightning.svg"
-    },
-    {
-      id: "rating-engine",
-      name: "Rating & Pricing Engine",
-      version: "MONETIZATION · V4.6",
-      description: "Usage rating, tiering, discounts, and real-time price calculation.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/bar-chart.svg"
-    },
-    {
-      id: "billing-invoice",
-      name: "Billing & Invoicing",
-      version: "MONETIZATION · V4.6",
-      description: "Bill cycles, invoicing, dunning, and statements. Template v3 available.",
-      badges: ["ACTIVE", "WATCH"],
-      active: true,
-      iconPath: "/image/dashboard/document.svg"
-    },
-    {
-      id: "payments-collections",
-      name: "Payments & Collections",
-      version: "MONETIZATION · V4.5",
-      description: "Payment methods, gateways, retries, refunds, and reconciliation.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/credit-card.svg"
-    },
-    {
-      id: "partner-settlement",
-      name: "Partner & Settlement",
-      version: "MONETIZATION · V4.3",
-      description: "Wholesale, interconnect, revenue share, and partner settlement.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/user-profile.svg"
-    },
-
-    // Customer & Engagement
-    {
-      id: "cust-lifecycle",
-      name: "Customer Lifecycle",
-      version: "MONETIZATION · V4.6",
-      description: "Accounts, subscriptions, lifecycle states, and self-care across brands.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/user-profile.svg"
-    },
-    {
-      id: "notifications-campaigns",
-      name: "Notifications & Campaigns",
-      version: "ENGAGEMENT · V4.1",
-      description: "Transactional and campaign messaging across SMS, email, and push.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/notifications-bell.svg"
-    },
-
-    // Connectivity & Provisioning
-    {
-      id: "esim-sim-mgmt",
-      name: "eSIM & SIM Management",
-      version: "CONNECTIVITY · V4.3",
-      description: "GSMA-aligned eSIM profiles, RSP sync, and SIM lifecycle.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/mobile-sim.svg"
-    },
-    {
-      id: "iot-connectivity",
-      name: "IoT Connectivity",
-      version: "CONNECTIVITY · V4.2",
-      description: "Device fleet orchestration, usage aggregation, and remote actions.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/settings-compass.svg"
-    },
-    {
-      id: "number-inventory",
-      name: "Number & Inventory",
-      version: "CONNECTIVITY · V4.4",
-      description: "Number ranges, porting, reservation, and resource inventory.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/services.svg"
-    },
-
-    // Compliance & Trust
-    {
-      id: "taxation-regulatory",
-      name: "Taxation & Regulatory",
-      version: "COMPLIANCE · V4.4",
-      description: "Jurisdiction tax logic, regulatory fees, and exemptions.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/shield.svg"
-    },
-    {
-      id: "compliance-kyc",
-      name: "Compliance & KYC",
-      version: "COMPLIANCE · V4.4",
-      description: "Identity verification, sanctions screening, and onboarding checks.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/shield-check.svg"
-    },
-    {
-      id: "evidence-ledger",
-      name: "Evidence Ledger",
-      version: "COMPLIANCE · V4.5",
-      description: "Immutable evidence of charging, billing, and governance events.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/document.svg"
-    },
-
-    // Intelligence
-    {
-      id: "ai-gov-controls",
-      name: "AI Governance & Controls",
-      version: "INTELLIGENCE · V4.2",
-      description: "Tiered AI controls with human approval for material actions.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/code-tags.svg"
-    },
-    {
-      id: "analytics-reporting",
-      name: "Analytics & Reporting",
-      version: "INTELLIGENCE · V4.6",
-      description: "Operational dashboards, revenue assurance, and exports.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/bar-chart.svg"
-    },
-
-    // Platform & Integration
-    {
-      id: "mediation-usage",
-      name: "Mediation & Usage",
-      version: "PLATFORM · V4.5",
-      description: "CDR ingestion, normalization, deduplication, and enrichment.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/activity-pulse.svg"
-    },
-    {
-      id: "api-gateway",
-      name: "API Gateway & Developer",
-      version: "PLATFORM · V2.0",
-      description: "Authenticated APIs, rate limits, webhooks, and developer keys.",
-      badges: ["ACTIVE", "HEALTHY"],
-      active: true,
-      iconPath: "/image/dashboard/api-braces.svg"
-    }
-  ]);
+  // Result of the last health check, per service port. Null until it returns.
+  const [portHealth, setPortHealth] = useState<Map<number, boolean> | null>(null);
 
   // Load session context and poll backend health checks and logs
   useEffect(() => {
@@ -1838,25 +1623,7 @@ export default function DashboardsPage() {
       setOnlineCount(healthy);
       setServiceTotal(healthByPort.size);
 
-      setServices((prev) =>
-        prev.map((svc) => {
-          const port = SERVICE_ID_TO_PORT[svc.id];
-          // A card with no port mapping has nothing to probe. Left untouched
-          // rather than defaulted to healthy.
-          if (port === undefined) return svc;
-
-          const up = healthByPort.get(port) === true;
-          const carried = svc.badges.filter(
-            (b) => b !== "ACTIVE" && b !== "HEALTHY" && b !== "AVAILABLE" &&
-                   b !== "PROVISIONING" && b !== "UNREACHABLE",
-          );
-          return {
-            ...svc,
-            active: up,
-            badges: up ? ["ACTIVE", "HEALTHY", ...carried] : ["UNREACHABLE", ...carried],
-          };
-        }),
-      );
+      setPortHealth(healthByPort);
     };
 
     const tick = () => { void checkBackendServices(); };
@@ -1902,72 +1669,11 @@ export default function DashboardsPage() {
     };
   }, [router]);
 
-  // Helper to toggle domain active state
-  const handleToggle = (id: string) => {
-    setServices((prev) =>
-      prev.map((s) => {
-        if (s.id === id) {
-          const nextActive = !s.active;
-          let nextBadges = [...s.badges].filter(b => b !== "ACTIVE" && b !== "HEALTHY" && b !== "AVAILABLE" && b !== "PROVISIONING");
-
-          if (s.id === "partner-settlement") {
-            nextBadges = nextActive ? ["ACTIVE", "HEALTHY", ...nextBadges] : ["PROVISIONING", ...nextBadges];
-          } else if (s.id === "notifications-campaigns" || s.id === "iot-connectivity") {
-            nextBadges = nextActive ? ["ACTIVE", "HEALTHY", ...nextBadges] : ["AVAILABLE", ...nextBadges];
-          } else {
-            nextBadges = nextActive ? ["ACTIVE", "HEALTHY", ...nextBadges] : ["AVAILABLE", ...nextBadges];
-          }
-
-          return {
-            ...s,
-            active: nextActive,
-            badges: nextBadges
-          };
-        }
-        return s;
-      })
-    );
+  const areaHealth = (id: string): AreaHealth => {
+    const port = SERVICE_ID_TO_PORT[id];
+    if (port === undefined || portHealth === null) return "checking";
+    return portHealth.get(port) === true ? "up" : "down";
   };
-
-  // Group definitions
-  const groups = [
-    {
-      id: "monetization",
-      title: "Monetization & Revenue",
-      description: "Catalog, charging, rating, billing, payments, and settlement.",
-      serviceIds: ["prod-catalog", "rt-charging", "rating-engine", "billing-invoice", "payments-collections", "partner-settlement"]
-    },
-    {
-      id: "customer",
-      title: "Customer & Engagement",
-      description: "Lifecycle management and customer communications.",
-      serviceIds: ["cust-lifecycle", "notifications-campaigns"]
-    },
-    {
-      id: "connectivity",
-      title: "Connectivity & Provisioning",
-      description: "SIM/eSIM, IoT fleets, and number inventory.",
-      serviceIds: ["esim-sim-mgmt", "iot-connectivity", "number-inventory"]
-    },
-    {
-      id: "compliance",
-      title: "Compliance & Trust",
-      description: "Tax, KYC, and evidence-grade governance.",
-      serviceIds: ["taxation-regulatory", "compliance-kyc", "evidence-ledger"]
-    },
-    {
-      id: "intelligence",
-      title: "Intelligence",
-      description: "Governed AI and analytics.",
-      serviceIds: ["ai-gov-controls", "analytics-reporting"]
-    },
-    {
-      id: "platform",
-      title: "Platform & Integration",
-      description: "Mediation pipeline and the API gateway.",
-      serviceIds: ["mediation-usage", "api-gateway"]
-    }
-  ];
 
   // The menu now comes from ./navigation, which is also what the top-bar search
   // and the per-screen ScreenGuide read. It replaces a hand-kept list whose
@@ -2020,8 +1726,8 @@ export default function DashboardsPage() {
                   }`}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-blue-300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">
-                  {sessionData.tenantId ? `Tenant ${sessionData.tenantId.substring(0, 8)}` : "Tenant"}
+                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 whitespace-nowrap">
+                  {tenantName}
                 </div>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" className={`text-slate-400 transition-transform duration-200 ${tenantInfoOpen ? "rotate-180" : ""}`} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </button>
@@ -2031,6 +1737,7 @@ export default function DashboardsPage() {
                 <div className="absolute top-[calc(100%+8px)] left-0 w-72 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
                   <div className="p-4 border-b border-white/10">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400 mb-2">Active Tenant</div>
+                    <div className="text-white text-sm font-bold">{tenantName}</div>
                     <div className="text-slate-400 text-[11px] font-mono mt-1 break-all">{sessionData.tenantId || "—"}</div>
                   </div>
                   <div className="p-3 space-y-1">
@@ -2107,16 +1814,12 @@ export default function DashboardsPage() {
               )}
             </div>
 
-            {/* Environment Badge */}
-            <div className="h-10 px-4 py-2.5 bg-lime-500/20 rounded-[10px] outline outline-1 outline-lime-500/40 flex items-center gap-2 cursor-default" title="Environment: Production">
-              <div className="w-1.5 h-1.5 bg-lime-500 rounded-sm animate-pulse"></div>
-              <div className="text-lime-200 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-3 tracking-wide">PRODUCTION</div>
-            </div>
+            <ConnectionModeBadge enabled={meLoaded && canAccess("integration")} />
           </div>
         </div>
 
         {/* Center: Search Bar */}
-        <div className="flex-1 max-w-lg mx-4 relative" ref={searchRef}>
+        <div className="flex-1 min-w-0 max-w-lg mx-4 relative" ref={searchRef}>
           <div className={`w-full px-4 py-2 rounded-[10px] outline outline-1 flex items-center gap-2 transition-all duration-200 ${searchFocused
             ? "bg-white/20 outline-sky-400/50 ring-1 ring-sky-400/30"
             : "bg-white/10 outline-white/20 hover:bg-white/15"
@@ -2202,12 +1905,11 @@ export default function DashboardsPage() {
                 </div>
                 <div className="p-2 space-y-0.5">
                   {[
-                    { label: "Getting Started Guide", icon: "📘", tabKey: "Documentation" },
-                    { label: "API Reference", icon: "🔗", tabKey: "Documentation" },
-                    { label: "Contact Support", icon: "💬", href: "/contact-us" },
-                  ].map((item: { label: string; icon: string; tabKey?: string; href?: string }) => (
+                    { label: "Getting Started Guide", tabKey: "Documentation" },
+                    { label: "API Reference", tabKey: "Documentation" },
+                    { label: "Contact Support", href: "/contact-us" },
+                  ].map((item: { label: string; tabKey?: string; href?: string }) => (
                     <button key={item.label} onClick={() => { if (item.href) window.open(item.href, "_blank", "noopener"); else if (item.tabKey) setCurrentTab(item.tabKey); setHelpOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-white/5 rounded-lg transition flex items-center gap-3 cursor-pointer">
-                      <span className="text-sm">{item.icon}</span>
                       <span className="text-slate-200 text-xs font-medium">{item.label}</span>
                     </button>
                   ))}
@@ -2273,7 +1975,7 @@ export default function DashboardsPage() {
                       </div>
                       <div className="text-white text-xs font-semibold">No notifications</div>
                       <div className="text-slate-400 text-[11px] max-w-[200px] leading-relaxed">
-                        You&apos;re all caught up! Account alerts and system activity will appear here.
+                        Nothing needs your attention.
                       </div>
                     </div>
                   ) : (
@@ -2317,7 +2019,7 @@ export default function DashboardsPage() {
           {/* User Email + Logout (visible) */}
           {sessionData.email && (
             <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-lg border border-white/10">
-              <div className="text-xs text-white font-medium">{sessionData.email}</div>
+              <div className="hidden xl:block text-xs text-white font-medium whitespace-nowrap">{sessionData.email}</div>
               <button
                 onClick={handleLogout}
                 className="text-xs text-red-300 hover:text-red-400 font-bold transition cursor-pointer"
@@ -2345,25 +2047,22 @@ export default function DashboardsPage() {
             {userMenuOpen && (
               <div className="absolute top-[calc(100%+8px)] right-0 w-64 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
                 <div className="p-4 border-b border-white/10">
-                  <div className="text-white text-sm font-bold">{sessionData.email || "admin@acme.com"}</div>
+                  <div className="text-white text-sm font-bold">{sessionData.email || "Signed in"}</div>
                   <div className="text-slate-400 text-[11px] mt-0.5 font-mono">{sessionData.tenantId || "Tenant Admin"}</div>
                 </div>
                 <div className="p-2 space-y-0.5">
                   {[
-                    { label: "Profile Settings", icon: "👤", action: () => setCurrentTab("Settings") },
-                    { label: "Billing & Usage", icon: "💳", action: () => setCurrentTab("Billing") },
-                    { label: "Team Members", icon: "👥", action: () => setCurrentTab("Settings") },
-                    { label: "API Keys", icon: "🔑", action: () => setCurrentTab("Settings") },
+                    { label: "Profile Settings", action: () => setCurrentTab("Settings") },
+                    { label: "Billing & Usage", action: () => setCurrentTab("Billing") },
+                    { label: "Team Members", action: () => setCurrentTab("Settings") },
                   ].map(item => (
                     <button key={item.label} onClick={() => { item.action(); setUserMenuOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-white/5 rounded-lg transition flex items-center gap-3 cursor-pointer">
-                      <span className="text-sm">{item.icon}</span>
                       <span className="text-slate-200 text-xs font-medium">{item.label}</span>
                     </button>
                   ))}
                 </div>
                 <div className="p-2 border-t border-white/10">
                   <button onClick={() => { handleLogout(); setUserMenuOpen(false); }} className="w-full text-left px-3 py-2.5 hover:bg-red-500/10 rounded-lg transition flex items-center gap-3 cursor-pointer">
-                    <span className="text-sm">🚪</span>
                     <span className="text-red-400 text-xs font-semibold">Sign Out</span>
                   </button>
                 </div>
@@ -2518,10 +2217,10 @@ export default function DashboardsPage() {
                     <div className="justify-center text-lime-600 text-[10px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">OPERATOR WORKSPACE</div>
                   </div>
                   <div className="w-96 max-w-96 pt-[5px] flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-800 text-2xl font-bold font-['Plus_Jakarta_Sans'] leading-9">Your ZoikoNex Operator<br />Workspace.</div>
+                    <div className="justify-center text-slate-800 text-2xl font-bold font-['Plus_Jakarta_Sans'] leading-9">Welcome to {tenantName}</div>
                   </div>
                   <div className="w-[614.88px] max-w-[614.88px] flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Check service health and open any of your 18 domain workspaces.</div>
+                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Pick an area below, or use the menu on the left.</div>
                   </div>
                   <div className="self-stretch pt-2.5 inline-flex justify-start items-start">
                     <button type="button" onClick={() => setCurrentTab("Services")} className="min-h-10 px-4 py-3 bg-[#1d64b8] hover:bg-[#154e93] transition rounded-[10px] outline outline-1 outline-offset-[-1px] outline-transparent flex justify-center items-center gap-2">
@@ -2564,6 +2263,13 @@ export default function DashboardsPage() {
                   </div>
                 </div>
 
+                <GettingStarted
+                  canAccess={canAccess}
+                  ready={meLoaded}
+                  userCount={usersLoading || usersError ? null : tenantUsers.length}
+                  onOpen={setCurrentTab}
+                />
+
                 {/* Shown only when the live checks find services down. It used to
                     always say "Payment gateway test is failing" for every tenant. */}
                 {onlineCount !== null && serviceTotal !== null && onlineCount < serviceTotal && (
@@ -2587,242 +2293,11 @@ export default function DashboardsPage() {
                 </div>
                 )}
 
-                {/* Domain Workspaces Grid — All 18 TM Forum Aligned Microservice Domains */}
-                <div className="self-stretch flex flex-col justify-start items-start gap-3.5 w-full mt-2">
-                  <div className="flex flex-col gap-0.5">
-                    <h2 className="text-base font-extrabold text-slate-900 font-['Plus_Jakarta_Sans']">Domain Workspaces (18 Microservices + Security & Access)</h2>
-                    <p className="text-xs text-slate-500 font-['Plus_Jakarta_Sans'] font-normal">
-                      All TM Forum aligned OSS/BSS domain microservices and Role & Access Control. Select any domain card arrow to open its dedicated management workspace.
-                    </p>
-                  </div>
-
+                <div className="self-stretch flex flex-col gap-3.5 w-full mt-2">
+                  <h2 className="text-base font-extrabold text-slate-900 font-['Plus_Jakarta_Sans']">Your areas</h2>
                   <div className="self-stretch grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 w-full">
-                    {[
-                      {
-                        id: "prod-catalog",
-                        title: "Product Catalogue",
-                        category: "Monetization",
-                        desc: "Plans, bundles, add-ons, eligibility rules, and offer lifecycle.",
-                        icon: "/image/dashboard/services.svg",
-                        tabKey: "CatalogManagement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "rt-charging",
-                        title: "Real-Time Charging",
-                        category: "Monetization",
-                        desc: "Online charging, real-time balance reservations & policies.",
-                        icon: "/image/dashboard/charging-lightning.svg",
-                        tabKey: "UsageCharging",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "rating-engine",
-                        title: "Rating & Pricing",
-                        category: "Monetization",
-                        desc: "Usage rating matrix, tiering, discounts & price calculation.",
-                        icon: "/image/dashboard/bar-chart.svg",
-                        tabKey: "UsageCharging",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "billing-invoice",
-                        title: "Billing & Invoicing",
-                        category: "Monetization",
-                        desc: "Bill cycles, automated invoicing, statement PDF generation.",
-                        icon: "/image/dashboard/billing-document.svg",
-                        tabKey: "BillingManagement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "payments-collections",
-                        title: "Payments & Collections",
-                        category: "Monetization",
-                        desc: "Payment methods, gateways, retries, refunds, and dunning.",
-                        icon: "/image/dashboard/credit-card.svg",
-                        tabKey: "PaymentsManagement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "partner-settlement",
-                        title: "Partner & Settlement",
-                        category: "Monetization",
-                        desc: "Wholesale, interconnect, revenue share, and partner billing.",
-                        icon: "/image/dashboard/user-profile.svg",
-                        tabKey: "PartnerSettlement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "cust-lifecycle",
-                        title: "Customer Lifecycle",
-                        category: "Customer & Engagement",
-                        desc: "Subscriber accounts, lifecycle states, self-care & multi-brand CRM.",
-                        icon: "/image/dashboard/user-profile.svg",
-                        tabKey: "CustomerManagement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "notifications-campaigns",
-                        title: "Notifications & Campaigns",
-                        category: "Customer & Engagement",
-                        desc: "Transactional and promotional SMS, email, & push messaging.",
-                        icon: "/image/dashboard/notifications-bell.svg",
-                        tabKey: "CustomerManagement",
-                        badge: "Available",
-                        badgeStyle: "bg-slate-100 text-slate-700 border-slate-300"
-                      },
-                      {
-                        id: "esim-sim-mgmt",
-                        title: "eSIM & SIM Management",
-                        category: "Connectivity & Provisioning",
-                        desc: "GSMA eSIM RSP profile sync, activation & SIM inventory.",
-                        icon: "/image/dashboard/mobile-sim.svg",
-                        tabKey: "OrderManagement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "iot-connectivity",
-                        title: "IoT Connectivity",
-                        category: "Connectivity & Provisioning",
-                        desc: "Device fleet orchestration, usage aggregation, and remote actions.",
-                        icon: "/image/dashboard/settings-compass.svg",
-                        tabKey: "OrderManagement",
-                        badge: "Available",
-                        badgeStyle: "bg-slate-100 text-slate-700 border-slate-300"
-                      },
-                      {
-                        id: "number-inventory",
-                        title: "Number & Inventory",
-                        category: "Connectivity & Provisioning",
-                        desc: "MSISDN number ranges, MNP porting, reservation & inventory.",
-                        icon: "/image/dashboard/services.svg",
-                        tabKey: "OrderManagement",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "taxation-regulatory",
-                        title: "Taxation & Regulatory",
-                        category: "Compliance & Trust",
-                        desc: "Jurisdiction tax engine, regulatory fees, exemptions & rules.",
-                        icon: "/image/dashboard/shield.svg",
-                        tabKey: "TaxJurisdiction",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "compliance-kyc",
-                        title: "Compliance & KYC",
-                        category: "Compliance & Trust",
-                        desc: "Identity verification, sanction screening & onboarding checks.",
-                        icon: "/image/dashboard/shield-check.svg",
-                        tabKey: "CustomerLifecycleKyc",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "evidence-ledger",
-                        title: "Evidence Ledger",
-                        category: "Compliance & Trust",
-                        desc: "Immutable evidence of charging, billing & governance events.",
-                        icon: "/image/dashboard/document.svg",
-                        tabKey: "EvidenceLedger",
-                        badge: "Protected",
-                        badgeStyle: "bg-slate-100 text-slate-700 border-slate-300"
-                      },
-                      {
-                        id: "ai-gov-controls",
-                        title: "AI Governance",
-                        category: "Intelligence",
-                        desc: "Tiered AI controls with human approval for material actions.",
-                        icon: "/image/dashboard/code-tags.svg",
-                        tabKey: "Trust",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "analytics-reporting",
-                        title: "Analytics & Reporting",
-                        category: "Intelligence",
-                        desc: "Operational dashboards, revenue assurance, and reports.",
-                        icon: "/image/dashboard/bar-chart.svg",
-                        tabKey: "RegulatoryExports",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "mediation-usage",
-                        title: "Mediation & Usage",
-                        category: "Platform & Integration",
-                        desc: "CDR ingestion, normalization, deduplication & enrichment.",
-                        icon: "/image/dashboard/activity-pulse.svg",
-                        tabKey: "UsageCharging",
-                        badge: "Active",
-                        badgeStyle: "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      },
-                      {
-                        id: "api-gateway",
-                        title: "Integrations & Webhooks",
-                        category: "Platform & Integration",
-                        desc: "Stripe payment gateway, Vault keys, API allow-lists & webhooks.",
-                        icon: "/image/dashboard/api-braces.svg",
-                        tabKey: "Integration",
-                        badge: "Configured",
-                        badgeStyle: "bg-indigo-50 text-sky-700 border-sky-200"
-                      },
-                      {
-                        id: "role-access-control",
-                        title: "Role & Access Control",
-                        category: "Identity & Security",
-                        desc: "Team users, custom permission roles, SAML/OIDC SSO, & security rules.",
-                        icon: "/image/dashboard/settings-gear.svg",
-                        tabKey: "Settings",
-                        badge: "Gated",
-                        badgeStyle: "bg-[#1d64b8]/10 text-[#1d64b8] border-[#1d64b8]/30"
-                      }
-                    ].map((card) => (
-                      <div
-                        key={card.id}
-                        onClick={() => setCurrentTab(card.tabKey as any)}
-                        className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs hover:shadow-md hover:border-[#1d64b8]/40 transition-all flex flex-col justify-between group cursor-pointer min-h-[190px]"
-                      >
-                        <div className="flex flex-col gap-2.5">
-                          <div className="flex items-center justify-between">
-                            <div className="w-9 h-9 rounded-xl bg-slate-100 group-hover:bg-[#1d64b8]/10 transition-colors flex items-center justify-center p-2">
-                              <img src={card.icon} alt="" className="w-4 h-4 object-contain" />
-                            </div>
-                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border font-mono uppercase tracking-wide ${card.badgeStyle}`}>
-                              {card.badge}
-                            </span>
-                          </div>
-
-                          <div>
-                            <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#1d64b8] transition-colors">{card.title}</h3>
-                            <p className="text-[9.5px] font-bold font-mono text-slate-400 uppercase tracking-wider mt-0.5">{card.category}</p>
-                          </div>
-
-                          <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                            {card.desc}
-                          </p>
-                        </div>
-
-                        <div className="pt-3 mt-2 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-slate-700 group-hover:text-[#1d64b8] transition-colors">
-                          <span>Manage Domain</span>
-                          <div className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#1d64b8] group-hover:text-white transition-all flex items-center justify-center">
-                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                            </svg>
-                          </div>
-                        </div>
-                      </div>
+                    {SERVICE_GROUPS.flatMap((g) => g.areas).filter((a) => a.tabKey !== null).map((area) => (
+                      <ServiceCard key={area.id} area={area} health={areaHealth(area.id)} locked={!canAccess(SERVICE_DOMAIN[area.id])} onOpen={setCurrentTab} />
                     ))}
                   </div>
                 </div>
@@ -2832,24 +2307,24 @@ export default function DashboardsPage() {
             {/* Main Title Header */}
             {currentTab === "Services" && (
               <div className="self-stretch inline-flex justify-start items-center">
-                <div className="w-[1132px] h-28 relative">
+                <div className="w-full h-28 relative">
                   <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
                     <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
                       {currentConsole === "super-admin"
                         ? "Super Admin Console"
                         : currentConsole === "customer-portal"
                           ? "GoLite Customer Portal"
-                          : "Telecom services"
+                          : "Services"
                       }
                     </div>
                   </div>
                   <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
-                    <div className="w-[902px] justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
+                    <div className="w-full justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
                       {currentConsole === "super-admin"
                         ? "Global operational command plane for governing tenants, platform integrity, and global infrastructure health."
                         : currentConsole === "customer-portal"
                           ? "White-label customer operating portal for managing connectivity plans, data usage, billing, and credentials."
-                          : "Your 18 OSS/BSS domains, organized into six working groups. Toggle activation, check health, and open any service to configure it."
+                          : "See which services are running and open the screen for each area."
                       }
                     </div>
                     {currentConsole === "tenant-admin" && (
@@ -2883,177 +2358,20 @@ export default function DashboardsPage() {
               <div className="self-stretch flex flex-col justify-start items-start gap-10 w-full transition-all duration-300">
                 {/* Working groups */}
                 <div className="self-stretch flex flex-col justify-start items-start gap-10 w-full">
-                  {groups.map((group) => {
-                    const groupServices = services.filter((s) => group.serviceIds.includes(s.id));
-                    const activeCount = groupServices.filter((s) => s.active).length;
-                    const totalCount = groupServices.length;
-
-                    return (
-                      <div key={group.id} className="self-stretch flex flex-col justify-start items-start gap-3.5 w-full">
-
-                        {/* Group Header */}
-                        <div className="self-stretch inline-flex justify-start items-end gap-2.5 w-full">
-                          <div className="justify-center text-slate-800 text-base font-extrabold font-['Plus_Jakarta_Sans'] leading-6">{group.title}</div>
-                          <div className="px-2 py-[2.80px] bg-slate-100 rounded-md outline outline-1 outline-offset-[-1px] outline-slate-200/50 flex justify-start items-center gap-[5px]">
-                            <div className="justify-center text-slate-600 text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">
-                              {activeCount}/{totalCount} active
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Cards Grid */}
-                        <div className="self-stretch grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[25px] w-full">
-                          {groupServices.map((service) => {
-                            const isProvisioning = service.id === "partner-settlement" && !service.active;
-                            const cardLocked = !canAccess(SERVICE_DOMAIN[service.id]);
-
-                            return (
-                              <div
-                                key={service.id}
-                                className={`bg-white rounded-2xl border border-slate-200 shadow-[0px_1px_2px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between p-6 transition duration-300 min-h-[220px] ${
-                                  cardLocked ? "opacity-60 grayscale" : "hover:shadow-md"
-                                }`}
-                              >
-                                <div className="self-stretch flex flex-col justify-start items-start w-full">
-                                  {/* Card Header */}
-                                  <div className="self-stretch inline-flex justify-start items-center gap-3.5 w-full">
-                                    <div className="p-3 bg-indigo-50/50 border border-indigo-100/50 rounded-xl flex justify-center items-center shrink-0 w-11 h-11 text-sky-700">
-                                      <img src={service.iconPath} alt="" className="w-5 h-5 object-contain" />
-                                    </div>
-                                    <div className="flex-1 inline-flex flex-col justify-start items-start">
-                                      <div className="justify-center text-slate-800 text-sm font-bold font-['Plus_Jakarta_Sans'] leading-5">{service.name}</div>
-                                      <div className="justify-center text-slate-400 text-[9.50px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide mt-0.5">
-                                        MONETIZATION · {service.version}
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  {/* Badges */}
-                                  <div className="self-stretch pt-3.5 flex flex-wrap justify-start items-start gap-1.5 w-full">
-                                    {service.badges.map((badge) => {
-                                      let badgeStyle = "bg-slate-50 text-slate-500 outline-slate-200/50";
-                                      let icon = null;
-
-                                      if (badge === "ACTIVE") {
-                                        badgeStyle = "bg-indigo-50 text-sky-700 outline-sky-700/30";
-                                        icon = (
-                                          <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                            <path d="M2 5L4 7L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                        );
-                                      } else if (badge === "HEALTHY") {
-                                        badgeStyle = "bg-stone-200/50 text-lime-600 outline-lime-500/30";
-                                        icon = (
-                                          <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                            <path d="M2 5L4 7L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                        );
-                                      } else if (badge === "WATCH") {
-                                        badgeStyle = "bg-orange-100/60 text-yellow-600 outline-yellow-600/40";
-                                        icon = (
-                                          <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                            <path d="M5 2V6M5 8H5.01" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                        );
-                                      } else if (badge === "PROVISIONING") {
-                                        badgeStyle = "bg-indigo-500/10 text-indigo-500 outline-indigo-500/40";
-                                        icon = (
-                                          <svg className="w-2.5 h-2.5 shrink-0 animate-spin" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                            <path d="M5 2V4M5 6V8M2 5H4M6 5H8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                        );
-                                      } else if (badge === "AVAILABLE") {
-                                        badgeStyle = "bg-stone-50 text-slate-500 outline-slate-200/50";
-                                        icon = (
-                                          <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                            <path d="M5 2V8M2 5H8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                        );
-                                      }
-
-                                      return (
-                                        <div
-                                          key={badge}
-                                          className={`px-2 pt-[2.50px] pb-[3.10px] rounded-md outline outline-1 outline-offset-[-1px] flex justify-start items-center gap-[5px] text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide ${badgeStyle}`}
-                                        >
-                                          {icon}
-                                          <div>{badge}</div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-
-                                {/* Description */}
-                                <div className="self-stretch pt-2.5 flex flex-col justify-start items-start">
-                                  <div className="self-stretch flex flex-col justify-start items-start">
-                                    <div className="self-stretch text-slate-600 text-xs font-normal font-['Plus_Jakarta_Sans'] leading-5 min-h-[40px]">
-                                      {service.description}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                {/* Footer Actions */}
-                                <div className="self-stretch pt-3.5 flex flex-col justify-start items-start">
-                                  <div className="self-stretch pt-3 border-t-[0.80px] border-slate-200 inline-flex justify-start items-center gap-2.5 w-full">
-                                    {cardLocked ? (
-                                      <div className="w-full flex items-center gap-1.5 text-slate-500" title="Request access from your company admin">
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
-                                          <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
-                                        </svg>
-                                        <div className="text-[11px] font-semibold font-['Plus_Jakarta_Sans']">Access blocked — request access from your company admin</div>
-                                      </div>
-                                    ) : isProvisioning ? (
-                                      <div className="px-2 py-[2.80px] bg-indigo-500/10 rounded-md outline outline-1 outline-offset-[-1px] outline-indigo-500/40 flex justify-start items-center gap-[5px] text-indigo-500">
-                                        <svg className="w-2.5 h-2.5 shrink-0 animate-spin" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                          <path d="M5 2V4M5 6V8M2 5H4M6 5H8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-                                        </svg>
-                                        <div className="justify-center text-[10px] font-semibold font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">PROVISIONING</div>
-                                      </div>
-                                    ) : (
-                                      <>
-                                      <div
-                                        onClick={() => handleToggle(service.id)}
-                                        className={`w-10 h-6 relative cursor-pointer rounded-[999px] transition-colors duration-300 flex flex-col justify-start items-start py-[3px] px-[3px] shrink-0 ${service.active ? "bg-lime-600 pl-5 pr-[3px]" : "bg-slate-200 pl-[3px] pr-5"
-                                          }`}
-                                      >
-                                        <div className="size-4 bg-white rounded-lg shadow-[0px_1px_2px_0px_rgba(0,0,0,0.30)] transition-all duration-300"></div>
-                                      </div>
-
-                                      <div className="flex-1 min-w-20 inline-flex flex-col justify-start items-end">
-                                        <button
-                                          onClick={() => {
-                                            setSelectedService(service);
-                                            setRequestMethod("GET");
-                                            setRequestPath("/health");
-                                            setRequestHeaders(`{\n  "X-Tenant-ID": "${portalTenantId()}"\n}`);
-                                            setRequestBody("");
-                                            setApiResponse(null);
-                                            setSelectedEndpoint("");
-                                          }}
-                                          className="px-3 py-1.5 bg-slate-50 rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-200 inline-flex justify-center items-center hover:bg-slate-100 transition"
-                                        >
-                                          <div className="text-center justify-center text-slate-600 text-xs font-bold font-['Plus_Jakarta_Sans']">Manage</div>
-                                        </button>
-                                      </div>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
-
-                              </div>
-                            );
-                          })}
-                        </div>
-
+                  {SERVICE_GROUPS.map((group) => (
+                    <div key={group.id} className="self-stretch flex flex-col gap-3.5 w-full">
+                      <h3 className="text-slate-800 text-base font-extrabold font-['Plus_Jakarta_Sans'] leading-6">{group.title}</h3>
+                      <div className="self-stretch grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 w-full">
+                        {group.areas.map((area) => (
+                          <ServiceCard key={area.id} area={area} health={areaHealth(area.id)} locked={!canAccess(SERVICE_DOMAIN[area.id])} onOpen={setCurrentTab} />
+                        ))}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* Super Admin view body */}
             {currentTab === "Services" && currentConsole === "super-admin" && (
               <div className="self-stretch flex flex-col gap-6 w-full transition-all duration-300">
                 {/* This used to be a mockup of the platform console: invented tenant
@@ -3322,14 +2640,14 @@ export default function DashboardsPage() {
             {currentTab === "Trust" && (canAccess(TAB_DOMAIN.Trust) ? (
               <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
                 <div className="self-stretch inline-flex justify-start items-center">
-                  <div className="w-[1132px] h-20 relative">
+                  <div className="w-full h-20 relative">
                     <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
                       <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
                         Trust & procurement vault
                       </div>
                     </div>
                     <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
-                      <div className="w-[902px] justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
+                      <div className="w-full justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
                         Procurement, security, and legal materials for this tenant.
                       </div>
                     </div>
@@ -3516,7 +2834,7 @@ export default function DashboardsPage() {
                       <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">Admin & access</div>
                     </div>
                     <div className="w-full max-w-[717.36px] pt-px flex flex-col justify-start items-start">
-                      <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Users, roles, SSO, and audit. Permission rule: deny overrides allow.</div>
+                      <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Users, roles and audit. Permission rule: deny overrides allow.</div>
                     </div>
                   </div>
                   <button
@@ -3546,9 +2864,7 @@ export default function DashboardsPage() {
                     </div>
                     <div className="py-2.5 border-b border-slate-200 flex justify-between items-center">
                       <span className="text-slate-600 text-xs leading-5">Tenant</span>
-                      <span className="text-slate-800 text-xs font-semibold leading-5 font-mono" title={sessionData.tenantId || undefined}>
-                        {sessionData.tenantId ? (sessionData.tenantId.length > 20 ? `${sessionData.tenantId.slice(0, 8)}…${sessionData.tenantId.slice(-4)}` : sessionData.tenantId) : "—"}
-                      </span>
+                      <span className="text-slate-800 text-xs font-semibold leading-5" title={sessionData.tenantId || undefined}>{tenantName}</span>
                     </div>
                     <div className="py-2.5 flex justify-between items-center">
                       <span className="text-slate-600 text-xs leading-5">Brands</span>
@@ -3694,223 +3010,6 @@ export default function DashboardsPage() {
           </div>
 
         </main>
-
-        {/* Live Service Management Modal */}
-        {selectedService && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-
-              {/* Modal Header */}
-              <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                    <span className={`size-2.5 rounded-full ${selectedService.active ? "bg-emerald-500 animate-pulse" : "bg-rose-500"}`}></span>
-                    Manage: {selectedService.name}
-                  </h2>
-                  <p className="text-xs text-slate-500 font-mono mt-0.5">
-                    Microservice Port: {selectedServicePort[selectedService.id]} · Status: {selectedService.active ? "ONLINE" : "OFFLINE"}
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    setSelectedService(null);
-                    setApiResponse(null);
-                    setSelectedEndpoint("");
-                  }}
-                  className="text-slate-400 hover:text-slate-600 rounded-lg p-1.5 hover:bg-slate-100 transition"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-
-              {/* Modal Body */}
-              <div className="flex-1 p-6 overflow-y-auto space-y-5">
-
-                {/* Endpoint Template Selector */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Select API Endpoint Template</label>
-                  {(endpointTemplates[selectedService.id]?.length ?? 0) === 0 && (
-                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-2 mb-2 leading-relaxed">
-                      No templates for this card. It is a view onto{" "}
-                      <span className="font-mono">port {selectedServicePort[selectedService.id]}</span> rather than a
-                      service of its own, and the domain it is named after has no endpoints on the platform. The health
-                      check below is real; anything else needs a path you supply.
-                    </p>
-                  )}
-                  <select
-                    value={selectedEndpoint}
-                    onChange={(e) => {
-                      const idx = e.target.value === "" ? -1 : parseInt(e.target.value);
-                      setSelectedEndpoint(e.target.value);
-                      if (idx >= 0) {
-                        const template = endpointTemplates[selectedService.id]?.[idx];
-                        if (template) {
-                          setRequestMethod(template.method);
-                          setRequestPath(template.path);
-                          setRequestHeaders(JSON.stringify(template.headers, null, 2));
-                          setRequestBody(template.body ? JSON.stringify(template.body, null, 2) : "");
-                        }
-                      } else {
-                        setRequestMethod("GET");
-                        setRequestPath("/health");
-                        setRequestHeaders(`{\n  "X-Tenant-ID": "${portalTenantId()}"\n}`);
-                        setRequestBody("");
-                      }
-                    }}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 font-sans"
-                  >
-                    <option value="">-- Custom Endpoint / Health Check --</option>
-                    {endpointTemplates[selectedService.id]?.map((tmpl, idx) => (
-                      <option key={idx} value={idx}>{tmpl.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Method & Path inputs */}
-                <div className="flex gap-3">
-                  <div className="w-24">
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Method</label>
-                    <select
-                      value={requestMethod}
-                      onChange={(e) => setRequestMethod(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white focus:outline-none text-slate-700 font-bold font-mono"
-                    >
-                      <option value="GET">GET</option>
-                      <option value="POST">POST</option>
-                      <option value="PUT">PUT</option>
-                      <option value="DELETE">DELETE</option>
-                    </select>
-                  </div>
-                  <div className="flex-1">
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Path</label>
-                    <input
-                      type="text"
-                      value={requestPath}
-                      onChange={(e) => setRequestPath(e.target.value)}
-                      placeholder="/health"
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-700 font-mono"
-                    />
-                  </div>
-                </div>
-
-                {/* Headers Editor */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Headers (JSON)</label>
-                  <textarea
-                    value={requestHeaders}
-                    onChange={(e) => setRequestHeaders(e.target.value)}
-                    rows={3}
-                    placeholder='{ "X-Tenant-ID": "uuid" }'
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none font-mono text-slate-700"
-                  />
-                </div>
-
-                {/* Body Editor (only for writing methods) */}
-                {(requestMethod === "POST" || requestMethod === "PUT") && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Request Body (JSON)</label>
-                    <textarea
-                      value={requestBody}
-                      onChange={(e) => setRequestBody(e.target.value)}
-                      rows={5}
-                      placeholder="{}"
-                      className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none font-mono text-slate-700"
-                    />
-                  </div>
-                )}
-
-                {/* API Response Console */}
-                {apiResponse && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">API Response Console</label>
-                    <div className={`p-4 rounded-xl font-mono text-xs overflow-x-auto max-h-60 border ${apiResponse.ok ? "bg-slate-900 border-slate-800 text-emerald-400" : "bg-rose-950/20 border-rose-900/30 text-rose-300"
-                      }`}>
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
-                        <span className="font-bold">STATUS: {apiResponse.status} {apiResponse.ok ? "OK" : "ERROR"}</span>
-                        <span className="text-[10px] text-slate-500">Universal API Proxy Active</span>
-                      </div>
-                      <pre>{JSON.stringify(apiResponse.data, null, 2)}</pre>
-                    </div>
-                  </div>
-                )}
-
-              </div>
-
-              {/* Modal Footer */}
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
-                <button
-                  onClick={() => {
-                    setSelectedService(null);
-                    setApiResponse(null);
-                    setSelectedEndpoint("");
-                  }}
-                  className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 transition font-bold"
-                >
-                  Close
-                </button>
-                <button
-                  onClick={async () => {
-                    setApiLoading(true);
-                    setApiResponse(null);
-                    try {
-                      let parsedHeaders = {};
-                      if (requestHeaders.trim()) {
-                        parsedHeaders = JSON.parse(requestHeaders);
-                      }
-                      let parsedBody = null;
-                      if (requestBody.trim() && (requestMethod === "POST" || requestMethod === "PUT")) {
-                        parsedBody = JSON.parse(requestBody);
-                      }
-
-                      let port = selectedServicePort[selectedService.id];
-                      if (requestPath.startsWith("/api/v1/auth/") || requestPath.startsWith("/v1/tenants") || requestPath.startsWith("/v1/sessions")) {
-                        port = 8080;
-                      }
-
-                      const res = await fetch("/api/proxy", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          port,
-                          method: requestMethod,
-                          path: requestPath,
-                          headers: parsedHeaders,
-                          body: parsedBody
-                        })
-                      });
-
-                      try {
-                        setApiResponse(await readProxyEnvelope(res));
-                      } catch {
-                        setApiResponse({ status: res.status, ok: false, data: "Failed to communicate with proxy service." });
-                      }
-                    } catch (err) {
-                      setApiResponse({ status: 400, ok: false, data: "JSON Parsing Error: " + String(err) });
-                    } finally {
-                      setApiLoading(false);
-                    }
-                  }}
-                  disabled={apiLoading}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-sm transition shadow flex items-center gap-2"
-                >
-                  {apiLoading ? (
-                    <>
-                      <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                      </svg>
-                      Executing...
-                    </>
-                  ) : (
-                    "Execute API Call"
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* New User Invite Modal */}
         {isInviteModalOpen && (
@@ -4076,13 +3175,11 @@ export default function DashboardsPage() {
   );
 }
 
-// Config mappings for BSS cockpit API client
 /**
  * Card id to the port of the service actually behind it.
  *
  * Several cards are views onto one service — rt-charging and rating-engine are
- * both rating-charging (8085); esim, IoT and numbering are all
- * order-management-provisioning (8083). The health probe de-duplicates on this,
+ * both rating-charging (8085). The health probe de-duplicates on this,
  * so those cards share one service's status instead of being counted separately.
  */
 const SERVICE_ID_TO_PORT: Record<string, number> = {
@@ -4093,449 +3190,11 @@ const SERVICE_ID_TO_PORT: Record<string, number> = {
   "payments-collections": 8096,
   "partner-settlement": 8086,
   "cust-lifecycle": 8081,
-  "notifications-campaigns": 8097,
   "esim-sim-mgmt": 8083,
-  "iot-connectivity": 8083,
-  "number-inventory": 8083,
   "taxation-regulatory": 8089,
   "compliance-kyc": 8091,
   "evidence-ledger": 8093,
-  "ai-gov-controls": 8098,
   "analytics-reporting": 8098,
   "mediation-usage": 8094,
   "api-gateway": 8097,
-};
-
-const selectedServicePort: Record<string, number> = {
-  "prod-catalog": 8082,
-  "rt-charging": 8085,
-  "rating-engine": 8085,
-  "billing-invoice": 8092,
-  "payments-collections": 8096,
-  "partner-settlement": 8086,
-  "cust-lifecycle": 8081,
-  "notifications-campaigns": 8097,
-  "esim-sim-mgmt": 8083,
-  "iot-connectivity": 8083,
-  "number-inventory": 8083,
-  "taxation-regulatory": 8089,
-  "compliance-kyc": 8091,
-  "evidence-ledger": 8093,
-  "ai-gov-controls": 8098,
-  "analytics-reporting": 8098,
-  "mediation-usage": 8094,
-  "api-gateway": 8097,
-};
-
-interface EndpointTemplate {
-  label: string;
-  method: string;
-  path: string;
-  headers: Record<string, string>;
-  body: any;
-}
-
-const endpointTemplates: Record<string, EndpointTemplate[]> = {
-  "prod-catalog": [
-    {
-      label: "Step 3a: Create Product Specification (POST /v1/products)",
-      method: "POST",
-      path: "/v1/products",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        product_name: "Premium 5G Unlimited Plan",
-        product_type: "DATA",
-        charging_model: "RECURRING",
-        charge_structure: "FLAT",
-        currency_code: "USD",
-        tax_category: "TELECOM",
-        country_code: "US",
-        jurisdiction_code: "US-NY"
-      }
-    },
-    {
-      label: "Step 3b: Create Commercial Offer (POST /v1/offers)",
-      method: "POST",
-      path: "/v1/offers",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        product_id: "prod-1234",
-        offer_name: "Promo Offer June 2026",
-        description: "Discounted monthly recurring plan",
-        country_code: "US",
-        jurisdiction_code: "US-NY",
-        validity_days: 30
-      }
-    },
-    {
-      label: "Step 3c: Associate Price Rule (POST /v1/price-rules)",
-      method: "POST",
-      path: "/v1/price-rules",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        product_id: "prod-1234",
-        offer_id: "offer-1234",
-        country_code: "US",
-        jurisdiction_code: "US-NY",
-        amount_minor_units: 4500,
-        currency_code: "USD",
-        charge_structure: "FLAT",
-        billing_period: "MONTHLY",
-        rounding_policy_id: "ROUND_HALF_UP"
-      }
-    }
-  ],
-  "rt-charging": [
-    {
-      label: "Prepaid: Reserve Balance (POST /v1/prepaid/reserve)",
-      method: "POST",
-      path: "/v1/prepaid/reserve",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        subscriber_id: "sub-0987",
-        idempotency_key: "reserve-demo-0001",
-        currency_code: "GBP",
-        amount: 500
-      }
-    }
-  ],
-  "rating-engine": [
-    {
-      label: "Postpaid: Rate a Usage Record (POST /v1/postpaid/rate)",
-      method: "POST",
-      path: "/v1/postpaid/rate",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        subscriber_id: "sub-0987",
-        account_id: "acc-1234",
-        currency_code: "GBP",
-        usage_type: "DATA",
-        quantity: "1024",
-        quantity_unit: "BYTES",
-        usage_occurred_at: "2026-08-20T10:00:00Z"
-      }
-    }
-  ],
-  "billing-invoice": [
-    {
-      label: "Step 8: Create Draft Invoice (POST /v1/invoices)",
-      method: "POST",
-      path: "/v1/invoices",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        account_id: "acc-1234",
-        billing_period: "2026-06",
-        amount_minor_units: 4500,
-        currency_code: "USD"
-      }
-    },
-    {
-      label: "Open a Bill Cycle (POST /v1/bill-cycles)",
-      method: "POST",
-      path: "/v1/bill-cycles",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        account_id: "acc-1234",
-        customer_id: "cust-5678",
-        cycle_type: "MONTHLY",
-        jurisdiction_code: "GB",
-        cycle_start_at: "2026-08-01T00:00:00Z",
-        cycle_end_at: "2026-08-31T23:59:59Z"
-      }
-    }
-  ],
-  "payments-collections": [
-    {
-      label: "Step 9: Create Payment Intent (POST /v1/payment-intents)",
-      method: "POST",
-      path: "/v1/payment-intents",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        amount_minor_units: 4500,
-        currency: "USD",
-        payment_method_token: "tok_visa_4242",
-        account_id: "acc-1234"
-      }
-    }
-  ],
-  "partner-settlement": [
-    {
-      label: "Open a Settlement Run (POST /v1/settlement-runs)",
-      method: "POST",
-      path: "/v1/settlement-runs",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        partner_id: "00000000-0000-0000-0000-000000000001",
-        partner_name: "Helios Net",
-        currency_code: "GBP",
-        period_start: "2026-08-01T00:00:00Z",
-        period_end: "2026-08-31T23:59:59Z",
-        created_by: "console"
-      }
-    }
-  ],
-  "cust-lifecycle": [
-    {
-      // This card is customer-account (8081). POST /v1/sessions lives on
-      // identity-tenancy (8080), so the original template was pointed at a
-      // service that does not serve it — a 404 that read as the login being
-      // broken. Replaced with this service's own create-customer route.
-      label: "Create a Customer (POST /v1/customers)",
-      method: "POST",
-      path: "/v1/customers",
-      headers: {
-        "X-Tenant-ID": portalTenantId(),
-        // Brand is per-tenant; left as a placeholder the operator replaces.
-        "X-Brand-ID": "<brand-id>"
-      },
-      // party_id and customer_type are the two the handler rejects without.
-      // A customer is created against an existing party, so run the party
-      // template below first and paste its id here.
-      body: {
-        party_id: "<party-id from POST /v1/parties>",
-        customer_type: "INDIVIDUAL",
-        segment: "CONSUMER"
-      }
-    },
-    {
-      label: "Step 2a: Create Party Profile (POST /v1/parties)",
-      method: "POST",
-      path: "/v1/parties",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        party_type: "INDIVIDUAL",
-        pii_token: "f2220099-0000-4000-8000-000000000099",
-        data_residency_region: "us-east-1",
-        jurisdiction_code: "US-CA"
-      }
-    },
-    {
-      label: "Step 2b: Create Customer Profile (POST /v1/customers)",
-      method: "POST",
-      path: "/v1/customers",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        party_id: "party-5678",
-        customer_type: "RETAIL",
-        status: "ACTIVE"
-      }
-    },
-    {
-      label: "Step 2c: Create Billing Account (POST /v1/accounts)",
-      method: "POST",
-      path: "/v1/accounts",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        customer_id: "cust-1234",
-        account_number: "ACC-54321",
-        account_type: "RETAIL",
-        currency_code: "USD",
-        credit_limit_minor_units: 100000,
-        credit_limit_currency_code: "USD"
-      }
-    }
-  ],
-  // No campaigns/notifications service exists among the 19 — this card is an
-  // alias onto integration-ecosystem. The template posted to /v1/campaigns/send,
-  // which nothing registers. Left empty so the picker offers only the health
-  // check and a custom request, rather than a call that always 404s.
-  "notifications-campaigns": [],
-  "esim-sim-mgmt": [
-    {
-      label: "Step 4: Place Product Order (POST /v1/orders)",
-      method: "POST",
-      path: "/v1/orders",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        customer_id: "cust-1234",
-        account_id: "acc-1234",
-        order_type: "NEW_SERVICE",
-        catalog_version_id: "CATALOG-2026-Q2",
-        currency_code: "USD",
-        country_code: "US",
-        jurisdiction_code: "US-CA"
-      }
-    },
-    {
-      label: "Step 5a: Provision eSIM Profile (POST /v1/provisioning)",
-      method: "POST",
-      path: "/v1/provisioning",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        order_id: "order-1234",
-        customer_id: "cust-1234",
-        account_id: "acc-1234",
-        product_id: "prod-1234",
-        service_type: "MOBILE_DATA",
-        jurisdiction_code: "US-CA"
-      }
-    },
-    {
-      label: "Step 5b: Register SIM (POST /v1/sims)",
-      method: "POST",
-      path: "/v1/sims",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        iccid: "8904903200000888990",
-        imsi: "310410123456789",
-        status: "INVENTORY"
-      }
-    },
-    {
-      label: "Step 5c: Activate SIM Profile (PATCH /v1/sims/{id})",
-      method: "PATCH",
-      path: "/v1/sims/8904903200000888990",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        action: "ACTIVATE"
-      }
-    }
-  ],
-  // No IoT service exists among the 19 — this card is an alias onto
-  // order-management-provisioning. /v1/iot/devices is registered nowhere. The
-  // nearest real capability is SIM provisioning, which the eSIM card above
-  // already covers, so nothing is duplicated here.
-  "iot-connectivity": [],
-  // No numbering/inventory service exists among the 19 — another
-  // order-management-provisioning alias. Nothing registers /v1/numbers/reserve,
-  // and there is no MSISDN reservation route to point at instead.
-  "number-inventory": [],
-  "taxation-regulatory": [
-    {
-      label: "Step 7a: Create Jurisdiction Policy (POST /v1/jurisdiction-policies)",
-      method: "POST",
-      path: "/v1/jurisdiction-policies",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        jurisdiction_code: "US-NY",
-        tax_rate: 0.0875,
-        status: "ACTIVE"
-      }
-    },
-    {
-      label: "Step 7b: Request Tax Decision (POST /v1/tax-decisions)",
-      method: "POST",
-      path: "/v1/tax-decisions",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        amount_minor_units: 5000,
-        tax_category: "TELECOM",
-        country_code: "US",
-        jurisdiction_code: "US-NY"
-      }
-    }
-  ],
-  "compliance-kyc": [
-    {
-      label: "Step 6a: Start KYC Verification (POST /v1/kyc/cases)",
-      method: "POST",
-      path: "/v1/kyc/cases",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        customer_id: "cust-1234",
-        document_type: "PASSPORT",
-        document_number: "US1234567"
-      }
-    },
-    {
-      // There is no /submit sub-route, and the id was hardcoded to a seed case.
-      // A KYC case is advanced with PATCH on the case itself.
-      label: "Step 6b: Advance a KYC Case (PATCH /v1/kyc/cases/{id})",
-      method: "PATCH",
-      path: "/v1/kyc/cases/<case-id from POST /v1/kyc/cases>",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: {
-        verification_status: "SUBMITTED"
-      }
-    }
-  ],
-  "evidence-ledger": [
-    {
-      label: "Step 10: Verify Audit/Evidence Chain (GET /v1/evidence/verify)",
-      method: "GET",
-      path: "/v1/evidence/verify",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: null
-    },
-    {
-      label: "Append Auditing Log Evidence (POST /v1/evidence)",
-      method: "POST",
-      path: "/v1/evidence",
-      headers: {},
-      body: {
-        subject_id: "<subject-id>", // sample payload - replace before sending
-        action: "BILL_CYCLE_COMPLETE",
-        payload_hash: "8f7d9a1b6c0e3a5f4d2c8b7a69f0e1d2c3b4a5d6e7f8",
-        signed_by: "billing-invoice-service"
-      }
-    }
-  ],
-  // No AI-governance service exists among the 19 — this card is an alias onto
-  // reporting-regulatory, and /v1/ai/controls is registered nowhere. AI
-  // boundaries are enforced inside fraud-risk and revenue-assurance (rules
-  // score and flag; a human makes every terminal call), not exposed as a
-  // control-plane endpoint, so there is nothing to point this at.
-  "ai-gov-controls": [],
-  "analytics-reporting": [
-    {
-      // /v1/reports/revenue does not exist. What reporting-regulatory actually
-      // serves is the signed regulatory export register, which is the real
-      // reporting surface on this port.
-      label: "List Regulatory Exports (GET /v1/exports)",
-      method: "GET",
-      path: "/v1/exports?limit=20",
-      headers: {
-        "X-Tenant-ID": portalTenantId(),
-        // reporting-regulatory is the one tenant-brand-idem service: it needs a
-        // brand on every call, not just a tenant.
-        "X-Brand-ID": "<brand-id>"
-      },
-      body: null
-    }
-  ],
-  "mediation-usage": [
-    {
-      label: "Ingest a Usage Batch (POST /v1/usage/ingest)",
-      method: "POST",
-      path: "/v1/usage/ingest",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      // The service takes a batch envelope, not a bare CDR: event_id and
-      // network_element identify the submission, and events[] carries the
-      // records. usage_type and unit are closed sets — see dto.RawEvent.
-      body: {
-        event_id: "00000000-0000-4000-8000-000000000001",
-        network_element: "MSC-LON-01",
-        occurred_at: "2026-08-20T10:00:00Z",
-        events: [
-          {
-            subscriber_id: "sub-0987",
-            usage_type: "VOICE",
-            quantity: 120,
-            unit: "SECONDS",
-            start_at: "2026-08-20T09:58:00Z",
-            end_at: "2026-08-20T10:00:00Z"
-          }
-        ]
-      }
-    }
-  ],
-  "api-gateway": [
-    {
-      // The label already said "webhook subscriptions" while the path asked for
-      // developer keys, which nothing registers. /v1/hub is the real webhook
-      // subscription register on integration-ecosystem.
-      label: "List Webhook Subscriptions (GET /v1/hub)",
-      method: "GET",
-      path: "/v1/hub",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: null
-    },
-    {
-      label: "List Registered Connectors (GET /v1/connectors)",
-      method: "GET",
-      path: "/v1/connectors",
-      headers: { "X-Tenant-ID": portalTenantId() },
-      body: null
-    }
-  ]
 };
