@@ -1,299 +1,233 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { US, GB, SG, AE } from "country-flag-icons/react/3x2";
+import {
+  BadgeCheck,
+  Box,
+  Cloud,
+  CloudUpload,
+  Globe,
+  Layers,
+  Share2,
+  Shield,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 
-type JurisdictionKey = "US" | "UK" | "SG" | "AE";
+const heroHighlights = [
+  {
+    icon: "/image/Home1/launch-signal.svg",
+    alt: "Launch & scale faster",
+    label: "Launch & scale faster",
+  },
+  {
+    icon: "/image/Home1/monetize-layers.svg",
+    alt: "Monetize every subscriber",
+    label: "Monetize every subscriber",
+  },
+  {
+    icon: "/image/Home1/governance-chart.svg",
+    alt: "Operate with governance & control",
+    label: "Operate with governance & control",
+  },
+];
 
-interface JurisdictionData {
-  taxEngine: string;
-  compliance: string;
-  currency: string;
-  paymentRails: string;
-  invoiceFormat: string;
-}
+const platformHighlights = [
+  { label: "18 Platform Domains", icon: Box },
+  { label: "MVNOs • MVNAs • MNOs • MVNEs", icon: Users },
+  { label: "Global by Design", icon: Globe },
+  { label: "Cloud • Private • Hybrid", icon: Cloud },
+];
 
-const jurisdictionPacks: Record<JurisdictionKey, JurisdictionData> = {
-  US: {
-    taxEngine: "SureTax / CereTax / State & Local Telecom Tax",
-    compliance: "FCC / USF / E-911 / State PUC Logic",
-    currency: "USD",
-    paymentRails: "Card, ACH, Bank Transfer, Wire",
-    invoiceFormat: "US Telecom Tax Invoice",
-  },
-  UK: {
-    taxEngine: "HMRC VAT Engine / Reverse-Charge Logic",
-    compliance: "Ofcom / HMRC VAT / UK GDPR / Metering & Billing Rules",
-    currency: "GBP",
-    paymentRails: "Card, Bacs, Faster Payments, Direct Debit, CHAPS",
-    invoiceFormat: "UK VAT Invoice / Telecom Service Invoice",
-  },
-  SG: {
-    taxEngine: "IRAS GST Engine / GST InvoiceNow-ready",
-    compliance: "IMDA / GST / PDPA / Telecom Competition Code",
-    currency: "SGD",
-    paymentRails: "Card, FAST, PayNow, GIRO, Bank Transfer",
-    invoiceFormat: "Singapore GST Tax Invoice / InvoiceNow",
-  },
-  AE: {
-    taxEngine: "FTA VAT Engine / UAE VAT Logic",
-    compliance: "TDRA / FTA VAT / Corporate Tax Readiness",
-    currency: "AED",
-    paymentRails: "Card, Bank Transfer, Direct Debit",
-    invoiceFormat: "UAE VAT Tax Invoice",
-  },
-};
+const trustPillars = [
+  { line1: "Security &", line2: "Data Protection", icon: ShieldCheck },
+  { line1: "Multi-Tenant", line2: "Isolation", icon: Layers },
+  { line1: "Regulatory", line2: "Compliance", icon: Shield },
+  { line1: "Audit-Ready", line2: "& Traceable", icon: BadgeCheck },
+  { line1: "Resilient &", line2: "Highly Available", icon: CloudUpload },
+  { line1: "Open &", line2: "Interoperable", icon: Share2 },
+];
 
 export default function HomePage() {
-  const [selectedTab, setSelectedTab] = useState<JurisdictionKey>("US");
-
-  const currentPack = jurisdictionPacks[selectedTab];
-
-  const FlagComponents: Record<JurisdictionKey, React.ComponentType<{ className?: string; title?: string }>> = {
-    US: US,
-    UK: GB,
-    SG: SG,
-    AE: AE,
-  };
-
   return (
-    <main className="w-full min-h-screen overflow-x-hidden bg-gradient-to-br from-gray-50 via-blue-50 to-lime-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">
-      <section className="relative w-full overflow-hidden">
+    <div className="w-full overflow-x-hidden font-['Inter',sans-serif]">
+      {/* Hero Banner */}
+      <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#06244F] via-[#0A3E82] to-[#1262B5]">
+        {/* Desktop Full-Bleed Hero Artwork (globe + Operator Console laptop + Integrated Platform bar) */}
+        <img
+          src="/image/Home1/zoiko%20nex%20hero%20section.png"
+          alt="ZoikoNex Operator Console and Integrated Platform across 18 telecom domains"
+          className="hidden lg:block w-full h-[600px] xl:h-[680px] 2xl:h-[736px] object-cover object-right select-none"
+        />
 
-        {/* Background Glow */}
-        <div className="absolute right-[-300px] top-[-250px] h-[700px] w-[700px] rounded-full bg-sky-500/5 blur-3xl pointer-events-none" />
+        {/* Desktop left-to-right readability gradient overlay */}
+        <div
+          aria-hidden="true"
+          className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#031838]/65 via-[#031838]/30 via-[34%] to-transparent to-[52%] pointer-events-none"
+        />
 
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-24">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-8 items-center">
-
-            {/* Left Content */}
-            <div className="w-full">
-              <div className="flex flex-wrap items-center gap-3 mb-6 md:mb-8">
-                <span className="text-sky-600 text-xs font-bold uppercase tracking-widest ">
-                  GTMI PLATFORM
+        {/* Hero Text Content */}
+        <div className="relative lg:absolute lg:inset-0 z-10 flex items-center">
+          <div className="w-full mx-auto max-w-[1320px] px-5 sm:px-7 pt-12 pb-6 lg:py-0">
+            <div className="max-w-[600px] lg:max-w-[500px] xl:max-w-[580px] 2xl:max-w-[640px] flex flex-col items-start gap-4">
+              {/* Eyebrow */}
+              <div className="flex flex-wrap items-center gap-3.5 pt-px pb-0.5">
+                <span className="text-[#C2DDF8] text-[11px] sm:text-xs font-extrabold uppercase tracking-wider">
+                  ZOIKONEX &nbsp;|&nbsp; GOVERNED TELECOM MONETIZATION
                 </span>
-                <div className="hidden sm:block w-px h-4 bg-slate-300" />
-                <span className="text-slate-500 dark:text-slate-400 text-xs">
-                  Governed Telecom Monetization Infrastructure
-                </span>
+                <span className="h-[3px] w-14 rounded-full bg-[#78C828] shrink-0" />
               </div>
 
-              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-4xl xl:text-5xl font-extrabold leading-tight text-gray-900 dark:text-white">
-                The{" "}
-                <span className="text-sky-600">Infrastructure Layer</span>
+              {/* Headline */}
+              <h1 className="text-4xl sm:text-5xl lg:text-[46px] xl:text-[56px] 2xl:text-[60px] font-extrabold leading-[1.03] tracking-[-0.02em] text-white [text-shadow:0px_2px_20px_rgba(3,24,56,0.35)]">
+                The Infrastructure
                 <br />
-                for Telecom Monetization
+                Behind Modern{" "}
+                <span className="text-lime-300">
+                  Telecom
+                  <br />
+                  Operations.
+                </span>
               </h1>
 
-              <p className="mt-4 md:mt-6 text-base sm:text-lg leading-relaxed text-slate-600 dark:text-slate-300 max-w-xl">
-                Run telecom like infrastructure — not software. ZoikoNex
-                unifies charging, billing, tax, payments, and compliance
-                across every jurisdiction in real time.
+              {/* Subtitle */}
+              <p className="max-w-[490px] pt-1 text-sm sm:text-base font-normal leading-7 text-[#E2ECF7]">
+                One governed OSS/BSS platform connecting subscriber operations,
+                provisioning, charging, billing, payments, and financial control
+                across operators and markets.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-3 mt-6 md:mt-8">
-                <Link
-                  href="/request-a-demo"
-                  className="inline-block text-center px-6 md:px-8 py-3.5 md:py-4 bg-sky-600 text-white rounded-xl font-semibold shadow-lg shadow-sky-600/20 hover:bg-sky-700 transition duration-200"
-                >
-                  Request a Demo →
-                </Link>
-                <Link href="/platform-architecture">
-                  <button className="px-6 md:px-8 py-3.5 md:py-4 bg-white dark:bg-gray-800 border border-slate-300 dark:border-gray-700 rounded-xl font-semibold text-gray-900 dark:text-white hover:bg-slate-50 dark:hover:bg-gray-700 transition duration-200">
-                    View Platform Architecture
-                  </button>
-                </Link>
-              </div>
-
-              {/* Features */}
-              <div className="flex flex-wrap gap-x-4 gap-y-2.5 mt-8">
-                {[
-                  "TM Forum Aligned",
-                  "GSMA eSIM Ready",
-                  "Evidence-Ledger Architecture",
-                  "Multi-Jurisdiction by Design",
-                  "Shared, Dedicated & Sovereign",
-                ].map((item) => (
+              {/* 3 Feature Highlights */}
+              <div className="flex flex-wrap items-center gap-x-5 xl:gap-x-6 gap-y-3 pt-2">
+                {heroHighlights.map((item) => (
                   <div
-                    key={item}
-                    className="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs sm:text-sm font-medium"
+                    key={item.label}
+                    className="flex items-center gap-2.5 max-w-[192px]"
                   >
-                    <span className="w-2 h-2 rounded-full bg-lime-500 shrink-0" />
-                    <span>{item}</span>
+                    <img
+                      src={item.icon}
+                      alt={item.alt}
+                      width={24}
+                      height={24}
+                      className="h-6 w-6 shrink-0 object-contain"
+                    />
+                    <span className="text-xs font-bold leading-4 text-[#EAF3FE]">
+                      {item.label}
+                    </span>
                   </div>
                 ))}
               </div>
+
+              {/* CTA Buttons */}
+              <div className="flex flex-wrap items-center gap-3.5 pt-3.5">
+                <Link
+                  href="/request-a-demo"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm sm:text-base font-bold text-[#0F437C] shadow-[0px_14px_30px_-12px_rgba(0,0,0,0.40)] transition hover:bg-[#F3F8FE] active:scale-[0.99]"
+                >
+                  <span>Request a Demo</span>
+                  <img
+                    src="/image/Home1/arrow-right.svg"
+                    alt=""
+                    aria-hidden="true"
+                    width={16}
+                    height={16}
+                    className="h-4 w-4 shrink-0"
+                  />
+                </Link>
+
+                <Link
+                  href="/platform"
+                  className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-white/10 px-6 py-3.5 text-sm sm:text-base font-bold text-white ring-1 ring-inset ring-white/55 backdrop-blur-sm transition hover:bg-white/20 active:scale-[0.99]"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white shrink-0">
+                    <img
+                      src="/image/Home1/play-icon.svg"
+                      alt=""
+                      aria-hidden="true"
+                      width={12}
+                      height={12}
+                      className="h-3 w-3 shrink-0"
+                    />
+                  </span>
+                  <span>Explore the Platform</span>
+                </Link>
+              </div>
             </div>
+          </div>
+        </div>
 
-            {/* Right Side Showcase */}
-            <div className="relative w-full flex justify-center lg:justify-end mt-10 lg:mt-0 px-2 sm:px-6 lg:px-0">
+        {/* Mobile / Tablet Hero Artwork (stacked below text so it stays unobstructed) */}
+        <div className="relative lg:hidden w-full">
+          <img
+            src="/image/Home1/zoiko%20nex%20hero%20section.png"
+            alt="ZoikoNex Operator Console and Integrated Platform across 18 telecom domains"
+            className="w-full h-auto object-cover object-right"
+          />
+        </div>
+      </section>
 
-              {/* Active Packs Card - Safe on tablet viewports */}
-              <div className="absolute right-[-10px] xl:right-[-35px] top-[-100px] z-20 bg-[#1C1C2E] rounded-[20px] px-4 py-4 w-[200px] shadow-2xl hidden md:block">
-                <p className="text-[10px] uppercase tracking-[2px] text-white/50 mb-3">
-                  ACTIVE PACKS
-                </p>
-                <div className="space-y-2.5 text-xs text-white">
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-lime-500" />
-                    <span>US — SureTax + FCC</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                    <span>UAE — VAT + TRA</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-lime-400" />
-                    <span>UK — Ofcom + HMRC</span>
-                  </div>
+      {/* Key Platform Highlights Strip */}
+      <section className="w-full bg-white py-5 sm:py-6">
+        <div className="mx-auto max-w-[1220px] px-5 sm:px-7">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-center lg:justify-between gap-4 sm:gap-5">
+            {platformHighlights.map((item, idx) => {
+              const Icon = item.icon;
+              const isLast = idx === platformHighlights.length - 1;
+              return (
+                <div
+                  key={item.label}
+                  className={`flex items-center justify-center lg:justify-start gap-3 ${
+                    !isLast ? "lg:pr-8 lg:border-r lg:border-[#E3E8EF]" : ""
+                  }`}
+                >
+                  <Icon
+                    className="h-6 w-6 sm:h-7 sm:w-7 text-[#4E8A18] shrink-0"
+                    strokeWidth={1.9}
+                  />
+                  <span className="text-sm sm:text-base font-extrabold text-[#16345C]">
+                    {item.label}
+                  </span>
                 </div>
-              </div>
-
-              {/* Main Pack Card */}
-              <div className="relative w-full max-w-[544px] bg-white/70 backdrop-blur-md border border-white/95 rounded-3xl p-4 sm:p-6 md:p-7 shadow-[0px_8px_20px_0px_rgba(0,0,0,0.06),0px_24px_60px_0px_rgba(0,0,0,0.12)]">
-
-                {/* Heading Block */}
-                <div className="flex items-center justify-between mb-5">
-                  <h4 className="text-xs font-semibold text-slate-600 tracking-wider">
-                    Jurisdiction Pack Selector
-                  </h4>
-                  <div className="px-2.5 py-1 bg-lime-50 text-lime-700 rounded-full flex items-center gap-1.5 text-xs font-semibold">
-                    <span className="w-1.5 h-1.5 bg-lime-500 rounded-full" />
-                    Live
-                  </div>
-                </div>
-
-                {/* Country Buttons Switchers - Completely Fluid/Responsive One-Line Layout */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 max-w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden whitespace-nowrap snap-x sm:flex-wrap sm:overflow-visible">
-                  {[
-                    { id: "US", label: "United States" },
-                    { id: "UK", label: "United Kingdom" },
-                    { id: "SG", label: "Singapore" },
-                    { id: "AE", label: "UAE" },
-                  ].map((tab) => {
-                    const isActive = selectedTab === tab.id;
-                    const FlagComponent = FlagComponents[tab.id as JurisdictionKey];
-                    return (
-                      <button
-                        key={tab.id}
-                        onMouseEnter={() => setSelectedTab(tab.id as JurisdictionKey)}
-                        onClick={() => setSelectedTab(tab.id as JurisdictionKey)}
-                        className={`h-8 px-3 rounded-lg text-xs font-semibold transition-all duration-200 flex items-center gap-2 shrink-0 snap-start ${isActive
-                            ? "bg-sky-600 text-white shadow-md shadow-sky-600/10 border border-sky-600"
-                            : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                          }`}
-                      >
-                        {FlagComponent && (
-                          <FlagComponent
-                            title={tab.label}
-                            className="w-4 h-auto shadow-sm rounded-xs shrink-0"
-                          />
-                        )}
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Rows Display Block - Responsive Fluid Height and Wrapping Strategy */}
-                <div className="space-y-3 mt-4">
-                  {[
-                    { label: "Tax Engine", value: currentPack.taxEngine, isSky: true },
-                    { label: "Compliance", value: currentPack.compliance, isSky: false },
-                    { label: "Currency", value: currentPack.currency, isLime: true },
-                    { label: "Payment Rails", value: currentPack.paymentRails, isSky: false },
-                    { label: "Invoice Format", value: currentPack.invoiceFormat, isSky: true },
-                  ].map((row, idx) => (
-                    <div
-                      key={idx}
-                      className="py-2.5 rounded-lg bg-slate-100/80 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4 transition-all duration-300 min-h-[40px]"
-                    >
-                      <span className="text-xs font-medium text-slate-500 shrink-0">
-                        {row.label}
-                      </span>
-                      <span
-                        className={`text-xs font-medium text-left sm:text-right font-['DM_Mono'] break-words tracking-tight max-w-full sm:max-w-[70%] ${row.isSky
-                            ? "text-sky-600"
-                            : row.isLime
-                              ? "text-lime-700"
-                              : "text-gray-900"
-                          }`}
-                      >
-                        {row.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Bottom Domains Card */}
-              <div className="absolute -left-4 xl:-left-6 -bottom-10 bg-white border border-slate-100 rounded-[20px] shadow-xl px-5 py-3.5 hidden md:block">
-                <h3 className="text-2xl font-extrabold tracking-tight leading-none">
-                  <span className="text-sky-600">18</span>{" "}
-                  <span className="text-[#1C1C2E]">Domains</span>
-                </h3>
-                <p className="text-xs font-medium text-slate-400 mt-1.5">
-                  Unified on one platform
-                </p>
-              </div>
-
-            </div>
-
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Trust Badges - Handles Endless Dimensions Seamlessly */}
-      <section className="w-full bg-white dark:bg-gray-900 border-y border-slate-200 dark:border-gray-700">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-start lg:justify-center gap-6 py-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="w-7 h-7 rounded opacity-60 bg-gray-900 dark:bg-gray-700 flex items-center justify-center text-white text-[9px] font-extrabold">
-                TM
-              </div>
-              <span className="text-xs font-semibold text-slate-500 dark:text-gray-300">
-                TM Forum Aligned
-              </span>
+      {/* Built for Global Telecom Trust Bar */}
+      <section className="w-full bg-gradient-to-r from-[#071D3D] via-[#0E365B] to-[#0B4F5C]">
+        <div className="mx-auto max-w-[1320px] px-5 sm:px-7 py-6 sm:py-7">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-7">
+            <div className="shrink-0 lg:pr-6 lg:border-r-[3px] lg:border-[#78C828] text-center lg:text-left">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                Built for Global Telecom
+              </h2>
             </div>
 
-            <div className="w-px h-5 bg-slate-200 dark:bg-gray-700 shrink-0" />
-
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="w-8 h-7 rounded opacity-60 bg-blue-900 dark:bg-blue-700 flex items-center justify-center text-white text-[9px] font-extrabold">
-                GSMA
-              </div>
-              <span className="text-xs font-semibold text-slate-500 dark:text-gray-300">
-                GSMA eSIM Ready
-              </span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-1 lg:items-center lg:justify-between gap-5 lg:gap-6">
+              {trustPillars.map((pillar) => {
+                const Icon = pillar.icon;
+                return (
+                  <div
+                    key={pillar.line1}
+                    className="flex items-center gap-2.5 justify-center sm:justify-start"
+                  >
+                    <Icon
+                      className="h-5 w-5 sm:h-6 sm:w-6 text-[#D6E7FB] shrink-0"
+                      strokeWidth={1.8}
+                    />
+                    <span className="text-xs font-semibold leading-4 text-[#D6E7FB]">
+                      {pillar.line1}
+                      <br />
+                      {pillar.line2}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-
-            <div className="w-px h-5 bg-slate-200 dark:bg-gray-700 shrink-0" />
-
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="w-7 h-7 rounded opacity-60 bg-sky-600 dark:bg-sky-500 flex items-center justify-center text-white text-[9px] font-extrabold">
-                OS
-              </div>
-              <span className="text-xs font-semibold text-slate-500 dark:text-gray-300">
-                Open Standards Architecture
-              </span>
-            </div>
-
-            <div className="w-px h-5 bg-slate-200 dark:bg-gray-700 shrink-0" />
-
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="w-7 h-7 rounded opacity-60 bg-lime-50 dark:bg-lime-600 flex items-center justify-center text-white text-[9px] font-extrabold">
-                MR
-              </div>
-              <span className="text-xs font-semibold text-slate-500 dark:text-gray-300">
-                Multi-Region Deployment
-              </span>
-            </div>
-
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
