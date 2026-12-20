@@ -69,6 +69,81 @@ function maskNumber(msisdn: string): string {
   return msisdn.length > 4 ? `***-***-${msisdn.slice(-4)}` : msisdn;
 }
 
+const HELD_KEY = ["protection-requests", "open"];
+
+// Held requests are re-read every minute: a lawful port-out must not wait.
+function useHeldRequests() {
+  return useQuery({
+    queryKey: HELD_KEY,
+    queryFn: async () =>
+      listOf<HeldRequest>(
+        await api.get("customer", "/v1/protection-requests?review_status=OPEN&page_size=200"),
+        ENVELOPE.lineProtection,
+      ),
+    refetchInterval: 60_000,
+  });
+}
+
+function heldFor(createdAt: string): string {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60_000));
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`;
+}
+
+/**
+ * Every SIM change and port-out request held for an agent in this tenant,
+ * oldest first, so none waits unseen until someone opens that customer.
+ */
+export function HeldRequestsQueue({ onOpenCustomer }: { onOpenCustomer: (customerId: string) => void }) {
+  const heldQ = useHeldRequests();
+  const open = useMutation({
+    mutationFn: async (protectionId: string) => {
+      const line = await api.get<{ account_id: string }>("customer", `/v1/line-protections/${protectionId}`);
+      const account = await api.get<{ customer_id: string }>("customer", `/v1/accounts/${line.account_id}`);
+      return account.customer_id;
+    },
+    onSuccess: (customerId) => onOpenCustomer(customerId),
+    onError: (e) => toast.error(errMessage(e, "Could not find the customer for this line.")),
+  });
+
+  if (heldQ.isLoading) return null;
+  if (heldQ.isError) {
+    return (
+      <div className="self-stretch bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700">
+        Could not read the held SIM change and port-out requests: {errMessage(heldQ.error, "unknown error")}
+      </div>
+    );
+  }
+  const held = [...(heldQ.data ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  if (held.length === 0) return null;
+
+  return (
+    <div className="self-stretch bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col gap-2">
+      <span className="font-bold text-amber-900 text-sm">
+        {held.length} SIM change / port-out {held.length === 1 ? "request is" : "requests are"} waiting for an agent
+      </span>
+      <p className="text-[10px] text-amber-800">
+        Check each one with the customer. A lawful port-out must not be kept waiting.
+      </p>
+      {held.map((h) => (
+        <HeldRow
+          key={h.request_id}
+          request={h}
+          showNumber
+          extra={
+            h.protection_id ? (
+              <button onClick={() => open.mutate(h.protection_id)} disabled={open.isPending} className={lightBtn}>
+                Open customer
+              </button>
+            ) : null
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
 export function LineProtectionPanel({ accountId }: { accountId: string }) {
   const qc = useQueryClient();
   const linesKey = ["line-protections", accountId];
@@ -79,14 +154,7 @@ export function LineProtectionPanel({ accountId }: { accountId: string }) {
       listOf<Protection>(await api.get("customer", `/v1/accounts/${accountId}/line-protections`), ENVELOPE.lineProtection),
   });
   // The held queue is per tenant; each line shows its own entries.
-  const heldQ = useQuery({
-    queryKey: ["protection-requests", "open"],
-    queryFn: async () =>
-      listOf<HeldRequest>(
-        await api.get("customer", "/v1/protection-requests?review_status=OPEN&page_size=200"),
-        ENVELOPE.lineProtection,
-      ),
-  });
+  const heldQ = useHeldRequests();
 
   const [msisdn, setMsisdn] = useState("");
   const [pin, setPin] = useState("");
@@ -162,7 +230,6 @@ export function LineProtectionPanel({ accountId }: { accountId: string }) {
 }
 
 function LineCard({ line, held, onChanged }: { line: Protection; held: HeldRequest[]; onChanged: () => void }) {
-  const qc = useQueryClient();
   const [editing, setEditing] = useState<LockKey | "pin" | null>(null);
   const [reason, setReason] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -275,19 +342,28 @@ function LineCard({ line, held, onChanged }: { line: Protection; held: HeldReque
       )}
 
       {held.map((h) => (
-        <HeldRow key={h.request_id} request={h} onResolved={() => qc.invalidateQueries({ queryKey: ["protection-requests", "open"] })} />
+        <HeldRow key={h.request_id} request={h} />
       ))}
     </div>
   );
 }
 
-function HeldRow({ request, onResolved }: { request: HeldRequest; onResolved: () => void }) {
+function HeldRow({
+  request,
+  showNumber = false,
+  extra,
+}: {
+  request: HeldRequest;
+  showNumber?: boolean;
+  extra?: React.ReactNode;
+}) {
+  const qc = useQueryClient();
   const [note, setNote] = useState("");
   const resolve = useMutation({
     mutationFn: () => api.post("customer", `/v1/protection-requests/${request.request_id}/resolve`, { note: note.trim() }),
     onSuccess: () => {
       toast.success("Held request closed.");
-      onResolved();
+      qc.invalidateQueries({ queryKey: HELD_KEY });
     },
     onError: (e) => toast.error(errMessage(e, "Could not close the held request.")),
   });
@@ -295,9 +371,12 @@ function HeldRow({ request, onResolved }: { request: HeldRequest; onResolved: ()
 
   return (
     <div className="bg-amber-50 border border-amber-200 rounded p-1.5 flex flex-col gap-1">
-      <span className="text-[10px] text-amber-800 font-bold">
-        {kind} request held {when(request.created_at)}
-      </span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] text-amber-800 font-bold">
+          {kind} request{showNumber ? ` for ${request.msisdn}` : ""}, waiting {heldFor(request.created_at)}
+        </span>
+        {extra}
+      </div>
       <span className="text-[9px] text-amber-700">{request.reason}</span>
       <div className="flex gap-1.5">
         <input

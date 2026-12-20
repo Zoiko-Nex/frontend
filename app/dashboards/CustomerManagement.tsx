@@ -8,7 +8,7 @@ import { ACCOUNT_TRANSITIONS, CUSTOMER_TRANSITIONS, KYC_DOCUMENT_TRANSITIONS } f
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
 import { JurisdictionSelect } from "./CodeFields";
-import { LineProtectionPanel } from "./LineProtection";
+import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 
 /**
  * Fields here match the API exactly. Three of them did not, and each silently
@@ -390,6 +390,8 @@ export default function CustomerManagement() {
           + Onboard Subscriber
         </button>
       </div>
+
+      <HeldRequestsQueue onOpenCustomer={setSelectedCustomerId} />
 
       <div className="self-stretch grid grid-cols-1 lg:grid-cols-3 gap-5 items-start w-full">
         {/* Left 2 Cols: Customer List */}
