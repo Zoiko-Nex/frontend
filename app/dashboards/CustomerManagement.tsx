@@ -8,6 +8,7 @@ import { ACCOUNT_TRANSITIONS, CUSTOMER_TRANSITIONS, KYC_DOCUMENT_TRANSITIONS } f
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
 import { JurisdictionSelect } from "./CodeFields";
+import { LineProtectionPanel } from "./LineProtection";
 
 /**
  * Fields here match the API exactly. Three of them did not, and each silently
@@ -514,6 +515,7 @@ export default function CustomerManagement() {
                         pending={transitionAccount.isPending}
                         onAction={(action) => transitionAccount.mutate({ id: a.id, action })}
                       />
+                      <LineProtectionPanel accountId={a.id} />
                     </div>
                   ))
                 )}
