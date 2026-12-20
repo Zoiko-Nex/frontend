@@ -18,6 +18,8 @@ export const ENVELOPE = {
   customers: "customers",
   /** customer-account: GET /v1/customers/{id}/accounts */
   accounts: "accounts",
+  /** customer-account: line protections and held protection requests, both {"data": [...]} */
+  lineProtection: "data",
   /** catalogue: GET /v1/products */
   products: "products",
   /** catalogue: GET /v1/products/{id}/price-rules */
