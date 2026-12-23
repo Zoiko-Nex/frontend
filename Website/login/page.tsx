@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { setSession, decodeJwt } from '@/lib/admin/session';
 import { resolveTenant, ResolvedTenant } from '@/lib/admin/tenant-resolver';
+import { SHARED_EMAIL_DOMAINS } from '@/lib/admin/shared-email-domains';
 
 export default function LoginPage() {
     const router = useRouter();
@@ -58,7 +59,7 @@ export default function LoginPage() {
     const handleEmailBlur = async () => {
         if (!email.includes('@') || resolvedTenant) return;
         const emailDomain = email.split('@')[1]?.toLowerCase().trim();
-        if (emailDomain && !['gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'zoikonex.com'].includes(emailDomain)) {
+        if (emailDomain && !SHARED_EMAIL_DOMAINS.has(emailDomain)) {
             if (!workspaceInput) {
                 setWorkspaceInput(emailDomain);
             }
