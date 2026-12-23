@@ -113,6 +113,8 @@ interface Dashboard {
   total_created: number;
   total_captured: number;
   total_failed: number;
+  /** Payments the removed simulated gateway handled; not in the totals. */
+  total_simulated?: number;
   processing_rate_pct: number;
 }
 
@@ -405,9 +407,8 @@ export default function PaymentsManagement() {
         >
           <span className="font-bold">Simulated payments present.</span>{" "}
           {simulatedIntentCount} of the {intents.length} payment intents listed were handled by the simulated
-          gateway, not a real provider. No money moved for them. They are marked &quot;Simulated&quot; below. The
-          totals in the tiles come from the service and include simulated payments; the service does not report
-          them separately.
+          gateway, not a real provider. No money moved for them. They are marked &quot;Simulated&quot; below and
+          are not counted in the totals.
         </div>
       )}
 
@@ -417,7 +418,7 @@ export default function PaymentsManagement() {
         <SummaryTile
           label="CAPTURED"
           value={dashQ.isLoading ? "…" : String(dash?.total_captured ?? 0)}
-          hint={simulatedIntentCount > 0 ? "Includes simulated payments" : "Funds taken"}
+          hint={dash?.total_simulated ? `Funds taken; ${dash.total_simulated} simulated not counted` : "Funds taken"}
         />
         <SummaryTile label="FAILED" value={dashQ.isLoading ? "…" : String(dash?.total_failed ?? 0)} hint="Declined by the rail" />
         <SummaryTile
