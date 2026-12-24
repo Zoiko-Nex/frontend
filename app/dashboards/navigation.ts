@@ -267,6 +267,18 @@ export const NAV_SECTIONS: NavSection[] = [
     blurb: "Prove to a regulator or auditor what happened and when.",
     items: [
       {
+        label: "Safe Connections",
+        tabKey: "SafeConnections",
+        iconPath: "/image/dashboard/shield.svg",
+        summary: "Line separation requests from survivors of abuse, for trained handlers only.",
+        steps: [
+          "Record the request with its lines and tick what was given; never type names, contact details or document contents.",
+          "Alerts on the request's protected lines are held at once, so the account holder is not told.",
+          "Finish a complete request by its deadline, or reject it in time and say how to complete it.",
+        ],
+        keywords: ["safe connections", "line separation", "survivor", "abuse", "domestic violence", "separate line"],
+      },
+      {
         label: "Evidence Ledger",
         tabKey: "EvidenceLedger",
         iconPath: "/image/dashboard/document.svg",
