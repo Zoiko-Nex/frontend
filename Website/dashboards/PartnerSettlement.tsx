@@ -16,8 +16,9 @@
  *     rung before payment. Once SETTLED, money has moved, so the only remaining
  *     move is flagging an adjustment — the run is never reopened.
  *
- * Net settlement is computed by the service, not here. The console shows cost,
- * revenue and net side by side so a wrong sign is visible, but never derives it.
+ * Net settlement is set by the service, never derived here. It stays null until
+ * Finance approves the settlement terms (ZN-PC-004 C04-07B), and such a run
+ * cannot be paid. Cost, revenue and gross margin are shown separately.
  */
 
 import React, { useState } from "react";
@@ -66,7 +67,9 @@ interface SettlementRun {
   period_end: string;
   total_cost_minor_units: number;
   total_revenue_minor_units: number;
-  net_settlement_minor_units: number;
+  gross_margin_minor_units: number;
+  /** Null until Finance approves the settlement terms. */
+  net_settlement_minor_units: number | null;
   currency_code: string;
   settlement_currency: string;
   cost_line_count: number;
@@ -303,13 +306,8 @@ export default function PartnerSettlement() {
       const idem = { idempotencyKey: api.uuid() };
       switch (action) {
         case "CLOSE":
-          return api.post("partner", `${base}/close`, {
-            total_cost_minor_units: run.total_cost_minor_units,
-            total_revenue_minor_units: run.total_revenue_minor_units,
-            net_settlement_minor_units: run.net_settlement_minor_units,
-            cost_line_count: run.cost_line_count,
-            updated_by: "console",
-          }, idem);
+          // The service sums the run's cost lines itself and refuses a body with fields.
+          return api.post("partner", `${base}/close`, {}, idem);
         case "GENERATE_STATEMENT":
           return api.post("partner", `${base}/generate-statement`, { statement_ref: statementRef, updated_by: "console" }, idem);
         case "APPROVE":
@@ -390,7 +388,9 @@ export default function PartnerSettlement() {
   // ─── Derived ────────────────────────────────────────────────────────────────
 
   // Grouped by currency: netting GBP against USD minor units would be a fiction.
+  // Only runs with a net amount set under approved terms count.
   const netByCurrency = runs.reduce<Record<string, number>>((acc, r) => {
+    if (r.net_settlement_minor_units === null) return acc;
     acc[r.settlement_currency || r.currency_code] =
       (acc[r.settlement_currency || r.currency_code] ?? 0) + r.net_settlement_minor_units;
     return acc;
@@ -429,7 +429,7 @@ export default function PartnerSettlement() {
         <SummaryTile
           label="NET POSITION"
           value={currencies.length === 0 ? "—" : currencies.map((c) => formatMoney(netByCurrency[c], c)).join("  ·  ")}
-          hint={currencies.length > 1 ? "Per currency — not summed" : "Cost − revenue, per the service"}
+          hint={currencies.length === 0 ? "Set once Finance approves the settlement terms" : currencies.length > 1 ? "Per currency — not summed" : "Runs with approved terms only"}
         />
         <SummaryTile
           label="OPEN DISPUTES"
@@ -455,6 +455,7 @@ export default function PartnerSettlement() {
                   <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">PERIOD</th>
                   <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">COST</th>
                   <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">REVENUE</th>
+                  <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">MARGIN</th>
                   <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">NET</th>
                   <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">LINES</th>
                   <th className="px-6 py-3 font-semibold font-['IBM_Plex_Mono']">STATUS</th>
@@ -463,7 +464,7 @@ export default function PartnerSettlement() {
               </thead>
               <tbody className="divide-y divide-slate-100 font-sans">
                 <TableState
-                  colSpan={8}
+                  colSpan={9}
                   loading={runsQ.isLoading}
                   error={runsQ.error}
                   empty={runs.length === 0}
@@ -488,8 +489,11 @@ export default function PartnerSettlement() {
                     </td>
                     <td className="px-6 py-4 font-mono text-xs">{formatMoney(r.total_cost_minor_units, r.currency_code)}</td>
                     <td className="px-6 py-4 font-mono text-xs">{formatMoney(r.total_revenue_minor_units, r.currency_code)}</td>
+                    <td className="px-6 py-4 font-mono text-xs">{formatMoney(r.gross_margin_minor_units, r.currency_code)}</td>
                     <td className="px-6 py-4 font-mono text-xs font-bold text-slate-800">
-                      {formatMoney(r.net_settlement_minor_units, r.settlement_currency || r.currency_code)}
+                      {r.net_settlement_minor_units === null
+                        ? "Not set"
+                        : formatMoney(r.net_settlement_minor_units, r.settlement_currency || r.currency_code)}
                     </td>
                     <td className="px-6 py-4 font-mono text-xs">{r.cost_line_count}</td>
                     <td className="px-6 py-4">
@@ -854,7 +858,7 @@ export default function PartnerSettlement() {
       {runAction && (
         <Modal
           title={runAction.action === "DISPUTE" ? "Dispute this run" : "Generate statement"}
-          subtitle={`${runAction.run.partner_name} · ${formatMoney(runAction.run.net_settlement_minor_units, runAction.run.settlement_currency || runAction.run.currency_code)}`}
+          subtitle={`${runAction.run.partner_name} · ${runAction.run.net_settlement_minor_units === null ? "net not set" : formatMoney(runAction.run.net_settlement_minor_units, runAction.run.settlement_currency || runAction.run.currency_code)}`}
           onClose={() => { setRunAction(null); setReason(""); setStatementRef(""); }}
           footer={
             <ModalActions
