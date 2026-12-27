@@ -16,6 +16,8 @@ interface CaseLine {
   msisdn: string;
   role: string;
   protection_id?: string;
+  sim_change_requested?: boolean;
+  port_out_requested?: boolean;
 }
 
 interface Checklist {
@@ -36,6 +38,7 @@ interface SCCase {
   checklist: Checklist;
   missing: string[];
   overdue: boolean;
+  account_locked?: boolean;
   auth_status: string;
   auth_method?: string;
   received_at: string;
@@ -392,6 +395,12 @@ function CaseDetail({ caseId, onClosed }: { caseId: string; onClosed: () => void
         </div>
       )}
 
+      {c.account_locked && (
+        <p className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2">
+          SIM changes and port-outs are blocked on every line of this account until the request is closed, except the
+          changes ticked below. Finish those changes before you close it.
+        </p>
+      )}
       <LinesSection lines={c.lines} caseId={c.case_id} />
       {open && <EditSection c={c} onSaved={refresh} />}
       {!c.disposed_at && <NoticesSection c={c} onSaved={refresh} />}
@@ -469,6 +478,10 @@ function EditSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
   const [checklist, setChecklist] = useState<Checklist>(c.checklist);
   const [authStatus, setAuthStatus] = useState(c.auth_status);
   const [authMethod, setAuthMethod] = useState(c.auth_method ?? "");
+  const [lines, setLines] = useState<CaseLine[]>(c.lines);
+  const changeable = lines.filter((l) => l.role !== "ABUSER");
+  const setChange = (msisdn: string, patch: Partial<CaseLine>) =>
+    setLines(lines.map((l) => (l.msisdn === msisdn ? { ...l, ...patch } : l)));
   const save = useMutation({
     mutationFn: () =>
       api.patch("customer", `/v1/safe-connections-cases/${c.case_id}`, {
@@ -476,6 +489,11 @@ function EditSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
         checklist,
         auth_status: authStatus,
         ...(authMethod ? { auth_method: authMethod } : {}),
+        line_changes: changeable.map((l) => ({
+          msisdn: l.msisdn,
+          sim_change_requested: !!l.sim_change_requested,
+          port_out_requested: !!l.port_out_requested,
+        })),
       }),
     onSuccess: () => {
       toast.success("Saved.");
@@ -487,6 +505,33 @@ function EditSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
     <div className="flex flex-col gap-2 border-t border-slate-100 pt-2">
       <span className="text-[11px] font-bold text-slate-600">Request details</span>
       <ChecklistFields value={checklist} onChange={setChecklist} lines={c.lines} />
+      {changeable.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold text-slate-600">Changes this separation needs</span>
+          {changeable.map((l) => (
+            <div key={l.msisdn} className="flex flex-wrap items-center gap-3 text-[11px] text-slate-700">
+              <span>Line {masked(l.msisdn)}</span>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={!!l.sim_change_requested}
+                  onChange={(e) => setChange(l.msisdn, { sim_change_requested: e.target.checked })}
+                />
+                New SIM
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={!!l.port_out_requested}
+                  onChange={(e) => setChange(l.msisdn, { port_out_requested: e.target.checked })}
+                />
+                Move the number to another carrier
+              </label>
+            </div>
+          ))}
+          <p className="text-[10px] text-slate-500">Ticked changes go through any lock once the survivor is verified.</p>
+        </div>
+      )}
       <span className="text-[11px] font-bold text-slate-600">Authenticating the survivor</span>
       <select className={input} value={authStatus} onChange={(e) => setAuthStatus(e.target.value)}>
         <option value="PENDING">Not done yet</option>
