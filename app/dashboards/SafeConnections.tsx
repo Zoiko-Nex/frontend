@@ -53,6 +53,8 @@ interface SCCase {
   alternatives_offered: boolean;
   dispose_after: string;
   disposed_at: string | null;
+  retain_until?: string | null;
+  retention_ref?: string;
   version: number;
 }
 
@@ -133,7 +135,7 @@ const darkBtn =
 const lightBtn =
   "px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 text-slate-700 rounded font-bold text-[11px] cursor-pointer";
 
-const CASES_KEY = ["safe-connections", "open"];
+const CASES_KEY = ["safe-connections", "list"];
 
 function masked(msisdn: string): string {
   return msisdn.length > 4 ? `ending ${msisdn.slice(-4)}` : msisdn;
@@ -177,10 +179,12 @@ const emptyChecklist = (): Checklist => ({
 export default function SafeConnections() {
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const status = closed ? "CLOSED" : "OPEN";
   const casesQ = useQuery({
-    queryKey: CASES_KEY,
+    queryKey: [...CASES_KEY, status],
     queryFn: async () =>
-      listOf<SCCase>(await api.get("customer", "/v1/safe-connections-cases?page_size=200"), ENVELOPE.lineProtection),
+      listOf<SCCase>(await api.get("customer", `/v1/safe-connections-cases?status=${status}&page_size=200`), ENVELOPE.lineProtection),
     refetchInterval: 60_000,
   });
   const cases = casesQ.data ?? [];
@@ -201,7 +205,8 @@ export default function SafeConnections() {
         </p>
         <p className="text-[11px] text-slate-600">
           Do not type names, contact details or document contents here. Tick that they were given and keep them in
-          the restricted channel. Details are deleted automatically 90 days after receipt.
+          the restricted channel. Details are deleted automatically 90 days after receipt,
+          unless a law enforcement request lets us keep them longer.
         </p>
       </div>
 
@@ -215,13 +220,20 @@ export default function SafeConnections() {
       )}
 
       <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col gap-2">
-        <span className="font-bold text-slate-700 text-xs">Open requests, nearest deadline first</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold text-slate-700 text-xs">
+            {closed ? "Closed requests, latest first" : "Open requests, nearest deadline first"}
+          </span>
+          <button className={lightBtn} onClick={() => { setClosed(!closed); setSelected(null); }}>
+            {closed ? "Show open" : "Show closed"}
+          </button>
+        </div>
         {casesQ.isLoading ? (
           <div className="text-slate-400 italic text-[11px]">Loading...</div>
         ) : casesQ.isError ? (
           <p className="text-[11px] text-rose-600">{errMessage(casesQ.error, "Could not read the requests.")}</p>
         ) : cases.length === 0 ? (
-          <p className="text-[11px] text-slate-500">No open requests.</p>
+          <p className="text-[11px] text-slate-500">{closed ? "No closed requests." : "No open requests."}</p>
         ) : (
           cases.map((c) => (
             <button
@@ -233,13 +245,19 @@ export default function SafeConnections() {
             >
               <div className="flex justify-between gap-2 text-[11px]">
                 <span className="font-bold text-slate-800">{STATUS_LABEL[c.status] ?? c.status}</span>
-                <span className={c.overdue ? "font-bold text-rose-700" : "text-slate-600"}>
-                  Due {dueText(c.due_at)} ({timeLeft(c.due_at)})
-                </span>
+                {closed ? (
+                  <span className="text-slate-600">
+                    Closed {when(c.closed_at)}{c.outcome_notice_at ? "" : " · outcome notice not given"}
+                  </span>
+                ) : (
+                  <span className={c.overdue ? "font-bold text-rose-700" : "text-slate-600"}>
+                    Due {dueText(c.due_at)} ({timeLeft(c.due_at)})
+                  </span>
+                )}
               </div>
               <span className="text-[10px] text-slate-500">
                 {c.lines.length} {c.lines.length === 1 ? "line" : "lines"}: {c.lines.map((l) => masked(l.msisdn)).join(", ")}
-                {c.missing.length > 0 ? ` · ${c.missing.length} missing` : ""}
+                {!closed && c.missing.length > 0 ? ` · ${c.missing.length} missing` : ""}
               </span>
             </button>
           ))
@@ -380,11 +398,13 @@ function CaseDetail({ caseId, onClosed }: { caseId: string; onClosed: () => void
       <div className="text-[10px] text-slate-500 flex flex-col">
         <span>Received {when(c.received_at)}{c.completed_at ? ` · complete ${when(c.completed_at)}` : ""}</span>
         <span>
-          {c.disposed_at ? `Details deleted ${when(c.disposed_at)}` : `Details deleted automatically after ${when(c.dispose_after)}`}
+          {c.disposed_at ? `Details deleted ${when(c.disposed_at)}` : c.retain_until
+              ? `Details kept until ${when(c.retain_until)} for a law enforcement request (${c.retention_ref})`
+              : `Details deleted automatically after ${when(c.dispose_after)}`}
         </span>
       </div>
 
-      {c.missing.length > 0 && !c.disposed_at && (
+      {open && c.missing.length > 0 && !c.disposed_at && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-2 text-[11px] text-amber-900">
           <span className="font-bold">Still missing for a complete request:</span>
           <ul className="list-disc ml-4">
@@ -405,6 +425,7 @@ function CaseDetail({ caseId, onClosed }: { caseId: string; onClosed: () => void
       <LinesSection lines={c.lines} caseId={c.case_id} />
       {open && <EditSection c={c} onSaved={refresh} />}
       {!c.disposed_at && <NoticesSection c={c} onSaved={refresh} />}
+      {!c.disposed_at && <RetentionSection c={c} onSaved={refresh} />}
       {open && <CloseSection c={c} onSaved={() => { refresh(); onClosed(); }} />}
       {!open && (
         <p className="text-[11px] text-slate-600">
@@ -613,7 +634,7 @@ function CloseSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
         ...(needsReason ? { reason, alternatives_offered: alternatives } : {}),
       }),
     onSuccess: () => {
-      toast.success("Request closed. Record the outcome notice once it is given. Alert holds stay until released.");
+      toast.success("Request closed. Find it under Show closed to record the outcome notice. Alert holds stay until released.");
       onSaved();
     },
     onError: (e) => toast.error(errMessage(e, "Could not close the request.")),
@@ -649,6 +670,63 @@ function CloseSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
       <button className={`${darkBtn} self-start`} disabled={!ready || close.isPending} onClick={() => close.mutate()}>
         Close request
       </button>
+    </div>
+  );
+}
+
+// 47 CFR 64.6401(d)(2): the record may be kept past 90 days only for a legitimate law enforcement request.
+function RetentionSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [ref, setRef] = useState(c.retention_ref ?? "");
+  const [until, setUntil] = useState("");
+  const save = useMutation({
+    mutationFn: (end: boolean) =>
+      end
+        ? api.post("customer", `/v1/safe-connections-cases/${c.case_id}/retention/end`, { version: c.version })
+        : api.post("customer", `/v1/safe-connections-cases/${c.case_id}/retention`, {
+            version: c.version,
+            request_ref: ref.trim(),
+            retain_until: new Date(until).toISOString(),
+          }),
+    onSuccess: () => {
+      toast.success("Saved.");
+      setEditing(false);
+      onSaved();
+    },
+    onError: (e) => toast.error(errMessage(e, "Could not change how long the record is kept.")),
+  });
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-2">
+      <span className="text-[11px] font-bold text-slate-600">Law enforcement request</span>
+      {editing ? (
+        <>
+          <label className="text-[11px] text-slate-700 flex flex-col gap-0.5">
+            Reference of the request (no names)
+            <input className={input} maxLength={64} value={ref} onChange={(e) => setRef(e.target.value)} />
+          </label>
+          <label className="text-[11px] text-slate-700 flex flex-col gap-0.5">
+            Keep the details until (after {when(c.dispose_after)})
+            <input type="datetime-local" className={input} value={until} onChange={(e) => setUntil(e.target.value)} />
+          </label>
+          <div className="flex gap-1.5">
+            <button className={darkBtn} disabled={!ref.trim() || !until || save.isPending} onClick={() => save.mutate(false)}>
+              Keep the details
+            </button>
+            <button className={lightBtn} onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+        </>
+      ) : (
+        <div className="flex gap-1.5">
+          <button className={lightBtn} onClick={() => setEditing(true)}>
+            {c.retain_until ? "Change the date" : "Keep the details past 90 days"}
+          </button>
+          {c.retain_until && (
+            <button className={lightBtn} disabled={save.isPending} onClick={() => save.mutate(true)}>
+              Stop keeping them
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
