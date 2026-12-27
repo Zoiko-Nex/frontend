@@ -18,6 +18,7 @@ interface CaseLine {
   protection_id?: string;
   sim_change_requested?: boolean;
   port_out_requested?: boolean;
+  cancellation_requested?: boolean;
 }
 
 interface Checklist {
@@ -397,8 +398,8 @@ function CaseDetail({ caseId, onClosed }: { caseId: string; onClosed: () => void
 
       {c.account_locked && (
         <p className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2">
-          SIM changes and port-outs are blocked on every line of this account until the request is closed, except the
-          changes ticked below. Finish those changes before you close it.
+          SIM changes, port-outs and cancellations are blocked on every line of this account, and the account cannot be
+          closed, until this request is closed. Only the changes ticked below go through. Finish those changes before you close it.
         </p>
       )}
       <LinesSection lines={c.lines} caseId={c.case_id} />
@@ -493,6 +494,7 @@ function EditSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
           msisdn: l.msisdn,
           sim_change_requested: !!l.sim_change_requested,
           port_out_requested: !!l.port_out_requested,
+          cancellation_requested: !!l.cancellation_requested,
         })),
       }),
     onSuccess: () => {
@@ -526,6 +528,14 @@ function EditSection({ c, onSaved }: { c: SCCase; onSaved: () => void }) {
                   onChange={(e) => setChange(l.msisdn, { port_out_requested: e.target.checked })}
                 />
                 Move the number to another carrier
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={!!l.cancellation_requested}
+                  onChange={(e) => setChange(l.msisdn, { cancellation_requested: e.target.checked })}
+                />
+                Cancel this line
               </label>
             </div>
           ))}

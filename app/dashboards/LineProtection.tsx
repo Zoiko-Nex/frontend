@@ -11,6 +11,12 @@ import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
 import { ENVELOPE, errMessage, listOf } from "@/lib/admin/envelope";
 
+const REQUEST_KINDS: Record<string, string> = {
+  PORT_OUT: "Port-out",
+  SIM_CHANGE: "SIM change",
+  LINE_CANCELLATION: "Cancellation",
+};
+
 interface Lock {
   locked: boolean;
   changed_at: string | null;
@@ -92,7 +98,7 @@ function heldFor(createdAt: string): string {
 }
 
 /**
- * Every SIM change and port-out request held for an agent in this tenant,
+ * Every SIM change, port-out and cancellation request held for an agent in this tenant,
  * oldest first, so none waits unseen until someone opens that customer.
  */
 export function HeldRequestsQueue({ onOpenCustomer }: { onOpenCustomer: (customerId: string) => void }) {
@@ -111,7 +117,7 @@ export function HeldRequestsQueue({ onOpenCustomer }: { onOpenCustomer: (custome
   if (heldQ.isError) {
     return (
       <div className="self-stretch bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700">
-        Could not read the held SIM change and port-out requests: {errMessage(heldQ.error, "unknown error")}
+        Could not read the held requests: {errMessage(heldQ.error, "unknown error")}
       </div>
     );
   }
@@ -121,7 +127,7 @@ export function HeldRequestsQueue({ onOpenCustomer }: { onOpenCustomer: (custome
   return (
     <div className="self-stretch bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col gap-2">
       <span className="font-bold text-amber-900 text-sm">
-        {held.length} SIM change / port-out {held.length === 1 ? "request is" : "requests are"} waiting for an agent
+        {held.length} held {held.length === 1 ? "request is" : "requests are"} waiting for an agent
       </span>
       <p className="text-[10px] text-amber-800">
         Check each one with the customer. A lawful port-out must not be kept waiting.
@@ -367,7 +373,7 @@ function HeldRow({
     },
     onError: (e) => toast.error(errMessage(e, "Could not close the held request.")),
   });
-  const kind = request.request_type === "PORT_OUT" ? "Port-out" : "SIM change";
+  const kind = REQUEST_KINDS[request.request_type] ?? request.request_type;
 
   return (
     <div className="bg-amber-50 border border-amber-200 rounded p-1.5 flex flex-col gap-1">
