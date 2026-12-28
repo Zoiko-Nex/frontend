@@ -14,6 +14,14 @@ import { ApiException } from "@/lib/admin/client";
 export const ENVELOPE = {
   /** order-management: orders, order items, SIMs */
   items: "items",
+  /** order-management: GET /v1/sim-inventory/summary */
+  simStock: "summary",
+  /** order-management: SIM import batches and their rows, both {"data": [...]} */
+  simBatches: "data",
+  /** integration-ecosystem: GET /v1/connectors */
+  connectors: "connectors",
+  /** integration-ecosystem: GET /v1/connectors/{id}/sftp/files */
+  sftpEntries: "entries",
   /** customer-account: GET /v1/customers */
   customers: "customers",
   /** customer-account: GET /v1/customers/{id}/accounts */

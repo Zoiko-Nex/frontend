@@ -134,6 +134,18 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
         keywords: ["order", "saga", "provisioning", "sim", "esim", "activation", "msisdn", "number"],
       },
+      {
+        label: "SIM Inventory",
+        tabKey: "SimInventory",
+        iconPath: "/image/dashboard/checkbox-list.svg",
+        summary: "The SIMs and eSIMs you can give to customers, loaded from the carrier's delivery files.",
+        steps: [
+          "Check a carrier file to see how many SIMs it holds and how many are already on a line.",
+          "Send it for review, and look at the SIMs that were set aside.",
+          "Approve it with a note to add the SIMs to stock, or reject it. Nothing is activated.",
+        ],
+        keywords: ["sim", "esim", "iccid", "stock", "inventory", "import", "sftp", "batch"],
+      },
     ],
   },
   {

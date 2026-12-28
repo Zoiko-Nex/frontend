@@ -30,6 +30,7 @@ import AccessGroups from "./AccessGroups";
 import CustomerLifecycleKyc from "./CustomerLifecycleKyc";
 import EvidenceLedger from "./EvidenceLedger";
 import SafeConnections from "./SafeConnections";
+import SimInventory from "./SimInventory";
 import ScreenGuide from "./ScreenGuide";
 import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
 import { SERVICE_GROUPS } from "./service-areas";
@@ -89,6 +90,7 @@ const TAB_DOMAIN: Record<string, string> = {
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
   OrderManagement: "order",
+  SimInventory: "order",
   BillingManagement: "billing",
   PaymentsManagement: "payments",
   FinanceLedger: "finance",
@@ -2981,6 +2983,13 @@ export default function DashboardsPage() {
               <CustomerLifecycleKyc />
             ) : (
               <LockedPanel label="Customer Lifecycle & KYC" />
+            ))}
+
+            {/* SIM Inventory Tab */}
+            {currentTab === "SimInventory" && (canAccess(TAB_DOMAIN.SimInventory) ? (
+              <SimInventory />
+            ) : (
+              <LockedPanel label="SIM Inventory" />
             ))}
 
             {/* Safe Connections: granted by name only, never by an admin role */}
