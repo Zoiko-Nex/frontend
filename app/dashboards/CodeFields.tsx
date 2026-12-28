@@ -30,6 +30,7 @@ type BaseProps = {
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  "aria-label"?: string;
 };
 
 export function CurrencySelect({
@@ -39,9 +40,11 @@ export function CurrencySelect({
   required,
   disabled,
   className,
+  "aria-label": ariaLabel,
 }: BaseProps) {
   return (
     <select
+      aria-label={ariaLabel}
       className={className ?? FIELD}
       value={value}
       onChange={(e) => onChange(e.target.value)}

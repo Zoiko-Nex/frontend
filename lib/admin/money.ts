@@ -48,3 +48,27 @@ export function formatBps(bps: number | string | null | undefined): string {
   if (bps == null) return "—";
   return `${(Number(bps) / 100).toFixed(2)}%`;
 }
+
+/**
+ * Reads a typed decimal as an integer of its smallest units, without floats:
+ * ("12.5", 2) -> 1250. Null when it is not a plain positive number, or has more
+ * decimals than `places`.
+ */
+export function parseDecimal(text: string, places: number): number | null {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(text.trim().replace(/,/g, ""));
+  const decimals = m?.[2] ?? "";
+  if (!m || decimals.length > places) return null;
+  const n = Number(m[1] + decimals.padEnd(places, "0"));
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** A typed amount in minor units: ("12.50", "USD") -> 1250. */
+export function parseMoney(text: string, currency: string): number | null {
+  return parseDecimal(text, minorUnitExponent(currency));
+}
+
+/** The opposite of parseDecimal, for filling a form: (1250, 2) -> "12.50". */
+export function decimalText(units: number, places: number): string {
+  const s = String(units).padStart(places + 1, "0");
+  return places === 0 ? s : `${s.slice(0, -places)}.${s.slice(-places)}`;
+}

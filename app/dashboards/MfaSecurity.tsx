@@ -18,7 +18,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { toast } from "sonner";
-import { api } from "@/lib/admin/client";
+import { api as tenantApi } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
 
 type MfaStatus = {
@@ -111,7 +111,14 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   );
 }
 
-export default function MfaSecurity({ canManageTenantPolicy = false }: { canManageTenantPolicy?: boolean }) {
+export default function MfaSecurity({
+  canManageTenantPolicy = false,
+  client: api = tenantApi,
+}: {
+  canManageTenantPolicy?: boolean;
+  /** The super-admin console passes its own client: it has its own login. */
+  client?: Pick<typeof tenantApi, "get" | "post" | "put">;
+}) {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [policy, setPolicy] = useState<TenantPolicy | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,7 +148,7 @@ export default function MfaSecurity({ canManageTenantPolicy = false }: { canMana
       }
     }
     setLoading(false);
-  }, [canManageTenantPolicy]);
+  }, [canManageTenantPolicy, api]);
 
   useEffect(() => {
     refresh();

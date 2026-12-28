@@ -18,6 +18,7 @@ import CustomerManagement from "./CustomerManagement";
 import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
+import { MoneyPolicies, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -93,6 +94,8 @@ const TAB_DOMAIN: Record<string, string> = {
   SimInventory: "order",
   BillingManagement: "billing",
   PaymentsManagement: "payments",
+  RefundsWriteOffs: "billing",
+  MoneyPolicies: "billing",
   FinanceLedger: "finance",
   TaxJurisdiction: "tax",
   // Two services on one screen; gated on usage, the one that owns the records.
@@ -2920,6 +2923,18 @@ export default function DashboardsPage() {
               <PaymentsManagement />
             ) : (
               <LockedPanel label="Payments & Collections" />
+            ))}
+
+            {currentTab === "RefundsWriteOffs" && (canAccess(TAB_DOMAIN.RefundsWriteOffs) ? (
+              <RefundsAndWriteOffs />
+            ) : (
+              <LockedPanel label="Refunds & Write-offs" />
+            ))}
+
+            {currentTab === "MoneyPolicies" && (canAccess(TAB_DOMAIN.MoneyPolicies) ? (
+              <MoneyPolicies />
+            ) : (
+              <LockedPanel label="Refund & Fee Policies" />
             ))}
 
             {/* Tax & Jurisdiction Tab */}

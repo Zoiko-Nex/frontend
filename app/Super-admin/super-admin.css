@@ -2545,3 +2545,30 @@ tbody tr.clickable:hover td {
   width: 10px;
   height: 10px
 }
+
+/* Screens shared with the tenant console (.sa-shared) use its slate palette.
+   In the dark theme they take this console's colours instead. */
+[data-theme="dark"] .sa-shared {
+  color-scheme: dark
+}
+
+[data-theme="dark"] .sa-shared :is(.text-slate-900, .text-slate-800, .text-slate-700, input, select, textarea) {
+  color: var(--ink)
+}
+
+[data-theme="dark"] .sa-shared :is(.text-slate-600, .text-slate-500, .text-slate-400) {
+  color: var(--ink-soft)
+}
+
+[data-theme="dark"] .sa-shared :is(.bg-slate-50, .bg-slate-200\/60, .hover\:bg-slate-50:hover) {
+  background: var(--field-soft)
+}
+
+[data-theme="dark"] .sa-shared :is(.border-slate-100, .border-slate-200, .border-slate-300) {
+  border-color: var(--line)
+}
+
+/* Recovery codes sit on a light card in both themes. */
+[data-theme="dark"] .sa-shared .bg-amber-50 .text-slate-800 {
+  color: #1e293b
+}

@@ -21,6 +21,8 @@ import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { errMessage, shortId } from "@/lib/admin/envelope";
 import { tenantTransitionsFor, type Transition } from "@/lib/admin/transitions";
 import IntegrationsModule from "./integrations/IntegrationsModule";
+import { RefundsAndWriteOffs } from "@/components/admin/revenue";
+import MfaSecurity from "@/app/dashboards/MfaSecurity";
 import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
 import { sendTenantOnboardingEmail } from "@/app/actions/sendTenantOnboardingEmail";
 import "./super-admin.css";
@@ -547,6 +549,8 @@ export default function SuperAdminPage() {
 
   /** The tenant every cross-tenant panel reads on behalf of. */
   const [focusTenant, setFocusTenant] = useState<string>("");
+  // Chosen on purpose every time: money is never moved for a tenant picked by default.
+  const [billingTenant, setBillingTenant] = useState("");
   const initialTenantSetRef = React.useRef(false);
 
   const [onboardOpen, setOnboardOpen] = useState(false);
@@ -3211,11 +3215,13 @@ export default function SuperAdminPage() {
                     <div className="crumb">Operate / <b>Charging &amp; Billing</b></div>
                     <div className="ptitle">Charging &amp; Billing Operations</div>
                     <div className="psub">
-                      Real-time rating, rating rules, tariff plans, and bill runs across all active tenant brands.
+                      Refunds, write-offs and bank reversals for one tenant. Choose the tenant first.
                     </div>
                   </div>
+                  <TenantPicker tenants={tenants} value={billingTenant} onChange={setBillingTenant} />
                 </div>
-                <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
+                {billingTenant ? <div className="sa-shared"><RefundsAndWriteOffs asTenant={billingTenant} /></div> : <div className="empty">Select a tenant to see its refunds and write-offs.</div>}
+                <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)", marginTop: 20 }}>
                   <div className="kpi"><div className="l">Total Rated Usage (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                   <div className="kpi"><div className="l">Billable Revenue (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                   <div className="kpi"><div className="l">Pending Bill Runs</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
@@ -3223,9 +3229,9 @@ export default function SuperAdminPage() {
                 </div>
                 <div className="panels">
                   <UnavailablePanel
-                    title="Tenant-Scoped Billing &amp; Bill Cycles"
+                    title="Bill cycles and correction notes"
                     service="billing"
-                    reason="Invoices, collections, and bill cycles are tenant-scoped from the JWT. To manage a specific tenant's invoices, select the tenant from Tenants &amp; Operators."
+                    reason="Bill cycles and credit or debit notes answer only for the signed-in tenant, so they are managed in the tenant's own console."
                   />
                 </div>
               </section>
@@ -3420,6 +3426,9 @@ export default function SuperAdminPage() {
                   <p className="psub" style={{ margin: "6px 0 0" }}>
                     Platform version, region and failover mode have no data source yet, so none is shown.
                   </p>
+                </div>
+                <div className="sa-shared" style={{ marginTop: 16 }}>
+                  <MfaSecurity client={platformApi} />
                 </div>
               </section>
             )}
