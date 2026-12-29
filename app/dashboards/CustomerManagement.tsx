@@ -9,7 +9,8 @@ import { ENVELOPE, customerName, errMessage, listOf, shortId } from "@/lib/admin
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
 import { ContactDetails } from "./ContactDetails";
 import { ChangeName } from "./CustomerName";
-import { CustomerPage, useCustomerRecord } from "./CustomerPage";
+import { CustomerPage } from "./CustomerPage";
+import { useCustomerRecord } from "./IdentityCheck";
 import { CustomerSearch } from "./CustomerSearch";
 import { NewCustomer } from "./NewCustomer";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";

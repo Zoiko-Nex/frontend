@@ -21,6 +21,7 @@ const NAMES: Record<string, string> = {
   LINE_SUSPENDED: "Line suspended",
   LINE_RESTORED: "Line restored",
   LINE_CANCELLED: "Line cancelled",
+  TICKET_REPLY: "Answer to a support ticket",
 };
 /** A kind added to the service later shows by its own code. */
 export const kindName = (kind: string) => NAMES[kind] ?? kind.toLowerCase().replace(/_/g, " ");
@@ -33,6 +34,8 @@ const FIELDS: Record<string, string> = {
   amount_due: "Amount owed",
   suspend_on: "Day the line may be suspended",
   cancel_on: "Day the line may be cancelled",
+  ticket_number: "Ticket number",
+  reply: "What staff wrote (body only)",
 };
 const fieldName = (f: string) => FIELDS[f] ?? f.replace(/_/g, " ");
 

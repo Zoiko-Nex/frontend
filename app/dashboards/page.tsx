@@ -18,6 +18,7 @@ import CustomerManagement from "./CustomerManagement";
 import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
+import Tickets from "./Tickets";
 import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
@@ -91,6 +92,7 @@ const TAB_DOMAIN: Record<string, string> = {
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
   CustomerMessages: "customer",
+  SupportTickets: "customer",
   OrderManagement: "order",
   SimInventory: "order",
   BillingManagement: "billing",
@@ -2911,6 +2913,12 @@ export default function DashboardsPage() {
               <CustomerMessages />
             ) : (
               <LockedPanel label="Customer Messages" />
+            ))}
+
+            {currentTab === "SupportTickets" && (canAccess(TAB_DOMAIN.SupportTickets) ? (
+              <Tickets />
+            ) : (
+              <LockedPanel label="Support Tickets" />
             ))}
 
             {/* Order Management Tab */}

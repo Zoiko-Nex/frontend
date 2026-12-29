@@ -36,14 +36,15 @@ function guess(text: string): string | null {
   return digits >= 18 ? "SIM" : digits >= 7 ? "PHONE" : null;
 }
 
-export function CustomerSearch({ onOpen }: { onOpen: (customerId: string) => void }) {
+/** `confirm`: always wait for a click, even when only one customer is found. */
+export function CustomerSearch({ onOpen, confirm }: { onOpen: (customerId: string) => void; confirm?: boolean }) {
   const [text, setText] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   const by = chosen ?? guess(text) ?? "NAME";
   const search = useMutation({
     mutationFn: () => api.post<{ customers: Found[]; more: boolean }>("customer", "/v1/customer-searches", { by, value: text.trim() }),
     onSuccess: (r) => {
-      if (r.customers.length === 1) onOpen(r.customers[0].id);
+      if (r.customers.length === 1 && !confirm) onOpen(r.customers[0].id);
     },
   });
   const change = (value: string) => {

@@ -111,6 +111,18 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["customer", "accounts", "subscriber", "crm"],
       },
       {
+        label: "Support Tickets",
+        tabKey: "SupportTickets",
+        iconPath: "/image/dashboard/checkbox-list.svg",
+        summary: "Customers' questions and problems, who works on each, and by when.",
+        steps: [
+          "Take a ticket, write down what is said, and email or tell the customer the answer.",
+          "Mark words with bill, call or usage details as protected. They show only after the identity check.",
+          "Set your own queues and time targets. A late ticket moves to the top by itself.",
+        ],
+        keywords: ["ticket", "case", "complaint", "help", "care", "queue", "escalation", "sla"],
+      },
+      {
         label: "Customer Messages",
         tabKey: "CustomerMessages",
         iconPath: "/image/dashboard/notifications-bell.svg",
