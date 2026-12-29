@@ -10,6 +10,7 @@ import Reversals from "./Reversals";
 import RefundPolicies from "./RefundPolicies";
 import Fees from "./Fees";
 import LinePlans from "./LinePlans";
+import BillDetails from "./BillDetails";
 import BillRuns from "./BillRuns";
 import Offers from "./Offers";
 import MissedPaymentList from "./MissedPayments";
@@ -64,7 +65,7 @@ function Policies() {
   );
 }
 
-type BillingTab = "plans" | "runs" | "offers";
+type BillingTab = "plans" | "runs" | "offers" | "details";
 
 /** Monthly billing: each line's plan, the bills made on the 1st, and discount offers. */
 export function MonthlyBilling() {
@@ -76,18 +77,19 @@ export function MonthlyBilling() {
 }
 
 function Monthly() {
-  const { brand, picker, notice } = useBrand();
+  const { brand, name, picker, notice } = useBrand();
   const [tab, setTab] = useState<BillingTab>("plans");
   return (
     <div className="self-stretch flex flex-col gap-5 w-full font-sans">
       <div className="flex flex-wrap items-center gap-3">
-        <Tabs<BillingTab> value={tab} onChange={setTab} tabs={[["plans", "Customer plans"], ["runs", "Monthly bills"], ["offers", "Discount offers"]]} />
+        <Tabs<BillingTab> value={tab} onChange={setTab} tabs={[["plans", "Customer plans"], ["runs", "Monthly bills"], ["offers", "Discount offers"], ["details", "Bill details"]]} />
         {picker}
       </div>
       {notice}
       {brand && tab === "plans" && <LinePlans key={brand} brand={brand} />}
       {brand && tab === "runs" && <BillRuns key={brand} brand={brand} />}
       {brand && tab === "offers" && <Offers key={brand} brand={brand} />}
+      {brand && tab === "details" && <BillDetails key={brand} brand={brand} brandName={name} />}
     </div>
   );
 }

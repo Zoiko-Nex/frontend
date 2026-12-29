@@ -206,7 +206,7 @@ export const NAV_SECTIONS: NavSection[] = [
         iconPath: "/image/dashboard/billing-document.svg",
         summary: "The plan each line pays for, the bills made on the 1st, and discount offers.",
         steps: [
-          "Set how the brand is billed under Monthly bills. No plan can start before that.",
+          "Set how the brand is billed under Monthly bills, and who its bills come from under Bill details.",
           "Start a plan for each working line; the full price is billed from the next 1st.",
           "Each month, read the prepared bills and approve them. They are then issued.",
         ],

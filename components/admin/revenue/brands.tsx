@@ -20,6 +20,7 @@ export function useBrand() {
   const brand = brands.some((b) => b.id === chosen) ? chosen : (brands[0]?.id ?? "");
   return {
     brand,
+    name: brands.find((b) => b.id === brand)?.name ?? "",
     picker: brands.length > 0 && (
       <label className="flex items-center gap-2 text-xs text-slate-700 w-fit whitespace-nowrap">Brand
         <select value={brand} onChange={(e) => setChosen(e.target.value)} className={inputClass}>

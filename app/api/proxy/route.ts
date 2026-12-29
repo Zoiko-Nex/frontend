@@ -106,12 +106,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const text = await upstream.text();
-    let data: unknown = text;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = text;
+    let data: unknown;
+    if (upstream.ok && upstream.headers.get("content-type")?.startsWith("application/pdf")) {
+      // A file cannot travel as text in the JSON envelope without being damaged.
+      data = { content_base64: Buffer.from(await upstream.arrayBuffer()).toString("base64") };
+    } else {
+      const text = await upstream.text();
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = text;
+      }
     }
 
     if (!upstream.ok) {

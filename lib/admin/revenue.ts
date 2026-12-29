@@ -197,6 +197,22 @@ export const FEE_TYPES: Record<string, string> = {
   RESTOCKING: "Restocking",
 };
 
+/** Who a brand's bills come from. */
+export interface BillDetailsVersion {
+  details_id: string;
+  details_version: number;
+  brand_name: string;
+  legal_name: string;
+  address: string;
+  support_phone: string;
+  support_email: string;
+  website: string;
+  note: string;
+  published_by: string;
+  reason: string;
+  created_at: string;
+}
+
 /** How a brand is billed monthly. */
 export interface BillingSettings {
   brand_id: string;

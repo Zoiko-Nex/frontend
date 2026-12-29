@@ -13,7 +13,7 @@ import { formatMoney } from "@/lib/admin/money";
 import type { BillRun, BillingSettings } from "@/lib/admin/revenue";
 import { StatusPill } from "@/components/admin/primitives";
 import { nullIfMissing, report, usePeople, useRevenue } from "./context";
-import { Cell, DataTable, Notice, ReasonDialog, TimeZoneField, card, day, lightBtn, newKey, primaryBtn } from "./shared";
+import { Cell, DataTable, Notice, PdfButton, ReasonDialog, TimeZoneField, card, day, lightBtn, newKey, primaryBtn } from "./shared";
 
 /** A run's month, whatever zone the reader is in. */
 const month = (start: string) => new Date(start).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
@@ -183,7 +183,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
         ) : <button className={`${primaryBtn} w-fit`} onClick={() => setApproving(newKey())}>Approve these bills</button>)}
       </section>
       <DataTable
-        heads={["Bill", "Account", "Total", "Status"]}
+        heads={["Bill", "Account", "Total", "Status", ""]}
         rows={items}
         loading={q.isLoading}
         error={q.error}
@@ -194,6 +194,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
             <Cell>{shortId(i.account_id)}</Cell>
             <Cell>{i.invoice_id ? formatMoney(i.total_minor_units, i.currency_code) : "—"}</Cell>
             <Cell className="max-w-[420px] break-words">{i.error ? <span className="text-rose-600">{i.error}</span> : i.invoice_status && <StatusPill status={i.invoice_status} />}</Cell>
+            <Cell>{i.invoice_id && <PdfButton id={i.invoice_id} number={i.invoice_number ?? ""} />}</Cell>
           </tr>
         )}
       />

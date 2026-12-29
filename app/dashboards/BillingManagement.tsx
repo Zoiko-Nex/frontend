@@ -23,6 +23,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
+import { downloadBillPdf } from "@/lib/admin/bill-pdf";
 import { formatMoney } from "@/lib/admin/money";
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { BILL_CYCLE_TRANSITIONS, INVOICE_TRANSITIONS } from "@/lib/admin/transitions";
@@ -213,6 +214,11 @@ export default function BillingManagement() {
   // ─── Mutations ──────────────────────────────────────────────────────────────
 
   const fail = (fallback: string) => (e: unknown) => toast.error(errMessage(e, fallback));
+
+  const pdf = useMutation({
+    mutationFn: (inv: Invoice) => downloadBillPdf(api.get, inv.id, inv.invoice_number),
+    onError: fail("The PDF could not be made"),
+  });
 
   const createInvoice = useMutation({
     mutationFn: () =>
@@ -497,6 +503,13 @@ export default function BillingManagement() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex gap-1.5 justify-end items-center flex-wrap">
+                        <button
+                          onClick={() => pdf.mutate(inv)}
+                          disabled={pdf.isPending}
+                          className="px-2 py-1 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-600 border border-slate-200 rounded text-[10px] font-bold transition cursor-pointer"
+                        >
+                          PDF
+                        </button>
                         {/* Line items are only addable while DRAFT — after issuance the
                             backend rejects with ErrImmutableAfterIssuance. */}
                         {inv.status === "DRAFT" && (

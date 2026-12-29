@@ -1,13 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/admin/client";
+import { downloadBillPdf } from "@/lib/admin/bill-pdf";
 import { errMessage, listOf } from "@/lib/admin/envelope";
 import { formatMoney } from "@/lib/admin/money";
 import type { BillBalance } from "@/lib/admin/revenue";
 import { Field, Modal, ModalActions, StatusPill, TableState, inputClass } from "@/components/admin/primitives";
-import { useRevenue } from "./context";
+import { report, useRevenue } from "./context";
 
 export const card = "self-stretch bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-4 text-xs text-slate-700";
 export const primaryBtn = "px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition cursor-pointer";
@@ -142,6 +143,15 @@ export function ReasonDialog({ title, subtitle, label = "Reason", optional = fal
   );
 }
 
+export function PdfButton({ id, number }: { id: string; number: string }) {
+  const { client } = useRevenue();
+  const save = useMutation({
+    mutationFn: () => downloadBillPdf(client.get, id, number),
+    onError: report("The PDF could not be made."),
+  });
+  return <button className={lightBtn} disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? "Working…" : "PDF"}</button>;
+}
+
 // ─── Finding a bill ───────────────────────────────────────────────────────────
 
 export interface Bill {
@@ -237,7 +247,8 @@ export function BillSummary({ bill, balance, onClear }: { bill: Bill; balance: R
         <span className="font-bold text-slate-800 text-sm">{bill.invoice_number}</span>
         {b && <StatusPill status={b.payment_status} />}
         {b?.disputed && <StatusPill status="DISPUTED" />}
-        <button className={`${lightBtn} ml-auto`} onClick={onClear}>Choose another bill</button>
+        <span className="ml-auto"><PdfButton id={bill.id} number={bill.invoice_number} /></span>
+        <button className={lightBtn} onClick={onClear}>Choose another bill</button>
       </div>
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {facts.map(([k, v]) => (
