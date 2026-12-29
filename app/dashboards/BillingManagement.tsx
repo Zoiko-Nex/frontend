@@ -23,7 +23,7 @@ import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
-import { downloadBillPdf } from "@/lib/admin/bill-pdf";
+import { downloadBillPdf, downloadNotePdf } from "@/lib/admin/bill-pdf";
 import { formatMoney } from "@/lib/admin/money";
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { BILL_CYCLE_TRANSITIONS, INVOICE_TRANSITIONS } from "@/lib/admin/transitions";
@@ -154,18 +154,10 @@ export default function BillingManagement() {
     queryKey: ["billing", "notes", notesFor?.id],
     enabled: !!notesFor?.id,
     queryFn: async () => {
-      // Credit and debit notes are separate endpoints; an operator reviewing a
-      // correction wants both together, and one failing must not hide the other.
-      const [credits, debits] = await Promise.all([
-        api
-          .get<{ items?: CorrectionNote[] }>("billing", `/v1/invoices/${notesFor!.id}/credit-notes`)
-          .then((r) => (r.items ?? []).map((n) => ({ ...n, kind: "CREDIT" as const })))
-          .catch(() => []),
-        api
-          .get<{ items?: CorrectionNote[] }>("billing", `/v1/invoices/${notesFor!.id}/debit-notes`)
-          .then((r) => (r.items ?? []).map((n) => ({ ...n, kind: "DEBIT" as const })))
-          .catch(() => []),
-      ]);
+      const list = async <K extends "CREDIT" | "DEBIT">(kind: K) =>
+        ((await api.get<{ items?: CorrectionNote[] }>("billing", `/v1/invoices/${notesFor!.id}/${kind.toLowerCase()}-notes`)).items ?? []).map((n) => ({ ...n, kind }));
+      // A failure shows as one: "no corrections" would be untrue.
+      const [credits, debits] = await Promise.all([list("CREDIT"), list("DEBIT")]);
       return [...credits, ...debits];
     },
   });
@@ -217,6 +209,11 @@ export default function BillingManagement() {
 
   const pdf = useMutation({
     mutationFn: (inv: Invoice) => downloadBillPdf(api.get, inv.id, inv.invoice_number),
+    onError: fail("The PDF could not be made"),
+  });
+
+  const notePdf = useMutation({
+    mutationFn: (n: CorrectionNote & { kind: "CREDIT" | "DEBIT" }) => downloadNotePdf(api.get, notesFor!.id, n.kind, n.id, n.note_number),
     onError: fail("The PDF could not be made"),
   });
 
@@ -913,7 +910,7 @@ export default function BillingManagement() {
         <Modal
           title={`Corrections · ${notesFor.invoice_number}`}
           subtitle="Credit and debit notes raised against this invoice."
-          width="w-[600px]"
+          width="w-[680px]"
           onClose={() => setNotesFor(null)}
         >
           <div className="border border-slate-200 rounded-lg overflow-hidden">
@@ -925,11 +922,12 @@ export default function BillingManagement() {
                   <th className="px-3 py-2">REASON</th>
                   <th className="px-3 py-2">AMOUNT</th>
                   <th className="px-3 py-2">STATUS</th>
+                  <th className="px-3 py-2"><span className="sr-only">PDF</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 <TableState
-                  colSpan={5}
+                  colSpan={6}
                   loading={notesQ.isLoading}
                   error={notesQ.error}
                   empty={(notesQ.data ?? []).length === 0}
@@ -938,7 +936,7 @@ export default function BillingManagement() {
                 />
                 {(notesQ.data ?? []).map((n) => (
                   <tr key={n.id}>
-                    <td className="px-3 py-2 font-mono text-slate-700">{n.note_number}</td>
+                    <td className="px-3 py-2 font-mono text-slate-700 break-all">{n.note_number}</td>
                     <td className="px-3 py-2">
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold font-mono ${
@@ -957,6 +955,16 @@ export default function BillingManagement() {
                     </td>
                     <td className="px-3 py-2">
                       <StatusPill status={n.status} size="xs" />
+                    </td>
+                    <td className="px-3 py-2">
+                      <button
+                        className="px-2 py-1 border border-slate-200 rounded font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        aria-label={`PDF of ${n.note_number}`}
+                        disabled={notePdf.isPending}
+                        onClick={() => notePdf.mutate(n)}
+                      >
+                        PDF
+                      </button>
                     </td>
                   </tr>
                 ))}
