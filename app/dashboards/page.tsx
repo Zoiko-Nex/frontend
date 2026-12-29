@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSession, clearSession, patchSession } from "@/lib/admin/session";
-import { fetchMe, canAccessDomain, hasFullAccess, type Me } from "@/lib/admin/permissions";
+import { fetchMe, canAccessDomain, hasExplicitPermission, hasFullAccess, type Me } from "@/lib/admin/permissions";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
@@ -29,6 +29,8 @@ import RegulatoryExports from "./RegulatoryExports";
 import AccessGroups from "./AccessGroups";
 import CustomerLifecycleKyc from "./CustomerLifecycleKyc";
 import EvidenceLedger from "./EvidenceLedger";
+import SafeConnections from "./SafeConnections";
+import SimInventory from "./SimInventory";
 import ScreenGuide from "./ScreenGuide";
 import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
 import { SERVICE_GROUPS } from "./service-areas";
@@ -88,6 +90,7 @@ const TAB_DOMAIN: Record<string, string> = {
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
   OrderManagement: "order",
+  SimInventory: "order",
   BillingManagement: "billing",
   PaymentsManagement: "payments",
   FinanceLedger: "finance",
@@ -2980,6 +2983,20 @@ export default function DashboardsPage() {
               <CustomerLifecycleKyc />
             ) : (
               <LockedPanel label="Customer Lifecycle & KYC" />
+            ))}
+
+            {/* SIM Inventory Tab */}
+            {currentTab === "SimInventory" && (canAccess(TAB_DOMAIN.SimInventory) ? (
+              <SimInventory />
+            ) : (
+              <LockedPanel label="SIM Inventory" />
+            ))}
+
+            {/* Safe Connections: granted by name only, never by an admin role */}
+            {currentTab === "SafeConnections" && meLoaded && (hasExplicitPermission(me, "customer:safe-connections:manage") ? (
+              <SafeConnections />
+            ) : (
+              <LockedPanel label="Safe Connections, which is given by name to trained handlers only (administrators do not have it)" />
             ))}
 
             {/* Evidence Ledger Tab */}

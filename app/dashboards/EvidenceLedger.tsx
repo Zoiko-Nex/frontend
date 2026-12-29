@@ -61,7 +61,32 @@ interface VerificationResult {
   evidence_id: string;
   chain_sequence: number;
   verified: boolean;
+  result?: string;
   verified_at?: string;
+}
+
+/** What a verification result means, in plain words. Only a changed record or
+ *  a broken chain is tampering; a record whose signing key is not loaded cannot
+ *  be checked, which is a key problem, not proof of a change. */
+function verdict(res: VerificationResult): { tone: "ok" | "warn" | "bad"; title: string; text: string } {
+  if (res.verified) {
+    return { tone: "ok", title: "Chain verified",
+      text: "The payload hash, the link to the preceding record and the signature all reconcile." };
+  }
+  switch (res.result) {
+    case "SIGNING_KEY_UNAVAILABLE":
+      return { tone: "warn", title: "Cannot check: signing key not loaded",
+        text: "The record's content and chain link are intact, but the key that signed it is not loaded, so its signature cannot be checked. This is a key setup problem, not evidence of a change. Ask DevOps to load the key." };
+    case "TAMPERED":
+      return { tone: "bad", title: "Record changed: treat as a tamper event",
+        text: "The record's content no longer matches its hash. Investigate before relying on any record at or after this sequence." };
+    case "CHAIN_BREAK":
+      return { tone: "bad", title: "Chain broken: treat as a tamper event",
+        text: "This record does not link to the one before it. Investigate before relying on any record at or after this sequence." };
+    default:
+      return { tone: "bad", title: "Signature does not match: treat as a tamper event",
+        text: "The record's signature does not match its content. Investigate before relying on any record at or after this sequence." };
+  }
 }
 
 export default function EvidenceLedger() {
@@ -125,11 +150,10 @@ export default function EvidenceLedger() {
     mutationFn: (id: string) => api.get<VerificationResult>("evidence", `/v1/evidence/${id}/verify`),
     onSuccess: (res) => {
       setVerificationResult(res);
-      if (res.verified) {
-        toast.success("Cryptographic integrity verified: Hash chain and RSA signature are 100% valid!");
-      } else {
-        toast.error("Integrity validation failed: Record has been tampered with!");
-      }
+      const v = verdict(res);
+      if (v.tone === "ok") toast.success(v.title);
+      else if (v.tone === "warn") toast.warning(v.title);
+      else toast.error(v.title);
     },
     onError: fail("Could not verify record"),
   });
@@ -325,19 +349,13 @@ export default function EvidenceLedger() {
             </button>
           </div>
 
-          {verificationResult && (
-            <div className={`p-5 rounded-xl border ${verificationResult.verified ? "bg-emerald-50/50 border-emerald-200" : "bg-rose-50 border-rose-200"} flex flex-col gap-3 font-sans`}>
+          {verificationResult && (() => { const v = verdict(verificationResult); return (
+            <div className={`p-5 rounded-xl border ${v.tone === "ok" ? "bg-emerald-50/50 border-emerald-200" : v.tone === "warn" ? "bg-amber-50 border-amber-200" : "bg-rose-50 border-rose-200"} flex flex-col gap-3 font-sans`}>
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <span className="font-extrabold text-base text-slate-800">
-                  {verificationResult.verified ? "Chain verified" : "Verification FAILED — treat as a tamper event"}
-                </span>
+                <span className="font-extrabold text-base text-slate-800">{v.title}</span>
                 <span className="font-mono text-xs text-slate-600">Sequence #{verificationResult.chain_sequence}</span>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {verificationResult.verified
-                  ? "The payload hash, the link to the preceding record and the signature all reconcile. The service checks all three and returns a single verdict."
-                  : "One of the payload hash, the chain link or the signature did not reconcile. The service returns a single verdict and does not say which — investigate before relying on any record at or after this sequence."}
-              </p>
+              <p className="text-xs text-slate-600 leading-relaxed">{v.text}</p>
               <div className="flex flex-wrap gap-4 font-mono text-[11px] text-slate-500 pt-2 border-t border-slate-200/70">
                 <span>record {shortId(verificationResult.evidence_id)}</span>
                 {verificationResult.verified_at && (
@@ -345,7 +363,7 @@ export default function EvidenceLedger() {
                 )}
               </div>
             </div>
-          )}
+          ); })()}
         </div>
       )}
 

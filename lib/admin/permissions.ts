@@ -64,3 +64,17 @@ export function canAccessDomain(domain: string, me: Me | undefined | null): bool
     return prefixes.some((p) => rule.action_pattern.startsWith(`${p}:`));
   });
 }
+
+/**
+ * Whether the caller was granted `action` by name: an ALLOW rule whose
+ * action_pattern is exactly the action. No admin role and no wildcard counts,
+ * matching the backend's RequireExplicitScope. Used for Safe Connections,
+ * whose records only a trained, chosen handler may see.
+ */
+export function hasExplicitPermission(me: Me | undefined | null, action: string): boolean {
+  if (!me) return false;
+  const want = action.trim().toLowerCase();
+  return me.permissions.some(
+    (rule) => rule.effect?.toLowerCase() === "allow" && rule.action_pattern.trim().toLowerCase() === want,
+  );
+}

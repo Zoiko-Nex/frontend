@@ -134,6 +134,18 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
         keywords: ["order", "saga", "provisioning", "sim", "esim", "activation", "msisdn", "number"],
       },
+      {
+        label: "SIM Inventory",
+        tabKey: "SimInventory",
+        iconPath: "/image/dashboard/checkbox-list.svg",
+        summary: "The SIMs and eSIMs you can give to customers, loaded from the carrier's delivery files.",
+        steps: [
+          "Check a carrier file to see how many SIMs it holds and how many are already on a line.",
+          "Send it for review, and look at the SIMs that were set aside.",
+          "Approve it with a note to add the SIMs to stock, or reject it. Nothing is activated.",
+        ],
+        keywords: ["sim", "esim", "iccid", "stock", "inventory", "import", "sftp", "batch"],
+      },
     ],
   },
   {
@@ -266,6 +278,18 @@ export const NAV_SECTIONS: NavSection[] = [
     section: "COMPLIANCE & EVIDENCE",
     blurb: "Prove to a regulator or auditor what happened and when.",
     items: [
+      {
+        label: "Safe Connections",
+        tabKey: "SafeConnections",
+        iconPath: "/image/dashboard/shield.svg",
+        summary: "Line separation requests from survivors of abuse, for trained handlers only.",
+        steps: [
+          "Record the request with its lines and tick what was given; never type names, contact details or document contents.",
+          "Alerts on the request's protected lines are held at once, so the account holder is not told.",
+          "Finish a complete request by its deadline, or reject it in time and say how to complete it.",
+        ],
+        keywords: ["safe connections", "line separation", "survivor", "abuse", "domestic violence", "separate line"],
+      },
       {
         label: "Evidence Ledger",
         tabKey: "EvidenceLedger",
