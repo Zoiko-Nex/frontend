@@ -15,7 +15,7 @@ import { formatMoney, parseDecimal } from "@/lib/admin/money";
 import type { MissedPayment, MissedPaymentSettings, MissedPaymentStep } from "@/lib/admin/revenue";
 import { Field, StatusPill, inputClass } from "@/components/admin/primitives";
 import { useBillingSettings } from "./BillRuns";
-import { mailReason as why } from "./mail-reasons";
+import { mailReason as why, onItsWay as moving } from "./mail-reasons";
 import { nullIfMissing, report, usePeople, useRevenue, type RevenueClient } from "./context";
 import { Notice, ReasonDialog, Tabs, TimeZoneField, card, day, lightBtn, newKey, primaryBtn } from "./shared";
 
@@ -51,7 +51,7 @@ const warnDue = (m: MissedPayment, now: string) =>
   !!now && m.status === "OPEN" && !m.paid_at && !m.warning.warned_on && now >= plusDays(m.day_zero, m.warn_day);
 
 /** The email is still on its way: nobody needs to act yet. */
-const onItsWay = (status: string) => ["", "QUEUED", "SENDING", "RETRY"].includes(status);
+const onItsWay = (status: string) => status === "" || status === "RETRY" || moving(status);
 
 const openSteps = (m: MissedPayment) => m.steps.filter((s) => s.kind !== "RETRY" && (s.status === "TO_DO" || s.status === "STARTED"));
 

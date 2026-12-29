@@ -5,6 +5,8 @@ export interface MessageKind {
   when: string;
   /** The facts the wording must give, each written {{field}}. */
   fields: string[];
+  /** BILL_PDF: the bill goes with the email. */
+  attachment?: string;
 }
 
 export interface MessageSender {

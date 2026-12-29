@@ -277,7 +277,7 @@ export interface BillRun {
   approved_at?: string;
   invoices: number;
   failed: number;
-  items?: { account_id: string; currency_code: string; invoice_id?: string; invoice_number?: string; invoice_status?: string; total_minor_units: number; error?: string }[];
+  items?: { account_id: string; currency_code: string; invoice_id?: string; invoice_number?: string; invoice_status?: string; total_minor_units: number; error?: string; email_status?: string; email_reason?: string }[];
 }
 
 /** How a brand follows an unpaid bill. Days count from the day it became late. */

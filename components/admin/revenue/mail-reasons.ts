@@ -9,8 +9,13 @@ const REASONS: Record<string, string> = {
   INTERRUPTED_WHILE_SENDING: "sending was interrupted",
   CONTACT_DETAILS_UNAVAILABLE: "the customer's contact details could not be read",
   CUSTOMER_ERASED: "the customer's details were erased",
+  BILL_NOT_AVAILABLE: "the bill was cancelled",
+  BILL_PDF_UNAVAILABLE: "the bill's PDF could not be read",
   UNDER_REVIEW: "the account is under review",
 };
+
+/** Queued or being sent. */
+export const onItsWay = (status: string | undefined) => status === "QUEUED" || status === "SENDING";
 
 export const mailReason = (reason: string | undefined) =>
   reason ? (REASONS[reason] ?? reason.toLowerCase().replace(/_/g, " ")) : "no reason was given";

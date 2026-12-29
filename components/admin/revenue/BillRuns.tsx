@@ -12,6 +12,7 @@ import { listOf, shortId } from "@/lib/admin/envelope";
 import { formatMoney } from "@/lib/admin/money";
 import type { BillRun, BillingSettings } from "@/lib/admin/revenue";
 import { StatusPill } from "@/components/admin/primitives";
+import { mailReason, onItsWay } from "./mail-reasons";
 import { nullIfMissing, report, usePeople, useRevenue } from "./context";
 import { Cell, DataTable, Notice, PdfButton, ReasonDialog, TimeZoneField, card, day, lightBtn, newKey, primaryBtn } from "./shared";
 
@@ -143,9 +144,10 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
   const approve = useMutation({
     mutationFn: async () => {
       // Nobody's name goes on a bill they have not seen.
-      const seen = JSON.stringify(run?.items);
+      const bills = (r?: BillRun) => JSON.stringify(r?.items?.map((i) => [i.account_id, i.invoice_id, i.invoice_status, i.total_minor_units, i.currency_code]));
+      const seen = bills(run);
       const now = await client.get<BillRun>("billing", `/v1/bill-runs/${id}`);
-      if (JSON.stringify(now.items) !== seen) {
+      if (bills(now) !== seen) {
         qc.setQueryData(key, now);
         setApproving("");
         throw new Error("The bills changed while you were reading. Check the list again.");
@@ -174,7 +176,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
         {!!run?.failed && <Notice>{run.failed} {run.failed === 1 ? "account has" : "accounts have"} no bill yet. The reason is in the list. It is tried again every hour, and a bill added later needs a new approval.</Notice>}
         {canApprove && (approving ? (
           <>
-            <Notice>Once issued, the customer owes the bill and it cannot be changed, only corrected with a credit note. ZoikoNex does not email bills yet.</Notice>
+            <Notice>Once issued, the customer owes the bill and it cannot be changed, only corrected with a credit note. Each customer is then emailed their bill, if this brand has approved wording for it in Customer Messages.</Notice>
             <div className="flex gap-2">
               <button className={lightBtn} disabled={approve.isPending} onClick={() => setApproving("")}>Back to the list</button>
               <button className={primaryBtn} disabled={approve.isPending} onClick={() => approve.mutate()}>{approve.isPending ? "Working…" : `Issue ${run.invoices} ${run.invoices === 1 ? "bill" : "bills"}`}</button>
@@ -183,7 +185,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
         ) : <button className={`${primaryBtn} w-fit`} onClick={() => setApproving(newKey())}>Approve these bills</button>)}
       </section>
       <DataTable
-        heads={["Bill", "Account", "Total", "Status", ""]}
+        heads={["Bill", "Account", "Total", "Status", "Email", ""]}
         rows={items}
         loading={q.isLoading}
         error={q.error}
@@ -194,10 +196,36 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
             <Cell>{shortId(i.account_id)}</Cell>
             <Cell>{i.invoice_id ? formatMoney(i.total_minor_units, i.currency_code) : "—"}</Cell>
             <Cell className="max-w-[420px] break-words">{i.error ? <span className="text-rose-600">{i.error}</span> : i.invoice_status && <StatusPill status={i.invoice_status} />}</Cell>
+            <Cell>{i.invoice_id && i.invoice_status === "ISSUED" && <Emailed id={i.invoice_id} status={i.email_status} reason={i.email_reason} onAsked={() => void q.refetch()} />}</Cell>
             <Cell>{i.invoice_id && <PdfButton id={i.invoice_id} number={i.invoice_number ?? ""} />}</Cell>
           </tr>
         )}
       />
+    </div>
+  );
+}
+
+/** How the email of an issued bill stands. One already sent is sent again from Customer Messages. */
+function Emailed({ id, status, reason, onAsked }: { id: string; status?: string; reason?: string; onAsked: () => void }) {
+  const { client } = useRevenue();
+  const send = useMutation({
+    mutationFn: () => client.post<{ status: string; reason?: string }>("billing", `/v1/invoices/${id}/email`, {}, { idempotencyKey: newKey() }),
+    onSuccess: (e) => {
+      if (e.status === "ACCEPTED") toast.success("It was already sent.");
+      else if (onItsWay(e.status)) toast.success("The email is on its way.");
+      else toast.error(`Not sent, because ${mailReason(e.reason)}.`);
+      onAsked();
+    },
+    onError: report("The bill could not be emailed."),
+  });
+  if (status === "ACCEPTED") return <StatusPill status="SENT" />;
+  if (onItsWay(status)) return <>On its way</>;
+  // Another try could send it twice, or was already given up: a person decides that in Customer Messages.
+  if (status === "FAILED" || status === "UNKNOWN") return <>{status === "FAILED" ? "Failed" : "Maybe sent"}, because {mailReason(reason)}. See Customer Messages.</>;
+  return (
+    <div className="flex flex-col items-start gap-1 max-w-[220px]">
+      {status && <span>Not sent, because {mailReason(reason)}.</span>}
+      <button className={lightBtn} disabled={send.isPending} onClick={() => send.mutate()}>Email it</button>
     </div>
   );
 }

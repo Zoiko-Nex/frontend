@@ -16,6 +16,7 @@ import { Notice, ReasonDialog, card, day, lightBtn, primaryBtn } from "./shared"
 import { languageName } from "./MessageSender";
 
 const NAMES: Record<string, string> = {
+  BILL_READY: "Bill ready",
   PAYMENT_WARNING: "Warning before a suspension",
   LINE_SUSPENDED: "Line suspended",
   LINE_RESTORED: "Line restored",
@@ -27,6 +28,8 @@ export const kindName = (kind: string) => NAMES[kind] ?? kind.toLowerCase().repl
 const FIELDS: Record<string, string> = {
   brand_name: "Brand name",
   invoice_number: "Bill number",
+  bill_total: "Bill total",
+  due_on: "Day the bill is due",
   amount_due: "Amount owed",
   suspend_on: "Day the line may be suspended",
   cancel_on: "Day the line may be cancelled",
@@ -77,7 +80,7 @@ function KindCard({ brand, kind, sender }: { brand: string; kind: MessageKind; s
           </span>
         )}
       </div>
-      <p className="text-slate-500">{kind.when}</p>
+      <p className="text-slate-500">{kind.when}{kind.attachment === "BILL_PDF" && " The bill goes with it as a PDF; your own test email has none."}</p>
       {q.isLoading && <p className="text-slate-500">Loading…</p>}
       {q.isError && <Notice>The wording could not be read.</Notice>}
       {q.isSuccess && !now && (
