@@ -86,6 +86,8 @@ interface Account {
 }
 
 interface Product {
+  /** False until its carrier codes, test and approval are recorded; the order would be refused. */
+  sellable: boolean;
   id: string;
   product_name: string;
   product_type?: string;
@@ -1007,7 +1009,7 @@ function PlaceOrderModal({
     queryKey: ["catalog", "products-for-orders"],
     queryFn: async () => listOf<Product>(await api.get("catalogue", "/v1/products"), ENVELOPE.products),
   });
-  const activeProducts = (productsQ.data ?? []).filter((p) => p.status === "ACTIVE");
+  const activeProducts = (productsQ.data ?? []).filter((p) => p.status === "ACTIVE" && p.sellable);
 
   // Price is not on the product — it lives on price rules. Without one there is no
   // price to lock onto the order line, and inventing a fallback would charge the

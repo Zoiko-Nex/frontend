@@ -87,16 +87,16 @@ export const NAV_SECTIONS: NavSection[] = [
     blurb: "Define what you sell, onboard who buys it, then fulfil the order.",
     items: [
       {
-        label: "Commercial Catalog",
+        label: "Plans & Add-ons",
         tabKey: "CatalogManagement",
         iconPath: "/image/dashboard/services.svg",
-        summary: "The products and offer bundles you sell. Everything downstream prices against these.",
+        summary: "The plans and add-ons you sell, and what is missing before each can be sold.",
         steps: [
-          "Create a Product first -- it is the thing being sold.",
-          "Then build an Offer Bundle to package products with a price.",
-          "Published versions are immutable so existing bills stay reproducible; publish a new version instead of editing a live one.",
+          "Make a plan with its price and what it includes. It is saved as a draft.",
+          "Open the plan and finish each step: carrier codes, proof, test and approval.",
+          "Submit and activate it. What it includes cannot change after that; make a new plan instead.",
         ],
-        keywords: ["product", "offer", "bundle", "pricing", "plans", "tm forum", "catalogue"],
+        keywords: ["product", "offer", "bundle", "pricing", "plans", "add-on", "allowance", "carrier code", "catalog", "catalogue"],
       },
       {
         label: "Subscribers & Accounts",
