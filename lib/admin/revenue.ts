@@ -196,3 +196,70 @@ export const FEE_TYPES: Record<string, string> = {
   SIM_REPLACEMENT: "SIM replacement",
   RESTOCKING: "Restocking",
 };
+
+/** How a brand is billed monthly. */
+export interface BillingSettings {
+  brand_id: string;
+  timezone: string;
+  enabled: boolean;
+  auto_issue: boolean;
+  approved_by: string;
+  reason: string;
+}
+
+export interface SignupQuote {
+  plan_name: string;
+  currency_code: string;
+  monthly_minor_units: number;
+  due_now_minor_units: number;
+  days_charged: number;
+  days_in_month: number;
+  next_bill_on: string;
+}
+
+export interface Offer {
+  promotion_id: string;
+  brand_id: string;
+  code: string;
+  promotion_version: number;
+  name: string;
+  percent_bps: number;
+  max_paid_cycles: number;
+  product_ids: string[];
+  combinable: boolean;
+  enrol_from: string;
+  enrol_until: string;
+  terms_reference: string;
+  status: "DRAFT" | "ACTIVE" | "CLOSED";
+  approved_by?: string;
+  created_by: string;
+}
+
+/** One line's running plan. `offers` comes only when the plan is read alone. */
+export interface LinePlan {
+  subscription_id: string;
+  brand_id: string;
+  account_id: string;
+  line_reference: string;
+  product_id: string;
+  plan_name: string;
+  amount_minor_units: number;
+  currency_code: string;
+  status: "ACTIVE" | "SUSPENDED" | "CANCELLED";
+  status_reason?: string;
+  started_on: string;
+  next_bill_on: string;
+  cancelled_at?: string;
+  offers?: { enrolment_id: string; promotion: Offer; status: string; end_reason?: string; paid_cycles: number; unpaid_cycles: number }[];
+}
+
+export interface BillRun {
+  bill_run_id: string;
+  period_start: string;
+  status: "PREPARING" | "NEEDS_ATTENTION" | "READY" | "ISSUED";
+  approved_by?: string;
+  approved_at?: string;
+  invoices: number;
+  failed: number;
+  items?: { account_id: string; currency_code: string; invoice_id?: string; invoice_number?: string; invoice_status?: string; total_minor_units: number; error?: string }[];
+}

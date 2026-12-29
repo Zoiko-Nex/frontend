@@ -30,6 +30,7 @@ function tone(status: string | undefined): string {
     case "PAID":
     case "POSTED":
     case "BILLED":
+    case "ISSUED":
     case "COMPLETED":
     case "VERIFIED":
     case "APPROVED":

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Bill write-offs (founder pack item 60): find a bill, write off all or part of
+ * Bill write-offs (closure item 60): find a bill, write off all or part of
  * what is owed, review, confirm with the authenticator app; and the history, with
  * approving, rejecting and undoing. Who may do it is the tenant's own choice.
  */

@@ -201,6 +201,18 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["payment", "collections", "settlement", "receipts", "paid"],
       },
       {
+        label: "Monthly Billing",
+        tabKey: "MonthlyBilling",
+        iconPath: "/image/dashboard/billing-document.svg",
+        summary: "The plan each line pays for, the bills made on the 1st, and discount offers.",
+        steps: [
+          "Set how the brand is billed under Monthly bills. No plan can start before that.",
+          "Start a plan for each working line; the full price is billed from the next 1st.",
+          "Each month, read the prepared bills and approve them. They are then issued.",
+        ],
+        keywords: ["subscription", "plan", "monthly bill", "bill run", "recurring", "discount", "offer", "promotion"],
+      },
+      {
         label: "Refunds & Write-offs",
         tabKey: "RefundsWriteOffs",
         iconPath: "/image/dashboard/credit-card.svg",

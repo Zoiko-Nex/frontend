@@ -7,9 +7,9 @@ import { today } from "@/lib/admin/dates";
 import { Field } from "@/components/admin/primitives";
 import { useRevenue } from "./context";
 
-interface Plan { id: string; product_name: string }
+interface Plan { id: string; product_name: string; status?: string }
 
-function usePlans() {
+export function usePlans() {
   const { client, tenant } = useRevenue();
   return useQuery({
     queryKey: ["revenue", tenant, "plans"],

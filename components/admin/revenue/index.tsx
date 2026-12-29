@@ -1,17 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { getSession } from "@/lib/admin/session";
-import { listOf } from "@/lib/admin/envelope";
-import { inputClass } from "@/components/admin/primitives";
-import { RevenueProvider, useRevenue } from "./context";
-import { Notice, Tabs } from "./shared";
+import { useBrand } from "./brands";
+import { RevenueProvider } from "./context";
+import { Tabs } from "./shared";
 import WriteOffs from "./WriteOffs";
 import Refunds from "./Refunds";
 import Reversals from "./Reversals";
 import RefundPolicies from "./RefundPolicies";
 import Fees from "./Fees";
+import LinePlans from "./LinePlans";
+import BillRuns from "./BillRuns";
+import Offers from "./Offers";
 import { ClosedMonths, WriteOffRule } from "./Controls";
 
 type MoneyTab = "write-offs" | "refunds" | "reversals";
@@ -44,35 +44,49 @@ export function MoneyPolicies() {
 }
 
 function Policies() {
-  const { client, tenant } = useRevenue();
   const [tab, setTab] = useState<PolicyTab>("refunds");
-  const [chosen, setChosen] = useState(getSession()?.brandId ?? "");
-  const q = useQuery({
-    queryKey: ["revenue", tenant, "brands"],
-    queryFn: async () => listOf<{ id: string; name: string }>(await client.get("identity", "/v1/brands"), "brands"),
-  });
-  const brands = q.data ?? [];
-  const brand = brands.some((b) => b.id === chosen) ? chosen : (brands[0]?.id ?? "");
+  const { brand, picker, notice } = useBrand();
   const perBrand = tab === "refunds" || tab === "fees";
 
   return (
     <div className="self-stretch flex flex-col gap-5 w-full font-sans">
       <div className="flex flex-wrap items-center gap-3">
         <Tabs<PolicyTab> value={tab} onChange={setTab} tabs={[["refunds", "Refund terms"], ["fees", "Fees"], ["write-offs", "Who may write off"], ["months", "Closed months"]]} />
-        {perBrand && brands.length > 0 && (
-          <label className="flex items-center gap-2 text-xs text-slate-700">Brand
-            <select value={brand} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
-              {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </label>
-        )}
+        {perBrand && picker}
       </div>
-      {perBrand && q.isError && <Notice>Your brands could not be read.</Notice>}
-      {perBrand && q.isSuccess && !brand && <Notice>You have no brand yet. Add one in Admin Settings first.</Notice>}
+      {perBrand && notice}
       {tab === "refunds" && brand && <RefundPolicies key={brand} brand={brand} />}
       {tab === "fees" && brand && <Fees key={brand} brand={brand} />}
       {tab === "write-offs" && <WriteOffRule />}
       {tab === "months" && <ClosedMonths />}
+    </div>
+  );
+}
+
+type BillingTab = "plans" | "runs" | "offers";
+
+/** Monthly billing: each line's plan, the bills made on the 1st, and discount offers. */
+export function MonthlyBilling() {
+  return (
+    <RevenueProvider>
+      <Monthly />
+    </RevenueProvider>
+  );
+}
+
+function Monthly() {
+  const { brand, picker, notice } = useBrand();
+  const [tab, setTab] = useState<BillingTab>("plans");
+  return (
+    <div className="self-stretch flex flex-col gap-5 w-full font-sans">
+      <div className="flex flex-wrap items-center gap-3">
+        <Tabs<BillingTab> value={tab} onChange={setTab} tabs={[["plans", "Customer plans"], ["runs", "Monthly bills"], ["offers", "Discount offers"]]} />
+        {picker}
+      </div>
+      {notice}
+      {brand && tab === "plans" && <LinePlans key={brand} brand={brand} />}
+      {brand && tab === "runs" && <BillRuns key={brand} brand={brand} />}
+      {brand && tab === "offers" && <Offers key={brand} brand={brand} />}
     </div>
   );
 }

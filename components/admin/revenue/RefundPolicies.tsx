@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A brand's refund terms (founder pack item 61). A version never changes and
+ * A brand's refund terms (closure item 61). A version never changes and
  * starts on a later day; a bill keeps the version in force on its issue date. The
  * tenant publishes alone: nobody at ZoikoNex approves it.
  */

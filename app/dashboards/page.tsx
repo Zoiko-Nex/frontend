@@ -18,7 +18,7 @@ import CustomerManagement from "./CustomerManagement";
 import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
-import { MoneyPolicies, RefundsAndWriteOffs } from "@/components/admin/revenue";
+import { MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -94,6 +94,7 @@ const TAB_DOMAIN: Record<string, string> = {
   SimInventory: "order",
   BillingManagement: "billing",
   PaymentsManagement: "payments",
+  MonthlyBilling: "billing",
   RefundsWriteOffs: "billing",
   MoneyPolicies: "billing",
   FinanceLedger: "finance",
@@ -2923,6 +2924,12 @@ export default function DashboardsPage() {
               <PaymentsManagement />
             ) : (
               <LockedPanel label="Payments & Collections" />
+            ))}
+
+            {currentTab === "MonthlyBilling" && (canAccess(TAB_DOMAIN.MonthlyBilling) ? (
+              <MonthlyBilling />
+            ) : (
+              <LockedPanel label="Monthly Billing" />
             ))}
 
             {currentTab === "RefundsWriteOffs" && (canAccess(TAB_DOMAIN.RefundsWriteOffs) ? (
