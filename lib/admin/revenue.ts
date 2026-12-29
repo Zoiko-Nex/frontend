@@ -263,3 +263,53 @@ export interface BillRun {
   failed: number;
   items?: { account_id: string; currency_code: string; invoice_id?: string; invoice_number?: string; invoice_status?: string; total_minor_units: number; error?: string }[];
 }
+
+/** How a brand follows an unpaid bill. Days count from the day it became late. */
+export interface MissedPaymentSettings {
+  brand_id: string;
+  timezone: string;
+  enabled: boolean;
+  starts_on?: string;
+  warn_day: number;
+  retry_days: number[];
+  suspend_day: number;
+  cancel_day: number;
+  approved_by: string;
+  reason: string;
+  /** false: the server lacks what the schedule needs, so it cannot run. */
+  ready: boolean;
+}
+
+export interface MissedPaymentStep {
+  step_id: string;
+  kind: "RETRY" | "SUSPEND" | "CANCEL" | "RESTORE";
+  due_on: string;
+  status: "TO_DO" | "STARTED" | "DONE" | "NOT_MADE" | "DROPPED";
+  note?: string;
+  carrier_reference?: string;
+  started_by?: string;
+  done_by?: string;
+  done_at?: string;
+  notice?: { status: string; reason?: string };
+}
+
+export interface MissedPayment {
+  missed_payment_id: string;
+  invoice_number: string;
+  account_id: string;
+  outstanding_minor_units: number;
+  currency_code: string;
+  plans: { subscription_id: string; line_reference: string; plan_name: string; status: string }[] | null;
+  day_zero: string;
+  warn_day: number;
+  status: "OPEN" | "SUSPENDED" | "CANCELLED" | "CLOSED";
+  hold: "" | "DISPUTE" | "UNDER_REVIEW" | "CHECK_FAILED";
+  warning: { status: string; reason?: string; warned_on?: string; warned_by?: string; warned_how?: string };
+  late_fee: { reason?: string; fee_charge_id?: string; amount_minor_units?: number };
+  suspend_on?: string;
+  suspended_on?: string;
+  cancel_on?: string;
+  paid_at?: string;
+  closed_at?: string;
+  steps: MissedPaymentStep[];
+}

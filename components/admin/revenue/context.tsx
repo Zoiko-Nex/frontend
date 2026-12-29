@@ -50,6 +50,12 @@ export const report = (fallback: string) => (e: unknown) => {
   if (!(e instanceof Cancelled)) toast.error(errMessage(e, fallback));
 };
 
+/** For a read of something that may not be set up yet: a 404 becomes null. */
+export const nullIfMissing = (e: unknown): null => {
+  if (e instanceof ApiException && e.status === 404) return null;
+  throw e;
+};
+
 const subject = (token: string | undefined) => String((token && decodeJwt(token)?.sub) || "");
 
 /** A super admin's client that acts for one tenant. */

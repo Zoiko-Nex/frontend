@@ -18,7 +18,7 @@ import CustomerManagement from "./CustomerManagement";
 import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
-import { MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
+import { MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -104,6 +104,7 @@ const TAB_DOMAIN: Record<string, string> = {
   PartnerSettlement: "partner",
   RevenueAssurance: "revenueAssurance",
   FraudRisk: "fraud",
+  MissedPayments: "dunning",
   DunningDisputes: "dunning",
   RegulatoryExports: "reporting",
   AccessGroups: "identity",
@@ -2987,6 +2988,12 @@ export default function DashboardsPage() {
             ))}
 
             {/* Dunning, Collections & Disputes Tab */}
+            {currentTab === "MissedPayments" && (canAccess(TAB_DOMAIN.MissedPayments) ? (
+              <MissedPayments />
+            ) : (
+              <LockedPanel label="Missed Payments" />
+            ))}
+
             {currentTab === "DunningDisputes" && (canAccess(TAB_DOMAIN.DunningDisputes) ? (
               <DunningDisputes />
             ) : (

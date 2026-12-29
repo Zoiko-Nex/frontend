@@ -51,6 +51,19 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, st
   );
 }
 
+export function TimeZoneField({ value, onChange, hint }: { value: string; onChange: (zone: string) => void; hint: string }) {
+  const zones = Intl.supportedValuesOf("timeZone");
+  return (
+    <Field label="Time zone" hint={hint}>
+      <select aria-label="Time zone" value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} max-w-xs`}>
+        <option value="">Choose</option>
+        {value && !zones.includes(value) && <option>{value}</option>}
+        {zones.map((z) => <option key={z}>{z}</option>)}
+      </select>
+    </Field>
+  );
+}
+
 /** A table card with its loading, error and empty states, and paging by offset. */
 export function DataTable<T>({ heads, rows, loading, error, empty, page, onPage, render }: {
   heads: string[];

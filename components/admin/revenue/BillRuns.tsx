@@ -8,13 +8,12 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ApiException } from "@/lib/admin/client";
 import { listOf, shortId } from "@/lib/admin/envelope";
 import { formatMoney } from "@/lib/admin/money";
 import type { BillRun, BillingSettings } from "@/lib/admin/revenue";
-import { Field, StatusPill, inputClass } from "@/components/admin/primitives";
-import { report, usePeople, useRevenue } from "./context";
-import { Cell, DataTable, Notice, ReasonDialog, card, day, lightBtn, newKey, primaryBtn } from "./shared";
+import { StatusPill } from "@/components/admin/primitives";
+import { nullIfMissing, report, usePeople, useRevenue } from "./context";
+import { Cell, DataTable, Notice, ReasonDialog, TimeZoneField, card, day, lightBtn, newKey, primaryBtn } from "./shared";
 
 /** A run's month, whatever zone the reader is in. */
 const month = (start: string) => new Date(start).toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
@@ -25,10 +24,7 @@ export function useBillingSettings(brand: string) {
   return useQuery({
     queryKey: ["revenue", tenant, "billing-settings", brand],
     queryFn: () =>
-      client.get<BillingSettings>("billing", `/v1/billing-settings?brand_id=${brand}`).catch((e) => {
-        if (e instanceof ApiException && e.status === 404) return null;
-        throw e;
-      }),
+      client.get<BillingSettings>("billing", `/v1/billing-settings?brand_id=${brand}`).catch(nullIfMissing),
   });
 }
 
@@ -91,7 +87,6 @@ function SettingsForm({ brand, saved }: { brand: string; saved: BillingSettings 
   const [enabled, setEnabled] = useState(saved?.enabled ?? false);
   const [auto, setAuto] = useState(saved?.auto_issue ?? false);
   const [saving, setSaving] = useState("");
-  const zones = Intl.supportedValuesOf("timeZone");
 
   const save = useMutation({
     mutationFn: (reason: string) =>
@@ -119,13 +114,7 @@ function SettingsForm({ brand, saved }: { brand: string; saved: BillingSettings 
     <section className={card}>
       <h3 className="text-slate-800 text-sm font-bold">How this brand is billed</h3>
       {!saved && <Notice>Not set up yet. No plan can start for this brand until you save this.</Notice>}
-      <Field label="Time zone" hint="The 1st of the month begins at midnight here.">
-        <select aria-label="Time zone" value={zone} onChange={(e) => setZone(e.target.value)} className={`${inputClass} max-w-xs`}>
-          <option value="">Choose</option>
-          {zone && !zones.includes(zone) && <option>{zone}</option>}
-          {zones.map((z) => <option key={z}>{z}</option>)}
-        </select>
-      </Field>
+      <TimeZoneField value={zone} onChange={setZone} hint="The 1st of the month begins at midnight here." />
       <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Bill every plan on the 1st of the month</label>
       <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Issue bills without a person approving them first</label>
       {auto && <Notice>Your name is recorded as the approver of every automatic month.</Notice>}

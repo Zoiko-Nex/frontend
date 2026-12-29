@@ -12,6 +12,7 @@ import Fees from "./Fees";
 import LinePlans from "./LinePlans";
 import BillRuns from "./BillRuns";
 import Offers from "./Offers";
+import MissedPaymentList from "./MissedPayments";
 import { ClosedMonths, WriteOffRule } from "./Controls";
 
 type MoneyTab = "write-offs" | "refunds" | "reversals";
@@ -87,6 +88,26 @@ function Monthly() {
       {brand && tab === "plans" && <LinePlans key={brand} brand={brand} />}
       {brand && tab === "runs" && <BillRuns key={brand} brand={brand} />}
       {brand && tab === "offers" && <Offers key={brand} brand={brand} />}
+    </div>
+  );
+}
+
+/** Unpaid bills on their schedule: warnings, and what a person does at the carrier. */
+export function MissedPayments() {
+  return (
+    <RevenueProvider>
+      <Missed />
+    </RevenueProvider>
+  );
+}
+
+function Missed() {
+  const { brand, picker, notice } = useBrand();
+  return (
+    <div className="self-stretch flex flex-col gap-5 w-full font-sans">
+      {picker}
+      {notice}
+      {brand && <MissedPaymentList key={brand} brand={brand} />}
     </div>
   );
 }

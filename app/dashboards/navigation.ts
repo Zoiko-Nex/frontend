@@ -243,6 +243,18 @@ export const NAV_SECTIONS: NavSection[] = [
     blurb: "Chase what is unpaid and settle what you owe others.",
     items: [
       {
+        label: "Missed Payments",
+        tabKey: "MissedPayments",
+        iconPath: "/image/dashboard/sidebar-notification.svg",
+        summary: "Bills not paid on time: warn the customer, suspend the line, then cancel it.",
+        steps: [
+          "Switch the schedule on for the brand and set its days.",
+          "Work the To do list. Start a step before you act at the carrier: it checks the bill again.",
+          "Finish the step with the carrier's reference. Billing then pauses, resumes or ends the plan.",
+        ],
+        keywords: ["missed payment", "unpaid", "overdue", "suspend", "restore", "late", "retry"],
+      },
+      {
         label: "Dunning & Disputes",
         tabKey: "DunningDisputes",
         iconPath: "/image/dashboard/sidebar-notification.svg",

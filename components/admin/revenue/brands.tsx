@@ -21,7 +21,7 @@ export function useBrand() {
   return {
     brand,
     picker: brands.length > 0 && (
-      <label className="flex items-center gap-2 text-xs text-slate-700">Brand
+      <label className="flex items-center gap-2 text-xs text-slate-700 w-fit whitespace-nowrap">Brand
         <select value={brand} onChange={(e) => setChosen(e.target.value)} className={inputClass}>
           {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
