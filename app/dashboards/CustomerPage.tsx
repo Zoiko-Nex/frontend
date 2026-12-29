@@ -13,6 +13,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { formatMoney } from "@/lib/admin/money";
 import { StatusPill, inputClass } from "@/components/admin/primitives";
 import { Notice, day, lightBtn, primaryBtn } from "@/components/admin/revenue/shared";
+import { CustomerContext, LineRow, changeName, changeStatus, type Line, type LineAction, type Send } from "./LineChanges";
 
 interface Bill {
   invoice_id: string;
@@ -29,7 +30,8 @@ interface Bill {
 
 interface CustomerRecord {
   name: string;
-  lines: { msisdn: string; masked_iccid: string; sim_type: string; status: string; created_at: string }[];
+  lines: Line[];
+  line_actions: LineAction[];
   orders: { id: string; order_type: string; status: string; created_at: string }[];
   bills: Bill[];
   plans: { subscription_id: string; line_reference: string; plan_name: string; amount_minor_units: number; currency_code: string; status: string; next_bill_on: string }[];
@@ -47,9 +49,10 @@ interface Page {
   email_problem?: string;
   has_line_pin: boolean;
   record: CustomerRecord | null;
+  can_change_lines: boolean;
 }
 
-const PARTS: Record<string, string> = { name: "the name", lines: "the lines", orders: "the orders", bills: "the bills and plans", payments: "the payments", fraud: "the fraud cases" };
+const PARTS: Record<string, string> = { name: "the name", lines: "the lines", "line changes": "the changes to lines", orders: "the orders", bills: "the bills and plans", payments: "the payments", fraud: "the fraud cases" };
 
 /** SIM_SWAP_FRAUD as "Sim swap fraud". */
 const words = (code: string) => code.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
@@ -98,7 +101,21 @@ export function CustomerPage({ customerId, name, status, onBack }: { customerId:
       {q.isLoading && <p className="text-slate-500">Loading...</p>}
       {q.isError && <p className="text-rose-600">{errMessage(q.error, "The customer page could not be read")}</p>}
       {page && !page.record && <IdentityCheck page={page} pending={act.isPending} error={act.error} onStep={(step, body) => act.mutate({ step, body })} />}
-      {page?.record && <Sections r={page.record} />}
+      {page?.record && (
+        <CustomerContext.Provider value={{ customerId }}>
+          <Sections
+            r={page.record}
+            lines={{
+              // Without the list of changes, an unfinished one could not be seen.
+              canChange: page.can_change_lines && !page.record.missing.includes("line changes"),
+              withCustomer: page.check?.method !== "WITHOUT_CUSTOMER",
+              send: (step, body) => act.mutateAsync({ step, body }),
+              onRefresh: () => void refetch(),
+              refreshing: q.isFetching,
+            }}
+          />
+        </CustomerContext.Provider>
+      )}
     </div>
   );
 }
@@ -205,13 +222,14 @@ function events(r: CustomerRecord) {
     ...r.orders.map((o) => ({ id: `o${o.id}`, at: o.created_at, what: `Order: ${words(o.order_type)}`, status: o.status })),
     ...r.bills.map((b) => ({ id: `b${b.invoice_id}`, at: b.issued_at ?? b.created_at, what: `Bill ${b.invoice_number}, ${formatMoney(b.total_minor_units, b.currency_code)}`, status: b.status })),
     ...r.payments.map((p) => ({ id: `p${p.payment_intent_id}`, at: p.created_at, what: `Payment, ${formatMoney(p.amount_minor_units, p.currency_code)}${p.simulated ? " (test, no real money)" : ""}`, status: p.status })),
+    ...r.line_actions.map((a) => ({ id: `l${a.line_action_id}`, at: a.requested_at, what: `Line ${a.msisdn}: ${changeName(a)}. ${a.reason}`, status: changeStatus(a) })),
     ...r.requests.map((x) => ({ id: `r${x.request_id}`, at: x.created_at, what: `${x.request_type === "PORT_OUT" ? "Request to move the number away" : words(x.request_type)}, ${x.msisdn}`, status: x.review_status === "OPEN" ? "OPEN" : x.answered_code })),
     ...r.messages.map((m) => ({ id: `m${m.message_id}`, at: m.created_at, what: `${words(m.channel)} to the customer: ${words(m.kind)}`, status: m.status })),
     ...r.fraud_cases.map((f) => ({ id: `f${f.id}`, at: f.detected_at, what: `Fraud case: ${words(f.case_type)}`, status: f.status })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
-function Sections({ r }: { r: CustomerRecord }) {
+function Sections({ r, lines }: { r: CustomerRecord; lines: { canChange: boolean; withCustomer: boolean; send: Send; onRefresh: () => void; refreshing: boolean } }) {
   const missing = (part: string) => r.missing.includes(part);
   const due = owed(r.bills);
   const timeline = events(r);
@@ -228,7 +246,7 @@ function Sections({ r }: { r: CustomerRecord }) {
       )}
       <div className="grid md:grid-cols-2 gap-5">
         <Section title="Lines" count={r.lines.length} missing={missing("lines")} empty="No line yet.">
-          {r.lines.map((l) => <Row key={l.masked_iccid + l.msisdn + l.created_at} main={l.msisdn || "No number yet"} sub={`${l.sim_type === "ESIM" ? "eSIM" : "SIM"} ${l.masked_iccid}`} status={l.status} />)}
+          {r.lines.map((l) => <LineRow key={l.sim_id} line={l} actions={r.line_actions} {...lines} />)}
         </Section>
         <Section title="Plans" count={r.plans.length} missing={missing("bills")} empty="No monthly plan yet.">
           {r.plans.map((p) => <Row key={p.subscription_id} main={p.plan_name} sub={`${p.line_reference}, next bill ${day(p.next_bill_on.slice(0, 10))}`} right={formatMoney(p.amount_minor_units, p.currency_code)} status={p.status} />)}

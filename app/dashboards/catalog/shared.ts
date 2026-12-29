@@ -51,10 +51,11 @@ const PERIODS: Record<string, string> = { MONTHLY: " a month", ANNUAL: " a year"
 export const priceText = (p: Price) =>
   formatMoney(p.amount_minor_units, p.currency_code) + (p.charge_structure === "ONE_TIME" ? " once" : p.charge_structure === "USAGE_BASED" ? " per use" : (PERIODS[p.billing_period ?? ""] ?? ""));
 
-export function usePrices(planId: string) {
+export function usePrices(planId: string, enabled = true) {
   return useQuery({
     queryKey: ["catalog", "price-rules", planId],
     queryFn: async () => (await api.get<{ price_rules?: Price[] }>("catalogue", `/v1/products/${planId}/price-rules`)).price_rules ?? [],
+    enabled,
   });
 }
 
