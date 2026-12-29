@@ -9,6 +9,7 @@ import { ENVELOPE, customerName, errMessage, listOf, shortId } from "@/lib/admin
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
 import { ContactDetails } from "./ContactDetails";
 import { ChangeName } from "./CustomerName";
+import { CustomerPage, useCustomerRecord } from "./CustomerPage";
 import { CustomerSearch } from "./CustomerSearch";
 import { NewCustomer } from "./NewCustomer";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
@@ -133,6 +134,7 @@ export default function CustomerManagement() {
     enabled: !!selectedCustomerId,
   });
   const accounts = accountsQ.data ?? [];
+  const recordOpen = !!useCustomerRecord(selectedCustomerId).data?.record;
 
   // KYC Case query for selected customer
   const kycCaseQ = useQuery({
@@ -336,7 +338,16 @@ export default function CustomerManagement() {
       <HeldRequestsQueue onOpenCustomer={setSelectedCustomerId} />
 
       <div className="self-stretch grid grid-cols-1 lg:grid-cols-3 gap-5 items-start w-full">
-        {/* Left 2 Cols: Customer List */}
+        {/* Left 2 Cols: one customer, or the list */}
+        {selectedCustomerId ? (
+          <CustomerPage
+            key={selectedCustomerId}
+            customerId={selectedCustomerId}
+            name={selectedCustomer ? customerName(selectedCustomer) : ""}
+            status={selectedCustomer?.lifecycle_status}
+            onBack={() => setSelectedCustomerId(null)}
+          />
+        ) : (
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600 whitespace-nowrap">
@@ -404,6 +415,7 @@ export default function CustomerManagement() {
             </table>
           </div>
         </div>
+        )}
 
         {/* Right 1 Col: KYC & Lifecycle Audit */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-4">
@@ -443,7 +455,9 @@ export default function CustomerManagement() {
 
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-col gap-2.5">
                 <span className="font-bold text-slate-700 text-xs">Billing accounts</span>
-                {accountsQ.isLoading ? (
+                {!recordOpen ? (
+                  <p className="text-[10px] text-slate-500">Shown after the identity check.</p>
+                ) : accountsQ.isLoading ? (
                   <div className="text-slate-400 italic text-[10px]">Loading accounts...</div>
                 ) : accounts.length === 0 ? (
                   <p className="text-[10px] text-slate-500">
