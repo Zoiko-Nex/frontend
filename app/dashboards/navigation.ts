@@ -111,6 +111,18 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["customer", "accounts", "subscriber", "crm"],
       },
       {
+        label: "Customer Messages",
+        tabKey: "CustomerMessages",
+        iconPath: "/image/dashboard/notifications-bell.svg",
+        summary: "Emails to your customers in each brand's own name and words.",
+        steps: [
+          "Set the sender and confirm its address with the code you receive. Nothing is sent before that.",
+          "Write each email, send yourself a test, then approve it.",
+          "Look up what was sent. Sent means the mail server took it, not that the customer read it.",
+        ],
+        keywords: ["email", "message", "wording", "template", "sender", "notice", "reply address"],
+      },
+      {
         label: "Lifecycle & KYC",
         tabKey: "CustomerLifecycleKyc",
         iconPath: "/image/dashboard/shield-check.svg",

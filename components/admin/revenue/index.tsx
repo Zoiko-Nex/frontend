@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { useBrand } from "./brands";
 import { RevenueProvider } from "./context";
-import { Tabs } from "./shared";
+import { Notice, Tabs } from "./shared";
 import WriteOffs from "./WriteOffs";
 import Refunds from "./Refunds";
 import Reversals from "./Reversals";
@@ -14,6 +14,9 @@ import BillDetails from "./BillDetails";
 import BillRuns from "./BillRuns";
 import Offers from "./Offers";
 import MissedPaymentList from "./MissedPayments";
+import Sender, { useSender } from "./MessageSender";
+import Wording from "./MessageWording";
+import SentMessages from "./SentMessages";
 import { ClosedMonths, WriteOffRule } from "./Controls";
 
 type MoneyTab = "write-offs" | "refunds" | "reversals";
@@ -110,6 +113,40 @@ function Missed() {
       {picker}
       {notice}
       {brand && <MissedPaymentList key={brand} brand={brand} />}
+    </div>
+  );
+}
+
+type MessageTab = "sender" | "wording" | "sent";
+
+/** Emails to customers: who they come from, what they say, and what was sent. */
+export function CustomerMessages() {
+  return (
+    <RevenueProvider>
+      <Messages />
+    </RevenueProvider>
+  );
+}
+
+function Messages() {
+  const { brand, name, picker, notice } = useBrand();
+  const [chosen, setTab] = useState<MessageTab | "">("");
+  const sender = useSender(brand);
+  // Setting up starts with the sender; after that the wording is what people come for.
+  const tab = chosen || (sender.data?.verified_at ? "wording" : "sender");
+  return (
+    <div className="self-stretch flex flex-col gap-5 w-full font-sans text-xs text-slate-700">
+      <div className="flex flex-wrap items-center gap-3">
+        <Tabs<MessageTab> value={tab} onChange={setTab} tabs={[["sender", "Sender"], ["wording", "Wording"], ["sent", "Sent messages"]]} />
+        {picker}
+      </div>
+      {notice}
+      {sender.isLoading && <p className="text-slate-500">Loading…</p>}
+      {sender.isError && <Notice>The sender of this brand could not be read.</Notice>}
+      {sender.isSuccess && tab === "wording" && sender.data && !sender.data.verified_at && <Notice>No email is sent yet: confirm the address in Sender first.</Notice>}
+      {sender.isSuccess && tab === "sender" && <Sender key={brand} brand={brand} brandName={name} saved={sender.data} />}
+      {sender.isSuccess && tab === "wording" && <Wording key={brand} brand={brand} sender={sender.data} />}
+      {brand && tab === "sent" && <SentMessages key={brand} brand={brand} />}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { formatMoney, parseDecimal } from "@/lib/admin/money";
 import type { MissedPayment, MissedPaymentSettings, MissedPaymentStep } from "@/lib/admin/revenue";
 import { Field, StatusPill, inputClass } from "@/components/admin/primitives";
 import { useBillingSettings } from "./BillRuns";
+import { mailReason as why } from "./mail-reasons";
 import { nullIfMissing, report, usePeople, useRevenue, type RevenueClient } from "./context";
 import { Notice, ReasonDialog, Tabs, TimeZoneField, card, day, lightBtn, newKey, primaryBtn } from "./shared";
 
@@ -23,19 +24,6 @@ const HOLDS: Record<string, string> = {
   UNDER_REVIEW: "The account is under review. Nothing is suspended or cancelled until that ends.",
   CHECK_FAILED: "Whether a dispute or review is open could not be checked. It is checked again when you start a step.",
 };
-
-/** Why the warning or a notice has not gone by email. Other reasons show as they are. */
-const MAIL_REASONS: Record<string, string> = {
-  NO_VERIFIED_EMAIL: "the customer has no confirmed email address",
-  NO_APPROVED_WORDING: "the brand has no approved wording",
-  SENDER_NOT_READY: "the brand's sender is not set up",
-  MAIL_SERVER_NOT_SET: "no mail server is set up",
-  MAIL_SERVER_UNREACHABLE: "the mail server did not answer",
-  CONTACT_DETAILS_UNAVAILABLE: "the customer's contact details could not be read",
-  CUSTOMER_ERASED: "the customer's details were erased",
-  UNDER_REVIEW: "the account is under review",
-};
-const why = (reason: string | undefined) => (reason ? (MAIL_REASONS[reason] ?? reason.toLowerCase().replace(/_/g, " ")) : "no reason was given");
 
 const NO_FEE: Record<string, string> = {
   OFF: "no late fee is switched on",

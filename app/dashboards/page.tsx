@@ -18,7 +18,7 @@ import CustomerManagement from "./CustomerManagement";
 import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
-import { MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
+import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -90,6 +90,7 @@ const TAB_DOMAIN: Record<string, string> = {
   Settings: "identity",
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
+  CustomerMessages: "customer",
   OrderManagement: "order",
   SimInventory: "order",
   BillingManagement: "billing",
@@ -2904,6 +2905,12 @@ export default function DashboardsPage() {
               <CustomerManagement />
             ) : (
               <LockedPanel label="Customer & KYC Management" />
+            ))}
+
+            {currentTab === "CustomerMessages" && (canAccess(TAB_DOMAIN.CustomerMessages) ? (
+              <CustomerMessages />
+            ) : (
+              <LockedPanel label="Customer Messages" />
             ))}
 
             {/* Order Management Tab */}
