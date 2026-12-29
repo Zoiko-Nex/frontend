@@ -5,10 +5,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { ACCOUNT_TRANSITIONS, CUSTOMER_TRANSITIONS, KYC_DOCUMENT_TRANSITIONS } from "@/lib/admin/transitions";
-import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
+import { ENVELOPE, customerName, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
 import { ContactDetails } from "./ContactDetails";
 import { ChangeName } from "./CustomerName";
+import { CustomerSearch } from "./CustomerSearch";
 import { NewCustomer } from "./NewCustomer";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 
@@ -26,6 +27,7 @@ import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 interface Customer {
   id: string;
   party_id: string;
+  masked_name?: string;
   customer_type: string;
   segment?: string;
   risk_level?: string;
@@ -329,6 +331,8 @@ export default function CustomerManagement() {
         </button>
       </div>
 
+      <CustomerSearch onOpen={setSelectedCustomerId} />
+
       <HeldRequestsQueue onOpenCustomer={setSelectedCustomerId} />
 
       <div className="self-stretch grid grid-cols-1 lg:grid-cols-3 gap-5 items-start w-full">
@@ -351,6 +355,12 @@ export default function CustomerManagement() {
                       Loading subscribers list...
                     </td>
                   </tr>
+                ) : customersQ.isError ? (
+                  <tr>
+                    <td colSpan={4} className="px-6 py-8 text-center text-xs text-rose-600">
+                      {errMessage(customersQ.error, "The customers could not be read")}
+                    </td>
+                  </tr>
                 ) : customers.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-6 py-12 text-center text-xs text-slate-400">
@@ -368,7 +378,7 @@ export default function CustomerManagement() {
                     >
                       <td className="px-6 py-4">
                         <div className="font-bold text-slate-800 text-xs">
-                          {c.id.slice(0, 8)}
+                          {customerName(c)}
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">{c.id}</div>
                       </td>
@@ -410,7 +420,7 @@ export default function CustomerManagement() {
               <div>
                 <span className="text-slate-400 font-medium">Selected Customer:</span>
                 <div className="text-slate-800 font-bold mt-0.5">
-                  {selectedCustomer?.id.slice(0, 8)}
+                  {selectedCustomer && customerName(selectedCustomer)}
                 </div>
                 <div className="text-[10px] text-slate-400 font-mono mt-0.5">{selectedCustomer?.id}</div>
                 <div className="flex items-center gap-2 mt-1.5">

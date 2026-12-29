@@ -96,3 +96,11 @@ export function isNotFound(e: unknown): boolean {
 export function shortId(id: string | undefined | null): string {
   return id ? id.slice(0, 8) : "—";
 }
+
+/**
+ * How a customer is shown in lists: the first letter of each name, and the short
+ * id to tell two apart. Older and erased customers have no letters.
+ */
+export function customerName(c: { id: string; masked_name?: string }): string {
+  return c.masked_name ? `${c.masked_name} (${shortId(c.id)})` : shortId(c.id);
+}

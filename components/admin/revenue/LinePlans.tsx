@@ -5,7 +5,7 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
+import { ENVELOPE, customerName, errMessage, listOf } from "@/lib/admin/envelope";
 import { formatBps, formatMoney } from "@/lib/admin/money";
 import type { LinePlan, SignupQuote } from "@/lib/admin/revenue";
 import { Field, StatusPill, inputClass } from "@/components/admin/primitives";
@@ -106,7 +106,7 @@ function StartPlan({ brand, onClose, onStarted }: { brand: string; onClose: () =
   const [plan, setPlan] = useState({ product: "", price: "" });
   const customers = useQuery({
     queryKey: ["revenue", tenant, "customers"],
-    queryFn: async () => listOf<{ id: string; customer_type: string; created_at: string }>(await client.get("customer", "/v1/customers"), ENVELOPE.customers),
+    queryFn: async () => listOf<{ id: string; masked_name?: string; customer_type: string; created_at: string }>(await client.get("customer", "/v1/customers"), ENVELOPE.customers),
   });
   const accounts = useQuery({
     queryKey: ["revenue", tenant, "accounts", customer],
@@ -142,7 +142,7 @@ function StartPlan({ brand, onClose, onStarted }: { brand: string; onClose: () =
         <Field label="Customer">
           <select aria-label="Customer" value={customer} onChange={(e) => { setCustomer(e.target.value); setAccount(""); }} className={inputClass}>
             <option value="">Choose</option>
-            {(customers.data ?? []).map((x) => <option key={x.id} value={x.id}>{shortId(x.id)}, {x.customer_type.toLowerCase()}, since {day(x.created_at)}</option>)}
+            {(customers.data ?? []).map((x) => <option key={x.id} value={x.id}>{customerName(x)}, {x.customer_type.toLowerCase()}, since {day(x.created_at)}</option>)}
           </select>
           {customers.isError && <p className="text-rose-600">The customers could not be read.</p>}
         </Field>
