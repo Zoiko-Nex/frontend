@@ -8,6 +8,7 @@ import { ACCOUNT_TRANSITIONS, CUSTOMER_TRANSITIONS, KYC_DOCUMENT_TRANSITIONS } f
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
 import { JurisdictionSelect } from "./CodeFields";
+import { ContactDetails } from "./ContactDetails";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 
 /**
@@ -522,6 +523,8 @@ export default function CustomerManagement() {
                   ))
                 )}
               </div>
+
+              <ContactDetails key={selectedCustomerId} customerId={selectedCustomerId} lifecycleStatus={selectedCustomer?.lifecycle_status} />
 
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-col gap-2">
                 <span className="font-bold text-slate-700 text-xs">Party (PII boundary)</span>
