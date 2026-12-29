@@ -7,8 +7,9 @@ import { api, ApiException } from "@/lib/admin/client";
 import { ACCOUNT_TRANSITIONS, CUSTOMER_TRANSITIONS, KYC_DOCUMENT_TRANSITIONS } from "@/lib/admin/transitions";
 import { ENVELOPE, errMessage, listOf, shortId } from "@/lib/admin/envelope";
 import { StatusPill, TransitionButtons } from "@/components/admin/primitives";
-import { JurisdictionSelect } from "./CodeFields";
 import { ContactDetails } from "./ContactDetails";
+import { ChangeName } from "./CustomerName";
+import { NewCustomer } from "./NewCustomer";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 
 /**
@@ -83,18 +84,8 @@ export default function CustomerManagement() {
   const qc = useQueryClient();
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
-  const [newPiiToken, setNewPiiToken] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const [eraseOpen, setEraseOpen] = useState(false);
-  const [erasureKeyID, setErasureKeyID] = useState("");
-
-  // Form states
-  const [customerForm, setCustomerForm] = useState({
-    party_type: "INDIVIDUAL",
-    pii_token: "",
-    jurisdiction_code: "GB",
-    customer_type: "RETAIL",
-    segment: "PREPAID_MOBILE",
-  });
 
   // Queries
   const customersQ = useQuery({
@@ -153,44 +144,6 @@ export default function CustomerManagement() {
   });
   const kycCase = kycCaseQ.data;
 
-  // Onboard Mutation (Create Party -> Create Customer)
-  const onboardCustomer = useMutation({
-    mutationFn: async () => {
-      // 1. Create Party
-      // POST /v1/parties requires party_type and pii_token and accepts no names:
-      // "pii_token is required — store PII in the vault first (ZN-ADR-013)". Sending
-      // first_name/last_name here returned 400 every time, so onboarding never worked.
-      const party = await api.post<Party>("customer", "/v1/parties", {
-        party_type: customerForm.party_type,
-        pii_token: customerForm.pii_token.trim(),
-        jurisdiction_code: customerForm.jurisdiction_code,
-      });
-
-      // 2. Create Customer
-      const customer = await api.post<Customer>("customer", "/v1/customers", {
-        party_id: party.party_id,
-        customer_type: customerForm.customer_type,
-        segment: customerForm.segment,
-      });
-
-      return customer;
-    },
-    onSuccess: (newCust) => {
-      toast.success("Subscriber onboarding completed");
-      setCreateCustomerOpen(false);
-      setCustomerForm({
-        party_type: "INDIVIDUAL",
-        pii_token: "",
-        jurisdiction_code: "GB",
-        customer_type: "RETAIL",
-        segment: "PREPAID_MOBILE",
-      });
-      setSelectedCustomerId(newCust.id);
-      qc.invalidateQueries({ queryKey: ["customers", "list"] });
-    },
-    onError: (e) => toast.error(e instanceof ApiException ? e.message : "Onboarding failed"),
-  });
-
   // ── Lifecycle, party and erasure ────────────────────────────────────────────
 
   const refreshCustomer = () => {
@@ -231,32 +184,16 @@ export default function CustomerManagement() {
     onError: (e) => toast.error(e instanceof ApiException ? e.message : "Account transition failed"),
   });
 
-  // Re-pointing a party at a new vault token, e.g. after the subject's details are
-  // re-vaulted. The token is the only mutable field on a party.
-  const updateParty = useMutation({
-    mutationFn: (piiToken: string) =>
-      api.patch("customer", `/v1/parties/${selectedCustomer!.party_id}`, { pii_token: piiToken }),
-    onSuccess: () => {
-      toast.success("Party PII token updated");
-      setNewPiiToken("");
-      qc.invalidateQueries({ queryKey: ["customers", "party"] });
-    },
-    onError: (e) => toast.error(e instanceof ApiException ? e.message : "Failed to update the party"),
-  });
-
   // Right to erasure (P0-7). This crypto-shreds the subject's PII while leaving
   // invoices, ledger continuity and the evidence hash chain verifiable, so it is not
   // reversible and is gated behind an explicit confirmation.
   const eraseCustomer = useMutation({
-    mutationFn: (erasureKeyID: string) =>
-      api.post("customer", `/v1/customers/${selectedCustomerId}/erase`, {
-        erasure_key_id: erasureKeyID,
-      }),
+    mutationFn: () => api.post("customer", `/v1/customers/${selectedCustomerId}/erase`, {}),
     onSuccess: () => {
-      toast.success("Erasure executed — PII is now unrecoverable");
+      toast.success("The personal details were erased");
       setEraseOpen(false);
-      setErasureKeyID("");
       refreshCustomer();
+      qc.invalidateQueries({ queryKey: ["customers", "contact-details", selectedCustomerId] });
     },
     onError: (e) => toast.error(e instanceof ApiException ? e.message : "Erasure failed"),
   });
@@ -388,7 +325,7 @@ export default function CustomerManagement() {
           onClick={() => setCreateCustomerOpen(true)}
           className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
         >
-          + Onboard Subscriber
+          + New customer
         </button>
       </div>
 
@@ -417,7 +354,7 @@ export default function CustomerManagement() {
                 ) : customers.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-6 py-12 text-center text-xs text-slate-400">
-                      No subscribers onboarded. Click &quot;Onboard Subscriber&quot; to add.
+                      No customers yet. Click &quot;New customer&quot; to add one.
                     </td>
                   </tr>
                 ) : (
@@ -527,65 +464,48 @@ export default function CustomerManagement() {
               <ContactDetails key={selectedCustomerId} customerId={selectedCustomerId} lifecycleStatus={selectedCustomer?.lifecycle_status} />
 
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-col gap-2">
-                <span className="font-bold text-slate-700 text-xs">Party (PII boundary)</span>
-                {party ? (
-                  <>
-                    <div className="text-[10px] text-slate-500 font-mono break-all">
-                      {party.party_type} - token {party.pii_token}
-                    </div>
-                    <input
-                      value={newPiiToken}
-                      onChange={(e) => setNewPiiToken(e.target.value)}
-                      placeholder="New pii_token"
-                      className="w-full bg-white border border-slate-300 rounded px-2 py-1.5 outline-none focus:border-sky-500 font-mono text-[10px]"
-                    />
-                    <button
-                      onClick={() => updateParty.mutate(newPiiToken.trim())}
-                      disabled={updateParty.isPending || !newPiiToken.trim()}
-                      className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white rounded font-bold text-[10px] cursor-pointer self-start"
-                    >
-                      Re-point PII token
-                    </button>
-                  </>
-                ) : (
-                  <p className="text-[10px] text-slate-500">No party record resolved.</p>
+                <span className="font-bold text-slate-700 text-xs">Name</span>
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  {party ? `${party.party_type === "INDIVIDUAL" ? "A person" : "An organisation"}. The name is kept in the personal data vault and is not shown here.` : "No name record was found."}
+                </p>
+                {party && (
+                  <button
+                    onClick={() => setRenaming(true)}
+                    className="px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded font-bold text-[10px] cursor-pointer self-start"
+                  >
+                    Change name
+                  </button>
                 )}
               </div>
 
               <div className="bg-rose-50 rounded-xl p-4 border border-rose-200 flex flex-col gap-2">
                 <span className="font-bold text-rose-800 text-xs">Right to erasure</span>
                 <p className="text-[10px] text-rose-900 leading-relaxed">
-                  Crypto-shreds this subject&apos;s PII. Invoices, ledger continuity and the evidence
-                  chain stay verifiable, but the PII cannot be recovered. Not reversible.
+                  Destroys this customer&apos;s name, contact details and addresses. Bills and records stay,
+                  without them. This cannot be undone.
                 </p>
                 {!eraseOpen ? (
                   <button
                     onClick={() => setEraseOpen(true)}
                     className="px-2.5 py-1.5 bg-white text-rose-700 border border-rose-300 hover:bg-rose-100 rounded font-bold text-[10px] cursor-pointer self-start"
                   >
-                    Erase subscriber PII...
+                    Erase personal details
                   </button>
                 ) : (
                   <>
-                    <input
-                      value={erasureKeyID}
-                      onChange={(e) => setErasureKeyID(e.target.value)}
-                      placeholder="erasure_key_id (required)"
-                      className="w-full bg-white border border-rose-300 rounded px-2 py-1.5 outline-none focus:border-rose-500 font-mono text-[10px]"
-                    />
                     <div className="flex gap-1.5">
                       <button
-                        onClick={() => { setEraseOpen(false); setErasureKeyID(""); }}
+                        onClick={() => setEraseOpen(false)}
                         className="px-2.5 py-1.5 bg-white text-slate-600 border border-slate-300 rounded font-bold text-[10px] cursor-pointer"
                       >
                         Cancel
                       </button>
                       <button
-                        onClick={() => eraseCustomer.mutate(erasureKeyID.trim())}
-                        disabled={eraseCustomer.isPending || !erasureKeyID.trim()}
+                        onClick={() => eraseCustomer.mutate()}
+                        disabled={eraseCustomer.isPending}
                         className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded font-bold text-[10px] cursor-pointer"
                       >
-                        Confirm erasure
+                        Erase for good
                       </button>
                     </div>
                   </>
@@ -812,110 +732,17 @@ export default function CustomerManagement() {
         </div>
       </div>
 
-      {/* Onboard Subscriber Modal */}
       {createCustomerOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-[fadeIn_0.15s_ease-out]">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-[480px] flex flex-col overflow-hidden">
-            <div className="flex justify-between items-center p-5 border-b border-slate-200">
-              <h2 className="text-slate-800 text-lg font-bold font-['Plus_Jakarta_Sans']">Onboard Subscriber</h2>
-              <button
-                onClick={() => setCreateCustomerOpen(false)}
-                className="text-slate-400 hover:text-slate-600 transition cursor-pointer"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-              </button>
-            </div>
-
-            <div className="p-6 flex flex-col gap-4 max-h-[70vh] overflow-y-auto text-xs text-slate-700">
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[11px] text-amber-900 leading-relaxed">
-                Names and other PII are not stored here. A party carries a
-                <span className="font-mono font-semibold"> pii_token</span> issued by the PII
-                vault, and the API rejects a party without one (ZN-ADR-013 / P0-7). Vault the
-                subscriber&apos;s details first, then paste the token below.
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-slate-700 font-semibold">Party Type</label>
-                  <select
-                    value={customerForm.party_type}
-                    onChange={(e) => setCustomerForm({ ...customerForm, party_type: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 outline-none focus:border-sky-500"
-                  >
-                    <option value="INDIVIDUAL">INDIVIDUAL</option>
-                    <option value="ORGANISATION">ORGANISATION</option>
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-slate-700 font-semibold">PII Token</label>
-                  <input
-                    value={customerForm.pii_token}
-                    onChange={(e) => setCustomerForm({ ...customerForm, pii_token: e.target.value })}
-                    placeholder="tok_..."
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 outline-none focus:border-sky-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-slate-700 font-semibold">Jurisdiction Code</label>
-                  <JurisdictionSelect
-                    value={customerForm.jurisdiction_code}
-                    onChange={(v) => setCustomerForm({ ...customerForm, jurisdiction_code: v })}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 outline-none focus:border-sky-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-slate-700 font-semibold">Customer Segment</label>
-                  <select
-                    value={customerForm.segment}
-                    onChange={(e) => setCustomerForm({ ...customerForm, segment: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 outline-none focus:border-sky-500"
-                  >
-                    <option value="PREPAID_MOBILE">Prepaid Mobile</option>
-                    <option value="POSTPAID_MOBILE">Postpaid Mobile</option>
-                    <option value="IOT_CONNECTIVITY">IoT Fleet</option>
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-slate-700 font-semibold">Customer Type</label>
-                  <select
-                    value={customerForm.customer_type}
-                    onChange={(e) => setCustomerForm({ ...customerForm, customer_type: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-slate-800 outline-none focus:border-sky-500"
-                  >
-                    <option value="RETAIL">Retail Customer</option>
-                    <option value="BUSINESS">Enterprise / Business</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 border-t border-slate-200 bg-slate-50 flex justify-end gap-3">
-              <button
-                onClick={() => setCreateCustomerOpen(false)}
-                className="px-4 py-2 text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition font-semibold text-xs cursor-pointer shadow-sm"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => onboardCustomer.mutate()}
-                disabled={onboardCustomer.isPending || !customerForm.pii_token.trim()}
-                className="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-60"
-              >
-                {onboardCustomer.isPending ? "Onboarding…" : "Complete Onboarding"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <NewCustomer
+          onClose={() => setCreateCustomerOpen(false)}
+          onAdded={(id) => {
+            setCreateCustomerOpen(false);
+            setSelectedCustomerId(id);
+            qc.invalidateQueries({ queryKey: ["customers", "list"] });
+          }}
+        />
       )}
+      {renaming && party && <ChangeName partyId={party.party_id} person={party.party_type === "INDIVIDUAL"} onClose={() => setRenaming(false)} />}
     </div>
   );
 }

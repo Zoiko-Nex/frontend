@@ -44,6 +44,10 @@ const PHONES: Record<string, string> = { MOBILE: "Mobile", PHONE: "Landline", WH
 const METHODS: Record<string, string> = { EMAIL: "Email", ...PHONES };
 const ADDRESSES: Record<string, string> = { BILLING: "Billing", RESIDENTIAL: "Home", SHIPPING: "Delivery", BUSINESS: "Business" };
 
+export const cleanNumber = (typed: string) => typed.replace(/[\s().-]/g, "");
+
+export const NUMBER_HINT = "Start with + and the country code, such as +1 for the US.";
+
 const button = "px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 text-slate-700 rounded font-bold text-[10px] cursor-pointer";
 
 const fail = (fallback: string) => (e: unknown) => toast.error(errMessage(e, fallback));
@@ -161,7 +165,7 @@ function Row({ label, text, tag, good, children }: { label: string; text: string
   );
 }
 
-const sendCode = (base: string, id: string) => api.post("customer", `${base}/contact-methods/${id}/send-code`, {});
+export const sendCode = (base: string, id: string) => api.post("customer", `${base}/contact-methods/${id}/send-code`, {});
 
 function MethodForm({ base, type: first, types, old, refresh, onClose, onCode }: {
   base: string;
@@ -179,7 +183,7 @@ function MethodForm({ base, type: first, types, old, refresh, onClose, onCode }:
     mutationFn: async () => {
       const m = await api.post<Method>("customer", old ? `${base}/contact-methods/${old.contact_method_id}/replace` : `${base}/contact-methods`, {
         contact_type: type,
-        value: isEmail ? value.trim() : value.replace(/[\s().-]/g, ""),
+        value: isEmail ? value.trim() : cleanNumber(value),
         ...(old ? { version: old.version } : {}),
       });
       if (!isEmail) return { m, sent: false };
@@ -206,7 +210,7 @@ function MethodForm({ base, type: first, types, old, refresh, onClose, onCode }:
           </select>
         </Field>
       )}
-      <Field label={METHODS[type]} hint={isEmail ? "The customer gets a code there. Ask them for it to confirm the address." : "Start with + and the country code, such as +1 for the US."}>
+      <Field label={METHODS[type]} hint={isEmail ? "The customer gets a code there. Ask them for it to confirm the address." : NUMBER_HINT}>
         <input aria-label={METHODS[type]} type={isEmail ? "email" : "tel"} autoComplete="off" maxLength={254} value={value} onChange={(e) => setValue(e.target.value)} className={inputClass} />
       </Field>
       <p className="text-slate-500">Check it with the customer before you save. Afterwards only part of it is shown.</p>
@@ -239,6 +243,43 @@ function CodeForm({ base, method, alreadySent, refresh, onClose }: { base: strin
   );
 }
 
+export interface Postal {
+  address_line_1: string;
+  address_line_2: string;
+  city: string;
+  state: string;
+  postal_code: string;
+  country_code: string;
+}
+
+export const noAddress: Postal = { address_line_1: "", address_line_2: "", city: "", state: "", postal_code: "", country_code: "" };
+
+/** What the backend asks for: a US address needs its state and ZIP code. */
+export const addressReady = (a: Postal) =>
+  !!(a.address_line_1.trim() && a.city.trim() && a.country_code) &&
+  (a.country_code !== "US" || (/^[a-z]{2}$/i.test(a.state.trim()) && /^\d{5}(-\d{4})?$/.test(a.postal_code.trim())));
+
+export function AddressFields({ value: a, onChange }: { value: Postal; onChange: (a: Postal) => void }) {
+  const us = a.country_code === "US";
+  const text = (key: keyof Postal, label: string, maxLength: number) => (
+    <Field label={label}>
+      <input aria-label={label} autoComplete="off" maxLength={maxLength} value={a[key]} onChange={(e) => onChange({ ...a, [key]: e.target.value })} className={inputClass} />
+    </Field>
+  );
+  return (
+    <>
+      <Field label="Country"><CountrySelect value={a.country_code} onChange={(country_code) => onChange({ ...a, country_code })} placeholder="Choose" className={inputClass} /></Field>
+      {text("address_line_1", "Street and number", 200)}
+      {text("address_line_2", "Apartment or unit (optional)", 200)}
+      {text("city", "City", 100)}
+      <div className="grid grid-cols-2 gap-3">
+        {text("state", us ? "State (two letters)" : "State or region (optional)", us ? 2 : 100)}
+        {text("postal_code", us ? "ZIP code" : "Postal code (optional)", 20)}
+      </div>
+    </>
+  );
+}
+
 function AddressForm({ base, type: first, types, old, country, refresh, onClose }: {
   base: string;
   type: string;
@@ -248,38 +289,25 @@ function AddressForm({ base, type: first, types, old, country, refresh, onClose 
   refresh: () => void;
   onClose: () => void;
 }) {
-  const [a, setA] = useState({ address_type: first, address_line_1: "", address_line_2: "", city: "", state: "", postal_code: "", country_code: country });
-  const us = a.country_code === "US";
-  const ready = a.address_line_1.trim() && a.city.trim() && a.country_code && (!us || (a.state.trim() && a.postal_code.trim()));
+  const [type, setType] = useState(first);
+  const [a, setA] = useState<Postal>({ ...noAddress, country_code: country });
   const save = useMutation({
-    mutationFn: () => api.post("customer", old ? `${base}/addresses/${old.address_id}/replace` : `${base}/addresses`, { ...a, ...(old ? { version: old.version } : {}) }),
+    mutationFn: () => api.post("customer", old ? `${base}/addresses/${old.address_id}/replace` : `${base}/addresses`, { address_type: type, ...a, ...(old ? { version: old.version } : {}) }),
     onSuccess: () => { toast.success("Saved"); onClose(); },
     onError: fail("The address could not be saved."),
     onSettled: refresh,
   });
-  const text = (key: keyof typeof a, label: string, maxLength: number) => (
-    <Field label={label}>
-      <input aria-label={label} autoComplete="off" maxLength={maxLength} value={a[key]} onChange={(e) => setA({ ...a, [key]: e.target.value })} className={inputClass} />
-    </Field>
-  );
   return (
     <Modal title={old ? `Change the ${ADDRESSES[old.address_type].toLowerCase()} address` : "Add an address"} subtitle={old && `Replaces the one in ${place(old)}. Write the whole new address.`} onClose={onClose}
-      footer={<ModalActions onCancel={onClose} onConfirm={() => save.mutate()} confirmLabel="Save" pending={save.isPending} disabled={!ready} />}>
+      footer={<ModalActions onCancel={onClose} onConfirm={() => save.mutate()} confirmLabel="Save" pending={save.isPending} disabled={!addressReady(a)} />}>
       {!old && (
         <Field label="Kind">
-          <select aria-label="Kind" value={a.address_type} onChange={(e) => setA({ ...a, address_type: e.target.value })} className={inputClass}>
+          <select aria-label="Kind" value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>
             {types.map((t) => <option key={t} value={t}>{ADDRESSES[t]}</option>)}
           </select>
         </Field>
       )}
-      <Field label="Country"><CountrySelect value={a.country_code} onChange={(country_code) => setA({ ...a, country_code })} placeholder="Choose" className={inputClass} /></Field>
-      {text("address_line_1", "Street and number", 200)}
-      {text("address_line_2", "Apartment or unit (optional)", 200)}
-      {text("city", "City", 100)}
-      <div className="grid grid-cols-2 gap-3">
-        {text("state", us ? "State (two letters)" : "State or region (optional)", us ? 2 : 100)}
-        {text("postal_code", us ? "ZIP code" : "Postal code (optional)", 20)}
-      </div>
+      <AddressFields value={a} onChange={setA} />
     </Modal>
   );
 }
