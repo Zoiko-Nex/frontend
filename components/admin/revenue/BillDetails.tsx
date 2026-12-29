@@ -89,7 +89,7 @@ export default function BillDetails({ brand, brandName }: { brand: string; brand
             </dl>
             <p className="text-slate-500">Version {now.details_version}, by {who(now.published_by)} on {day(now.created_at)}: {now.reason}</p>
           </>
-        ) : <Notice>Not added yet. No bill PDF can be made for this brand until you add them.</Notice>}
+        ) : <Notice>Not added yet. No bill of this brand can be issued until you add them.</Notice>}
       </section>
       {before.length > 0 && (
         <details className={card}>
