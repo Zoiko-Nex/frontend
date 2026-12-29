@@ -44,5 +44,5 @@ export function isSuperAdminHost(hostname?: string | null): boolean {
 
 /** Absolute URL of the super-admin sign-in screen, for invites and redirects. */
 export function superAdminLoginUrl(): string {
-  return `https://${SUPER_ADMIN_HOST}/platform-admin`;
+  return `https://${SUPER_ADMIN_HOST}/Super-admin/login`;
 }

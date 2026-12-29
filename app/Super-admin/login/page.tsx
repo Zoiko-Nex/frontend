@@ -3,7 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { platformLogin, completePlatformMfa } from "@/lib/admin/platform/auth";
+import { platformLogin, completePlatformMfa, requestPlatformPasswordLink } from "@/lib/admin/platform/auth";
+import { LINK_ON_ITS_WAY } from "@/lib/admin/password-reset";
 import { ApiException } from "@/lib/admin/client";
 import { SUPER_ADMIN_HOST, isSuperAdminHost, superAdminLoginUrl } from "@/lib/admin/platform/host";
 import { Check, Eye, EyeOff, ArrowRight, Loader2, AlertCircle, ShieldAlert, X } from "lucide-react";
@@ -46,6 +47,23 @@ function SuperAdminLoginContent() {
       router.push("/Super-admin");
     } catch (err) {
       setError(err instanceof ApiException ? err.message : "Sign-in failed. Please check your credentials.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function forgotPassword() {
+    setError(null);
+    if (!email.includes("@")) {
+      setError("Type your email above first, then press Forgot password.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await requestPlatformPasswordLink(email);
+      setInfoModal({ title: "Check your email", message: LINK_ON_ITS_WAY });
+    } catch (err) {
+      setError(err instanceof ApiException ? err.message : "The link could not be requested.");
     } finally {
       setLoading(false);
     }
@@ -308,13 +326,8 @@ function SuperAdminLoginContent() {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setInfoModal({
-                      title: "Password Reset Support",
-                      message:
-                        "Operator credentials are cryptographically provisioned. Please contact your platform security administrator or devops team to issue a credential reset or rotate your operator key.",
-                    })
-                  }
+                  disabled={loading}
+                  onClick={forgotPassword}
                   className="text-xs font-semibold text-[#0284C7] hover:text-[#0369A1] hover:underline focus:outline-none cursor-pointer"
                 >
                   Forgot password?

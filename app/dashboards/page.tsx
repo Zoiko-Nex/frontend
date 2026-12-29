@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
 import { PermissionPicker, type PolicyRule } from "../components/admin/PermissionPicker";
+import { PasswordLinkButton } from "../components/admin/PasswordLinkButton";
 import { buildInvite, generatePassword } from "../components/admin/invite";
 import IntegrationTab from "./IntegrationTab";
 import MfaSecurity from "./MfaSecurity";
@@ -648,7 +649,14 @@ function RolesPanel({ tenantUsers, usersLoading, usersError }: { tenantUsers: an
                         <span className="px-2 py-1 bg-indigo-50 rounded text-indigo-500 border border-indigo-200 text-[10px] font-bold font-mono uppercase inline-flex items-center gap-1">{user.status}</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right space-x-2">
+                      {user.status === "ACTIVE" && (
+                        <PasswordLinkButton
+                          email={user.email}
+                          send={() => api.post("identity", `/v1/users/${user.id}/password-reset`, {})}
+                          className="px-3 py-1.5 bg-white rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 disabled:opacity-60 transition cursor-pointer"
+                        />
+                      )}
                       <button
                         onClick={() => setAssigningUser(user)}
                         className="px-3 py-1.5 bg-slate-50 rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
