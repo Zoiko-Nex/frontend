@@ -24,7 +24,7 @@ import IntegrationsModule from "./integrations/IntegrationsModule";
 import { RefundsAndWriteOffs } from "@/components/admin/revenue";
 import MfaSecurity from "@/app/dashboards/MfaSecurity";
 import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
-import { PasswordLinkButton } from "@/app/components/admin/PasswordLinkButton";
+import { StaffAccountButtons } from "@/app/components/admin/StaffAccountButtons";
 import "./super-admin.css";
 import type { Connector } from "@/lib/admin/integration";
 
@@ -47,6 +47,7 @@ interface PlatformUser {
   email: string;
   full_name: string;
   status: string;
+  has_second_factor?: boolean;
   created_at: string;
 }
 
@@ -2873,9 +2874,16 @@ export default function SuperAdminPage() {
                               <td><StatusChip status={u.status} /></td>
                               <td className="mono" style={{ fontSize: 11 }}>{u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}</td>
                               <td style={{ textAlign: "right" }}>
-                                {u.status === "Active" && (
-                                  <PasswordLinkButton email={u.email} className="btn btn-ghost btn-xs" send={() => platformApi.post("identity", `/v1/users/${u.user_id}/password-reset`, {}, { asTenant: focusTenant })} />
-                                )}
+                                <StaffAccountButtons
+                                  person={{ id: u.user_id, email: u.email, status: u.status, hasSecondFactor: u.has_second_factor }}
+                                  selfId={getPlatformSession()?.userId}
+                                  post={(path, body, opts) => platformApi.post("identity", path, body, { ...opts, asTenant: focusTenant })}
+                                  onChanged={() => {
+                                    qc.invalidateQueries({ queryKey: ["platform", "users", focusTenant] });
+                                    qc.invalidateQueries({ queryKey: ["platform", "audit", focusTenant] });
+                                  }}
+                                  className="btn btn-ghost btn-xs"
+                                />
                               </td>
                             </tr>
                           ))}

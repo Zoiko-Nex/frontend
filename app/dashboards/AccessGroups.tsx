@@ -21,7 +21,8 @@
  * user's role, so the effect column says so rather than leaving it implied.
  */
 
-import { PasswordLinkButton } from "../components/admin/PasswordLinkButton";
+import { getSession } from "@/lib/admin/session";
+import { StaffAccountButtons } from "../components/admin/StaffAccountButtons";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -52,6 +53,7 @@ interface TenantUser {
   email?: string;
   full_name?: string;
   status?: string;
+  has_second_factor?: boolean;
 }
 
 interface OwnSession {
@@ -384,10 +386,12 @@ export default function AccessGroups() {
                     <td className="px-6 py-4 text-xs text-slate-600">{u.email || "—"}</td>
                     <td className="px-6 py-4"><StatusPill status={u.status} /></td>
                     <td className="px-6 py-4 text-right space-x-2">
-                      {u.status === "Active" && u.email && (
-                        <PasswordLinkButton
-                          email={u.email}
-                          send={() => api.post("identity", `/v1/users/${id}/password-reset`, {})}
+                      {u.email && (
+                        <StaffAccountButtons
+                          person={{ id, email: u.email, status: u.status, hasSecondFactor: u.has_second_factor }}
+                          selfId={getSession()?.userId}
+                          post={(path, body, opts) => api.post("identity", path, body, opts)}
+                          onChanged={() => qc.invalidateQueries({ queryKey: ["identity", "users"] })}
                           className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded text-[10px] font-bold disabled:opacity-60 transition cursor-pointer"
                         />
                       )}

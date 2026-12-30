@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
 import { PermissionPicker, type PolicyRule } from "../components/admin/PermissionPicker";
-import { PasswordLinkButton } from "../components/admin/PasswordLinkButton";
+import { StaffAccountButtons } from "../components/admin/StaffAccountButtons";
 import { buildInvite, generatePassword } from "../components/admin/invite";
 import IntegrationTab from "./IntegrationTab";
 import MfaSecurity from "./MfaSecurity";
@@ -508,7 +508,7 @@ function AuditLogPanel() {
  * assigns people to them -- /admin/identity remains a separate demo tool,
  * not the source of truth for this flow anymore.
  */
-function RolesPanel({ tenantUsers, usersLoading, usersError }: { tenantUsers: any[]; usersLoading: boolean; usersError?: string | null }) {
+function RolesPanel({ tenantUsers, usersLoading, usersError, onUsersChanged }: { tenantUsers: any[]; usersLoading: boolean; usersError?: string | null; onUsersChanged: () => void }) {
   const qc = useQueryClient();
 
   const rolesQ = useQuery({
@@ -654,13 +654,13 @@ function RolesPanel({ tenantUsers, usersLoading, usersError }: { tenantUsers: an
                       )}
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
-                      {user.status === "ACTIVE" && (
-                        <PasswordLinkButton
-                          email={user.email}
-                          send={() => api.post("identity", `/v1/users/${user.id}/password-reset`, {})}
+                      <StaffAccountButtons
+                          person={user}
+                          selfId={getSession()?.userId}
+                          post={(path, body, opts) => api.post("identity", path, body, opts)}
+                          onChanged={onUsersChanged}
                           className="px-3 py-1.5 bg-white rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 disabled:opacity-60 transition cursor-pointer"
-                        />
-                      )}
+                      />
                       <button
                         onClick={() => setAssigningUser(user)}
                         className="px-3 py-1.5 bg-slate-50 rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
@@ -1148,6 +1148,7 @@ export default function DashboardsPage() {
             name: u.full_name || u.email,
             email: u.email,
             status: (u.status || "invited").toUpperCase(),
+            hasSecondFactor: !!u.has_second_factor,
           };
         });
       setTenantUsers(fetchedUsers);
@@ -2900,7 +2901,7 @@ export default function DashboardsPage() {
 
                 <BrandsPanel />
 
-                <RolesPanel tenantUsers={tenantUsers} usersLoading={usersLoading} usersError={usersError} />
+                <RolesPanel tenantUsers={tenantUsers} usersLoading={usersLoading} usersError={usersError} onUsersChanged={fetchUsers} />
 
                 {/* Audit Log — Connected to GET /v1/audit-trails */}
                 <AuditLogPanel />
