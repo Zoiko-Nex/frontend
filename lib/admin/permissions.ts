@@ -79,6 +79,9 @@ export function hasExplicitPermission(me: Me | undefined | null, action: string)
   );
 }
 
+/** To see customers' bills, payments, orders and usage without the customer. */
+export const RECORD_WORK = "customer:record:back-office";
+
 /** Whether the caller may do `action`, by an admin role, by name or by a wildcard. The server decides; this only hides what it would refuse. */
 export function mayDo(me: Me | undefined | null, action: string): boolean {
   if (!me) return false;

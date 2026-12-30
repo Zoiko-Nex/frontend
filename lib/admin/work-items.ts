@@ -11,7 +11,7 @@ import { listOf } from "./envelope";
 import { today } from "./dates";
 import type { BrandSetupView } from "./brand-setup";
 import type { Incident } from "./oncall";
-import { canAccessDomain, mayDo, type Me } from "./permissions";
+import { canAccessDomain, mayDo, RECORD_WORK, type Me } from "./permissions";
 import { KINDS, type PrivacyRequest } from "./privacy";
 import type { BillRefund, BillRun, WriteOff } from "./revenue";
 import { CATEGORIES, nextTarget, type Ticket } from "./tickets";
@@ -79,6 +79,7 @@ export function workSources(me: Me, brands: string[]): WorkSource[] {
   const tickets = async (query: string, whose: "mine" | "nobody" | "escalated") =>
     listOf<Ticket>(await api.get("customer", `/v1/trouble-tickets?status=OPEN_ONLY&${query}&limit=${NEWEST}`), "trouble_tickets").map((t) => ticketItem(t, whose));
   const perBrand = async (read: (brand: string) => Promise<WorkItem[]>) => (await Promise.all(brands.map(read))).flat();
+  const records = mayDo(me, RECORD_WORK);
   const all: (WorkSource & { show: boolean })[] = [
     {
       id: "incidents", label: "Incidents", everySeconds: MINUTE, show: canAccessDomain("integration", me),
@@ -110,7 +111,7 @@ export function workSources(me: Me, brands: string[]): WorkSource[] {
       read: async () => listOf<PrivacyRequest>(await api.get("customer", "/v1/privacy-requests"), "requests").map(privacyItem),
     },
     {
-      id: "refunds", label: "Refunds", everySeconds: 5 * MINUTE, show: canAccessDomain("billing", me),
+      id: "refunds", label: "Refunds", everySeconds: 5 * MINUTE, show: records && canAccessDomain("billing", me),
       read: async () => (await Promise.all(["PENDING", "FAILED"].map(async (status) =>
         listOf<BillRefund>(await api.get("billing", `/v1/bill-refunds?status=${status}&limit=${NEWEST}`), "data")))).flat()
         // Whoever asked for it cannot approve it.
@@ -121,13 +122,13 @@ export function workSources(me: Me, brands: string[]): WorkSource[] {
         })),
     },
     {
-      id: "write-offs", label: "Write-offs", everySeconds: 5 * MINUTE, show: canAccessDomain("billing", me),
+      id: "write-offs", label: "Write-offs", everySeconds: 5 * MINUTE, show: records && canAccessDomain("billing", me),
       read: async () => listOf<WriteOff>(await api.get("billing", `/v1/write-offs?status=PENDING&limit=${NEWEST}`), "data")
         .filter((w) => w.requested_by !== me.user_id)
         .map((w) => ({ key: `write-off:${w.write_off_id}`, urgency: "normal", title: `Approve a write-off on bill ${w.invoice_number}`, since: w.created_at, tab: "RefundsWriteOffs" })),
     },
     {
-      id: "bill-runs", label: "Monthly bills", everySeconds: 5 * MINUTE, show: canAccessDomain("billing", me),
+      id: "bill-runs", label: "Monthly bills", everySeconds: 5 * MINUTE, show: records && canAccessDomain("billing", me),
       read: () => perBrand(async (brand) => listOf<BillRun>(await api.get("billing", `/v1/bill-runs?brand_id=${brand}`), "data")
         .filter((r) => !r.approved_by && (r.status === "NEEDS_ATTENTION" || (r.status === "READY" && r.invoices > 0)))
         .map((r) => ({
@@ -150,7 +151,7 @@ export function workSources(me: Me, brands: string[]): WorkSource[] {
         .map((c) => ({ key: `kyc:${c.case_id}`, urgency: "normal", title: "Identity case to decide", since: c.created_at, tab: "CustomerLifecycleKyc" })),
     },
     {
-      id: "disputes", label: "Disputes", everySeconds: 5 * MINUTE, show: canAccessDomain("dunning", me),
+      id: "disputes", label: "Disputes", everySeconds: 5 * MINUTE, show: records && canAccessDomain("dunning", me),
       read: async () => listOf<Dispute>(await api.get("dunning", `/v1/disputes?status=OPEN&limit=${NEWEST}`), "disputes")
         .map((d) => ({ key: `dispute:${d.id}`, urgency: "soon", title: "A customer disputes a bill", detail: "Nobody has started on it", since: d.created_at, tab: "DunningDisputes" })),
     },

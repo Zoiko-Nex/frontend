@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
 import { PermissionPicker, type PolicyRule } from "../components/admin/PermissionPicker";
+import { RecordsGate } from "../components/admin/RecordsGate";
 import { NotificationBell } from "../components/admin/NotificationBell";
 import { workSources } from "@/lib/admin/work-items";
 import { StaffAccountButtons } from "../components/admin/StaffAccountButtons";
@@ -2581,6 +2582,7 @@ export default function DashboardsPage() {
 
             {/* Billing Tab */}
             {currentTab === "Billing" && (canAccess(TAB_DOMAIN.Billing) ? (
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}>
               <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
                 <div className="self-stretch inline-flex justify-between items-center flex-wrap gap-3">
                   <div className="inline-flex flex-col justify-start items-start gap-1">
@@ -2685,6 +2687,7 @@ export default function DashboardsPage() {
                   </div>
                 </div>
               </div>
+              </RecordsGate>
             ) : (
               <LockedPanel label="Billing & Commercials" />
             ))}
@@ -2793,33 +2796,33 @@ export default function DashboardsPage() {
 
             {/* Order Management Tab */}
             {currentTab === "OrderManagement" && (canAccess(TAB_DOMAIN.OrderManagement) ? (
-              <OrderManagement />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><OrderManagement /></RecordsGate>
             ) : (
               <LockedPanel label="Order Management" />
             ))}
 
             {/* Billing & Invoice Tab — billing-invoice service */}
             {currentTab === "BillingManagement" && (canAccess(TAB_DOMAIN.BillingManagement) ? (
-              <BillingManagement />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><BillingManagement /></RecordsGate>
             ) : (
               <LockedPanel label="Billing & Invoice" />
             ))}
 
             {/* Payments Tab */}
             {currentTab === "PaymentsManagement" && (canAccess(TAB_DOMAIN.PaymentsManagement) ? (
-              <PaymentsManagement />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><PaymentsManagement /></RecordsGate>
             ) : (
               <LockedPanel label="Payments & Collections" />
             ))}
 
             {currentTab === "MonthlyBilling" && (canAccess(TAB_DOMAIN.MonthlyBilling) ? (
-              <MonthlyBilling />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><MonthlyBilling /></RecordsGate>
             ) : (
               <LockedPanel label="Monthly Billing" />
             ))}
 
             {currentTab === "RefundsWriteOffs" && (canAccess(TAB_DOMAIN.RefundsWriteOffs) ? (
-              <RefundsAndWriteOffs />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><RefundsAndWriteOffs /></RecordsGate>
             ) : (
               <LockedPanel label="Refunds & Write-offs" />
             ))}
@@ -2846,7 +2849,7 @@ export default function DashboardsPage() {
 
             {/* Usage & Charging Tab — usage-ingestion-mediation + rating-charging */}
             {currentTab === "UsageCharging" && (canAccess(TAB_DOMAIN.UsageCharging) ? (
-              <UsageCharging />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><UsageCharging /></RecordsGate>
             ) : (
               <LockedPanel label="Usage & Charging" />
             ))}
@@ -2880,13 +2883,13 @@ export default function DashboardsPage() {
 
             {/* Dunning, Collections & Disputes Tab */}
             {currentTab === "MissedPayments" && (canAccess(TAB_DOMAIN.MissedPayments) ? (
-              <MissedPayments />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><MissedPayments /></RecordsGate>
             ) : (
               <LockedPanel label="Missed Payments" />
             ))}
 
             {currentTab === "DunningDisputes" && (canAccess(TAB_DOMAIN.DunningDisputes) ? (
-              <DunningDisputes />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><DunningDisputes /></RecordsGate>
             ) : (
               <LockedPanel label="Dunning & Disputes" />
             ))}
