@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
 import { PermissionPicker, type PolicyRule } from "../components/admin/PermissionPicker";
+import { NotificationBell } from "../components/admin/NotificationBell";
+import { workSources } from "@/lib/admin/work-items";
 import { StaffAccountButtons } from "../components/admin/StaffAccountButtons";
 import { buildInvite, generatePassword } from "../components/admin/invite";
 import IntegrationTab from "./IntegrationTab";
@@ -998,6 +1000,9 @@ export default function DashboardsPage() {
     qc.invalidateQueries();
   };
 
+  // One list per brand queue, so it waits until the brands are known.
+  const sources = me && brandsQ.isFetched ? workSources(me, brands.map((b) => b.id)) : [];
+
   const activeBrand = brands.find((b) => b.id === activeBrandId);
   const activeBrandLabel = activeBrand
     ? activeBrand.name
@@ -1091,12 +1096,10 @@ export default function DashboardsPage() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const toggleSection = (section: string) =>
     setCollapsed((prev) => ({ ...prev, [section]: !prev[section] }));
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [tenantInfoOpen, setTenantInfoOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
   const tenantRef = useRef<HTMLDivElement>(null);
@@ -1219,81 +1222,6 @@ export default function DashboardsPage() {
     }
   };
 
-  interface DashboardNotification {
-    id: string | number;
-    type: "alert" | "success" | "warning" | "info";
-    title: string;
-    description?: string;
-    time: string;
-    read: boolean;
-    actionTab?: string;
-  }
-
-  const [notifications, setNotifications] = useState<DashboardNotification[]>([]);
-
-  // Load tenant-scoped notifications from localStorage 
-  useEffect(() => {
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    const storageKey = `zx_notifications_${tenantId}`;
-    const raw = typeof window !== "undefined" ? localStorage.getItem(storageKey) : null;
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          // Older builds stored two made-up alerts for every new user.
-          setNotifications(parsed.filter((n) => n?.id !== "notif-welcome" && n?.id !== "notif-setup"));
-          return;
-        }
-      } catch {}
-    }
-    setNotifications([]);
-  }, [sessionData.tenantId]);
-
-  const unreadCount = notifications.filter(n => !n.read).length;
-
-  const handleMarkAllRead = () => {
-    const updated = notifications.map(n => ({ ...n, read: true }));
-    setNotifications(updated);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify(updated));
-    }
-    toast.success("All notifications marked as read");
-  };
-
-  const handleToggleNotification = (id: string | number, actionTab?: string) => {
-    const updated = notifications.map(n => n.id === id ? { ...n, read: true } : n);
-    setNotifications(updated);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify(updated));
-    }
-    if (actionTab) {
-      setCurrentTab(actionTab);
-      setNotificationsOpen(false);
-    }
-  };
-
-  const handleDismissNotification = (id: string | number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const updated = notifications.filter(n => n.id !== id);
-    setNotifications(updated);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify(updated));
-    }
-    toast.info("Notification dismissed");
-  };
-
-  const handleClearAllNotifications = () => {
-    setNotifications([]);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify([]));
-    }
-    toast.info("All notifications cleared");
-  };
-
   // Derived from the navigation registry rather than hand-listed. The previous
   // literal covered 10 of the console's screens: searching "orders", "fraud",
   // "tax" or "catalog" returned nothing at all, and four entries pointed at the
@@ -1332,7 +1260,6 @@ export default function DashboardsPage() {
     function handleOutsideClick(e: MouseEvent) {
       const t = e.target as Node;
       if (searchRef.current && !searchRef.current.contains(t)) setSearchFocused(false);
-      if (notifRef.current && !notifRef.current.contains(t)) setNotificationsOpen(false);
       if (helpRef.current && !helpRef.current.contains(t)) setHelpOpen(false);
       if (userRef.current && !userRef.current.contains(t)) setUserMenuOpen(false);
       if (tenantRef.current && !tenantRef.current.contains(t)) setTenantInfoOpen(false);
@@ -1353,7 +1280,6 @@ export default function DashboardsPage() {
       }
       if (e.key === "Escape") {
         setSearchFocused(false);
-        setNotificationsOpen(false);
         setHelpOpen(false);
         setUserMenuOpen(false);
         setTenantInfoOpen(false);
@@ -1753,7 +1679,7 @@ export default function DashboardsPage() {
             {/* Tenant Info Pill */}
             <div className="relative" ref={tenantRef}>
               <button
-                onClick={() => { setTenantInfoOpen(!tenantInfoOpen); setNotificationsOpen(false); setHelpOpen(false); setUserMenuOpen(false); }}
+                onClick={() => { setTenantInfoOpen(!tenantInfoOpen); setHelpOpen(false); setUserMenuOpen(false); }}
                 className={`h-10 px-3 py-1.5 rounded-[10px] outline outline-1 flex items-center gap-2 cursor-pointer transition-all duration-200 ${tenantInfoOpen
                   ? "bg-white/20 outline-white/40 ring-1 ring-sky-400/40"
                   : "bg-white/10 outline-white/20 hover:bg-white/20"
@@ -1792,7 +1718,7 @@ export default function DashboardsPage() {
             {/* Brand Info Pill */}
             <div className="relative" ref={brandRef}>
               <button
-                onClick={() => { setBrandSelectorOpen(!brandSelectorOpen); setTenantInfoOpen(false); setNotificationsOpen(false); setHelpOpen(false); setUserMenuOpen(false); }}
+                onClick={() => { setBrandSelectorOpen(!brandSelectorOpen); setTenantInfoOpen(false); setHelpOpen(false); setUserMenuOpen(false); }}
                 className={`h-10 px-3 py-1.5 rounded-[10px] outline outline-1 flex items-center gap-2 cursor-pointer transition-all duration-200 ${brandSelectorOpen
                   ? "bg-white/20 outline-white/40 ring-1 ring-sky-400/40"
                   : "bg-white/10 outline-white/20 hover:bg-white/20"
@@ -1921,7 +1847,7 @@ export default function DashboardsPage() {
           {/* Help Button */}
           <div className="relative" ref={helpRef}>
             <button
-              onClick={() => { setHelpOpen(!helpOpen); setNotificationsOpen(false); setUserMenuOpen(false); setTenantInfoOpen(false); }}
+              onClick={() => { setHelpOpen(!helpOpen); setUserMenuOpen(false); setTenantInfoOpen(false); }}
               className={`w-9 h-9 rounded-full outline outline-1 flex justify-center items-center transition-all duration-200 cursor-pointer ${helpOpen
                 ? "bg-white/25 outline-sky-400/50 text-sky-300"
                 : "bg-white/10 outline-white/20 text-indigo-50 hover:bg-white/20"
@@ -1955,100 +1881,15 @@ export default function DashboardsPage() {
             )}
           </div>
 
-          {/* Notifications Bell */}
-          <div className="relative" ref={notifRef}>
-            <button
-              onClick={() => { setNotificationsOpen(!notificationsOpen); setHelpOpen(false); setUserMenuOpen(false); setTenantInfoOpen(false); }}
-              className={`w-9 h-9 relative rounded-full outline outline-1 flex justify-center items-center transition-all duration-200 cursor-pointer ${notificationsOpen
-                ? "bg-white/25 outline-sky-400/50 text-sky-300"
-                : "bg-white/10 outline-white/20 text-indigo-50 hover:bg-white/20"
-                }`}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-              {unreadCount > 0 && (
-                <div className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-red-500 rounded-full border-2 border-sky-950 flex items-center justify-center">
-                  <span className="text-white text-[9px] font-bold">{unreadCount}</span>
-                </div>
-              )}
-            </button>
-
-            {/* Notifications Dropdown */}
-            {notificationsOpen && (
-              <div className="absolute top-[calc(100%+8px)] right-0 w-84 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
-                <div className="p-4 border-b border-white/10 flex items-center justify-between">
-                  <div>
-                    <div className="text-white text-sm font-bold">Notifications</div>
-                    <div className="text-slate-400 text-[11px] mt-0.5">
-                      {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {unreadCount > 0 && (
-                      <button
-                        onClick={handleMarkAllRead}
-                        className="text-[10px] text-sky-400 font-semibold hover:text-sky-300 transition cursor-pointer"
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                    {notifications.length > 0 && (
-                      <button
-                        onClick={handleClearAllNotifications}
-                        className="text-[10px] text-slate-400 font-semibold hover:text-slate-200 transition cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="max-h-72 overflow-y-auto">
-                  {notifications.length === 0 ? (
-                    <div className="py-8 px-4 text-center flex flex-col items-center justify-center gap-2">
-                      <div className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-slate-400">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                      </div>
-                      <div className="text-white text-xs font-semibold">No notifications</div>
-                      <div className="text-slate-400 text-[11px] max-w-[200px] leading-relaxed">
-                        Nothing needs your attention.
-                      </div>
-                    </div>
-                  ) : (
-                    notifications.map(n => (
-                      <div
-                        key={n.id}
-                        onClick={() => handleToggleNotification(n.id, n.actionTab)}
-                        className={`group px-4 py-3 border-b border-white/5 hover:bg-white/[0.04] transition cursor-pointer flex items-start gap-3 ${!n.read ? "bg-sky-500/[0.05]" : ""}`}
-                      >
-                        <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.type === "alert" ? "bg-red-400" :
-                          n.type === "success" ? "bg-lime-400" :
-                            n.type === "warning" ? "bg-amber-400" : "bg-sky-400"
-                          }`} />
-                        <div className="min-w-0 flex-1">
-                          <div className={`text-xs font-medium leading-snug ${!n.read ? "text-white font-semibold" : "text-slate-300"}`}>
-                            {n.title}
-                          </div>
-                          {n.description && (
-                            <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{n.description}</div>
-                          )}
-                          <div className="text-[10px] text-slate-500 mt-1">{n.time}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0 mt-1">
-                          {!n.read && <div className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
-                          <button
-                            onClick={(e) => handleDismissNotification(n.id, e)}
-                            title="Dismiss notification"
-                            className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-500 hover:text-red-400 transition cursor-pointer"
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          {me && (
+            <NotificationBell
+              person={`${me.tenant_id}:${me.user_id}`}
+              client={api}
+              sources={sources}
+              onOpen={setCurrentTab}
+              className="w-9 h-9 relative rounded-full outline outline-1 flex justify-center items-center transition-all duration-200 cursor-pointer bg-white/10 outline-white/20 text-indigo-50 hover:bg-white/20"
+            />
+          )}
 
           {/* User Email + Logout (visible) */}
           {sessionData.email && (
@@ -2066,7 +1907,7 @@ export default function DashboardsPage() {
           {/* User Avatar with Menu */}
           <div className="relative" ref={userRef}>
             <button
-              onClick={() => { setUserMenuOpen(!userMenuOpen); setHelpOpen(false); setNotificationsOpen(false); setTenantInfoOpen(false); }}
+              onClick={() => { setUserMenuOpen(!userMenuOpen); setHelpOpen(false); setTenantInfoOpen(false); }}
               className={`w-9 h-9 rounded-full outline outline-1 flex justify-center items-center cursor-pointer transition-all duration-200 ${userMenuOpen
                 ? "ring-2 ring-sky-400/50 outline-white/40 bg-gradient-to-br from-sky-600 to-lime-500"
                 : "outline-white/20 bg-gradient-to-br from-sky-700 to-lime-600 hover:ring-2 hover:ring-white/20"

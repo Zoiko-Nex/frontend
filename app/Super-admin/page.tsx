@@ -24,6 +24,8 @@ import IntegrationsModule from "./integrations/IntegrationsModule";
 import { RefundsAndWriteOffs } from "@/components/admin/revenue";
 import MfaSecurity from "@/app/dashboards/MfaSecurity";
 import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
+import { NotificationBell } from "@/app/components/admin/NotificationBell";
+import type { WorkSource } from "@/lib/admin/work-items";
 import { StaffAccountButtons } from "@/app/components/admin/StaffAccountButtons";
 import "./super-admin.css";
 import type { Connector } from "@/lib/admin/integration";
@@ -397,7 +399,6 @@ export default function SuperAdminPage() {
 
   // ─── Interactive Navbar & Toolbar States ────────────────────────────────────
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [customiseModalOpen, setCustomiseModalOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -416,80 +417,6 @@ export default function SuperAdminPage() {
     }
   }, [isDarkMode]);
   const [useLocalTime, setUseLocalTime] = useState(false);
-  const [notifFilter, setNotifFilter] = useState<"all" | "unread" | "critical">("all");
-
-  interface PlatformAlertNotification {
-    id: string;
-    title: string;
-    description: string;
-    time: string;
-    type: "critical" | "warning" | "info" | "success";
-    read: boolean;
-    targetModule?: ModuleKey;
-    actionText?: string;
-    timestamp?: number;
-  }
-
-  const [notifications, setNotifications] = useState<PlatformAlertNotification[]>([]);
-  const [notifsInitialized, setNotifsInitialized] = useState(false);
-
-  // Sync notifications with localStorage and dynamic session state
-  useEffect(() => {
-    if (!session?.email) return;
-    const storageKey = `zx_superadmin_notifs_${session.email}`;
-    const now = Date.now();
-    const loginNotifId = `login-${session.email}-${session.loginTime || "active"}`;
-
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw === null) {
-        // First-time session initialization
-        const initialList: PlatformAlertNotification[] = [
-          {
-            id: loginNotifId,
-            title: "Platform Admin Session Authenticated",
-            description: `Signed in as ${session.email}. Full super-admin privileges active.`,
-            time: "Just now",
-            type: "info",
-            read: false,
-            timestamp: session.loginTime || now,
-          },
-        ];
-        setNotifications(initialList);
-        localStorage.setItem(storageKey, JSON.stringify(initialList));
-      } else {
-        // Respect stored user state (including empty/cleared list)
-        const parsed: PlatformAlertNotification[] = JSON.parse(raw);
-        const cleaned = (Array.isArray(parsed) ? parsed : []).map((n) => {
-          if (n.actionText === "View Access Audit" || n.id.startsWith("login-")) {
-            const { actionText, targetModule, ...rest } = n;
-            return rest;
-          }
-          return n;
-        });
-        setNotifications(cleaned);
-      }
-    } catch {
-      setNotifications([]);
-    }
-    setNotifsInitialized(true);
-  }, [session?.email, session?.loginTime, session?.lastLoginAt]);
-
-  const updateNotifications = useCallback(
-    (updater: (prev: PlatformAlertNotification[]) => PlatformAlertNotification[]) => {
-      setNotifications((prev) => {
-        const next = updater(prev);
-        if (session?.email && typeof window !== "undefined") {
-          try {
-            localStorage.setItem(`zx_superadmin_notifs_${session.email}`, JSON.stringify(next));
-          } catch { }
-        }
-        return next;
-      });
-    },
-    [session?.email]
-  );
-
   const [widgetVisibility, setWidgetVisibility] = useState({
     platformHealth: true,
     activeTenants: true,
@@ -503,7 +430,6 @@ export default function SuperAdminPage() {
   });
 
   const searchInputRef = React.useRef<HTMLInputElement>(null);
-  const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleLogout = useCallback(() => {
     clearPlatformSession();
@@ -540,7 +466,6 @@ export default function SuperAdminPage() {
       if (e.key === "Escape") {
         setSearchFocused(false);
         setProfileDropdownOpen(false);
-        setNotificationsOpen(false);
         setCustomiseModalOpen(false);
       }
     };
@@ -643,6 +568,21 @@ export default function SuperAdminPage() {
     queryFn: async ({ signal }) => (await fetchHealthSnapshot(signal)).services,
   });
   const health = healthQ.data;
+  // Read again for the bell, which keeps its own marks and its own errors.
+  const sources: WorkSource[] = !enabled ? [] : [
+    {
+      id: "tenants", label: "Tenants", everySeconds: 300,
+      read: async () => ((await platformApi.get<{ tenants?: Tenant[] }>("identity", "/v1/tenants")).tenants ?? [])
+        .filter((t) => t.status === "Provisioned")
+        .map((t) => ({ key: `tenant:${t.tenant_id}`, urgency: "normal", title: `Activate ${t.name}`, detail: "Nobody can sign in there until you do", since: t.created_at, tab: "tenants" })),
+    },
+    {
+      id: "services", label: "Service health", everySeconds: 60,
+      read: async () => Object.entries((await fetchHealthSnapshot()).services)
+        .filter(([, state]) => state !== "live")
+        .map(([name, state]) => ({ key: `service:${name}:${new Date().toISOString().slice(0, 10)}-${state}`, urgency: state === "down" ? "urgent" : "soon", title: `${SERVICES[name as ServiceKey]?.label ?? name} ${state === "down" ? "does not answer" : "answers with errors"}`, tab: "platform" })),
+    },
+  ];
   const liveCount = health ? Object.values(health).filter((v) => v === "live").length : 0;
 
   const usersQ = useQuery({
@@ -1401,234 +1341,19 @@ export default function SuperAdminPage() {
                 )}
               </button>
 
-              {/* Notifications button with Popover */}
-              <div className="relative">
-                <button
-                  onClick={() => {
-                    setNotificationsOpen((p) => !p);
-                    setProfileDropdownOpen(false);
-                  }}
-                  className="w-9 h-9 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#FFF7ED] hover:border-[#FED7AA] active:scale-95 flex items-center justify-center relative transition-all duration-150 shadow-sm group cursor-pointer"
-                  title="Notifications &amp; Alerts"
-                >
-                  <svg className="w-4 h-4 text-[#64748B] group-hover:text-[#EA580C] transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                  </svg>
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-[#EF4444] text-white text-[9px] font-mono font-bold w-4 h-4 rounded-full flex items-center justify-center ring-1 ring-white animate-pulse">
-                      {unreadCount}
-                    </span>
-                  )}
-                </button>
-
-                {notificationsOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setNotificationsOpen(false)} />
-                    <div className="absolute right-0 top-full mt-2 w-84 sm:w-96 bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl z-40 overflow-hidden animate-fadeIn">
-                      <div className="p-3.5 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-black text-[#0F172A]">Platform Alerts</span>
-                          {unreadCount > 0 ? (
-                            <span className="px-2 py-0.5 bg-[#FEF2F2] text-[#EF4444] text-[10px] font-bold rounded-full">
-                              {unreadCount} unread
-                            </span>
-                          ) : notifications.length > 0 ? (
-                            <span className="px-2 py-0.5 bg-[#F0FDF4] text-[#16A34A] text-[10px] font-bold rounded-full">
-                              All read
-                            </span>
-                          ) : null}
-                        </div>
-                        <div className="flex items-center gap-2.5">
-                          {unreadCount > 0 && (
-                            <button
-                              onClick={() => {
-                                updateNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-                                toast.success("All alerts marked as read");
-                              }}
-                              className="text-[11px] font-semibold text-[#2563EB] hover:underline cursor-pointer"
-                            >
-                              Mark all read
-                            </button>
-                          )}
-                          {notifications.length > 0 && (
-                            <button
-                              onClick={() => {
-                                updateNotifications(() => []);
-                                toast.success("All alerts cleared");
-                              }}
-                              className="text-[11px] font-semibold text-[#EF4444] hover:text-[#DC2626] hover:underline flex items-center gap-1 cursor-pointer"
-                              title="Clear all alerts"
-                            >
-                              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                              </svg>
-                              <span>Clear all</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Filter Tabs */}
-                      <div className="flex border-b border-[#F1F5F9] px-3 pt-2 gap-2 text-xs font-semibold text-[#64748B]">
-                        {(["all", "unread", "critical"] as const).map((tab) => {
-                          const tabCount =
-                            tab === "all"
-                              ? notifications.length
-                              : tab === "unread"
-                                ? unreadCount
-                                : notifications.filter((n) => n.type === "critical").length;
-                          return (
-                            <button
-                              key={tab}
-                              onClick={() => setNotifFilter(tab)}
-                              className={`pb-2 px-2 text-xs capitalize transition border-b-2 cursor-pointer flex items-center gap-1.5 ${notifFilter === tab
-                                ? "border-[#2563EB] text-[#2563EB] font-bold"
-                                : "border-transparent hover:text-[#0F172A]"
-                                }`}
-                            >
-                              <span>{tab}</span>
-                              {tabCount > 0 && (
-                                <span className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full ${notifFilter === tab ? "bg-[#2563EB] text-white" : "bg-slate-100 text-slate-600"
-                                  }`}>
-                                  {tabCount}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Notifications List */}
-                      <div className="max-h-[340px] overflow-y-auto divide-y divide-[#F1F5F9]">
-                        {(() => {
-                          const filtered = notifications.filter((n) => {
-                            if (notifFilter === "unread") return !n.read;
-                            if (notifFilter === "critical") return n.type === "critical";
-                            return true;
-                          });
-
-                          if (filtered.length === 0) {
-                            return (
-                              <div className="py-10 px-4 text-center flex flex-col items-center justify-center gap-2">
-                                <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-[#94A3B8]">
-                                  <svg className="w-5 h-5 text-[#94A3B8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                                  </svg>
-                                </div>
-                                <div className="text-xs font-bold text-[#0F172A]">No platform alerts</div>
-                                <p className="text-[11px] text-[#64748B] max-w-[220px]">
-                                  {notifFilter === "unread"
-                                    ? "No unread alerts to display."
-                                    : notifFilter === "critical"
-                                      ? "No critical alerts found."
-                                      : "All clear! There are no platform alerts at this time."}
-                                </p>
-                              </div>
-                            );
-                          }
-
-                          return filtered.map((notif) => {
-                            const badgeBg =
-                              notif.type === "critical"
-                                ? "bg-rose-100 text-rose-700"
-                                : notif.type === "warning"
-                                  ? "bg-amber-100 text-amber-700"
-                                  : notif.type === "info"
-                                    ? "bg-blue-100 text-blue-700"
-                                    : "bg-emerald-100 text-emerald-700";
-
-                            return (
-                              <div
-                                key={notif.id}
-                                className={`p-3.5 hover:bg-slate-50 transition flex flex-col gap-1.5 ${!notif.read ? "bg-[#F0F7FF]/40" : ""
-                                  }`}
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-center gap-2">
-                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${badgeBg}`}>
-                                      {notif.type}
-                                    </span>
-                                    <span className="text-xs font-bold text-[#0F172A]">{notif.title}</span>
-                                  </div>
-                                  <div className="flex items-center gap-1.5 shrink-0">
-                                    <span className="text-[10px] text-[#94A3B8] font-mono">{notif.time}</span>
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        updateNotifications((prev) => prev.filter((n) => n.id !== notif.id));
-                                        toast.success("Alert cleared");
-                                      }}
-                                      className="text-[#94A3B8] hover:text-[#EF4444] p-0.5 rounded hover:bg-slate-100 transition cursor-pointer"
-                                      title="Clear this alert"
-                                    >
-                                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                        <path d="M18 6L6 18M6 6l12 12" />
-                                      </svg>
-                                    </button>
-                                  </div>
-                                </div>
-                                <p className="text-[11.5px] text-[#475569] leading-snug">{notif.description}</p>
-                                <div className="flex items-center justify-between mt-1 pt-1 border-t border-slate-100/60">
-                                  {notif.actionText && notif.targetModule ? (
-                                    <button
-                                      onClick={() => {
-                                        if (notif.targetModule) setModule(notif.targetModule);
-                                        setNotificationsOpen(false);
-                                        // Mark as read
-                                        updateNotifications((prev) =>
-                                          prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
-                                        );
-                                      }}
-                                      className="text-xs font-bold text-[#2563EB] hover:underline flex items-center gap-1 cursor-pointer"
-                                    >
-                                      <span>{notif.actionText}</span>
-                                      <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-                                    </button>
-                                  ) : (
-                                    <div />
-                                  )}
-                                  <div className="flex items-center gap-2">
-                                    {!notif.read && (
-                                      <button
-                                        onClick={() => {
-                                          updateNotifications((prev) =>
-                                            prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
-                                          );
-                                        }}
-                                        className="text-[10.5px] text-[#2563EB] hover:underline cursor-pointer"
-                                      >
-                                        Mark read
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => {
-                                        updateNotifications((prev) => prev.filter((n) => n.id !== notif.id));
-                                        toast.success("Alert cleared");
-                                      }}
-                                      className="text-[10.5px] text-[#94A3B8] hover:text-[#EF4444] cursor-pointer"
-                                    >
-                                      Clear
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          });
-                        })()}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
+              <NotificationBell
+                person={session?.userId ?? ""}
+                client={platformApi}
+                sources={sources}
+                onOpen={(m) => setModule(m as ModuleKey)}
+                className="w-9 h-9 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#FFF7ED] hover:border-[#FED7AA] text-[#64748B] hover:text-[#EA580C] flex items-center justify-center relative transition-all duration-150 shadow-sm cursor-pointer"
+              />
 
               {/* User Profile Dropdown */}
               <div className="relative flex items-center gap-2 pl-1 border-l border-[#E2E8F0] ml-0.5">
                 <div
                   onClick={() => {
                     setProfileDropdownOpen((p) => !p);
-                    setNotificationsOpen(false);
                   }}
                   className="flex items-center gap-2 cursor-pointer group select-none p-1 rounded-xl hover:bg-slate-100 transition"
                   title="Super Admin Profile Menu"
