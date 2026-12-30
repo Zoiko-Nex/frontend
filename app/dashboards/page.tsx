@@ -28,6 +28,7 @@ import UsageCharging from "./UsageCharging";
 import PartnerSettlement from "./PartnerSettlement";
 import RevenueAssurance from "./RevenueAssurance";
 import FraudRisk from "./FraudRisk";
+import BrandSetup from "./BrandSetup";
 import DunningDisputes from "./DunningDisputes";
 import RegulatoryExports from "./RegulatoryExports";
 import AccessGroups from "./AccessGroups";
@@ -92,6 +93,7 @@ const TAB_DOMAIN: Record<string, string> = {
   Integration: "integration",
   Incidents: "integration",
   Settings: "identity",
+  BrandSetup: "identity",
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
   CustomerMessages: "customer",
@@ -3026,6 +3028,12 @@ export default function DashboardsPage() {
               <FraudRisk />
             ) : (
               <LockedPanel label="Fraud & Risk" />
+            ))}
+
+            {currentTab === "BrandSetup" && (canAccess(TAB_DOMAIN.BrandSetup) ? (
+              <BrandSetup onOpen={setCurrentTab} />
+            ) : (
+              <LockedPanel label="Brand Setup" />
             ))}
 
             {/* Dunning, Collections & Disputes Tab */}

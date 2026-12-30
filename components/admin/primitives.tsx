@@ -36,6 +36,7 @@ function tone(status: string | undefined): string {
     case "APPROVED":
     case "CONFIRMED":
     case "SENT":
+    case "READY":
       return "bg-emerald-50 text-emerald-600 outline-emerald-500/30";
     case "FAILED":
     case "CANCELLED":

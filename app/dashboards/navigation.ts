@@ -457,6 +457,18 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["roles", "permissions", "access", "rbac", "groups", "policy", "grants"],
       },
       {
+        label: "Brand Setup",
+        tabKey: "BrandSetup",
+        iconPath: "/image/dashboard/settings-gear.svg",
+        summary: "Who is behind each brand, its terms, and what it still needs before it can sell.",
+        steps: [
+          "Choose the brand and look at what is not ready.",
+          "Fill in the companies, contacts and terms from signed documents, and send them for approval.",
+          "Another person checks and approves the change. Until then nothing changes.",
+        ],
+        keywords: ["brand", "seller", "legal", "merchant", "terms", "company", "contacts"],
+      },
+      {
         label: "Admin Settings",
         tabKey: "Settings",
         iconPath: "/image/dashboard/settings-gear.svg",
