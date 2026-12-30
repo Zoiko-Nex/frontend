@@ -69,6 +69,8 @@ export function useRecordSteps(customerId: string, onDone?: (p: Page) => void) {
     mutationFn: ({ step, body }: { step: string; body?: object }) => api.post<Page>("customer", `/v1/customers/${customerId}/record/${step}`, body ?? {}),
     onSuccess: (p) => {
       qc.setQueryData(recordKey(customerId), p);
+      // A privacy request can be confirmed once the identity was checked.
+      void qc.invalidateQueries({ queryKey: ["customers", "privacy", customerId] });
       onDone?.(p);
     },
   });

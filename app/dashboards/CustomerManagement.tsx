@@ -13,6 +13,7 @@ import { CustomerPage } from "./CustomerPage";
 import { useCustomerRecord } from "./IdentityCheck";
 import { CustomerSearch } from "./CustomerSearch";
 import { ConsentCard } from "./Consent";
+import { PrivacyCard, PrivacyQueue } from "./PrivacyRequests";
 import { NewCustomer } from "./NewCustomer";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 
@@ -90,7 +91,6 @@ export default function CustomerManagement() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [eraseOpen, setEraseOpen] = useState(false);
 
   // Queries
   const customersQ = useQuery({
@@ -150,11 +150,12 @@ export default function CustomerManagement() {
   });
   const kycCase = kycCaseQ.data;
 
-  // ── Lifecycle, party and erasure ────────────────────────────────────────────
+  // ── Lifecycle, and party ────────────────────────────────────────────
 
   const refreshCustomer = () => {
     qc.invalidateQueries({ queryKey: ["customers", "list"] });
     qc.invalidateQueries({ queryKey: ["customers", "detail", selectedCustomerId] });
+    qc.invalidateQueries({ queryKey: ["customers", "contact-details", selectedCustomerId] });
   };
 
   const transitionCustomer = useMutation({
@@ -188,20 +189,6 @@ export default function CustomerManagement() {
       qc.invalidateQueries({ queryKey: ["customers", "accounts", selectedCustomerId] });
     },
     onError: (e) => toast.error(e instanceof ApiException ? e.message : "Account transition failed"),
-  });
-
-  // Right to erasure (P0-7). This crypto-shreds the subject's PII while leaving
-  // invoices, ledger continuity and the evidence hash chain verifiable, so it is not
-  // reversible and is gated behind an explicit confirmation.
-  const eraseCustomer = useMutation({
-    mutationFn: () => api.post("customer", `/v1/customers/${selectedCustomerId}/erase`, {}),
-    onSuccess: () => {
-      toast.success("The personal details were erased");
-      setEraseOpen(false);
-      refreshCustomer();
-      qc.invalidateQueries({ queryKey: ["customers", "contact-details", selectedCustomerId] });
-    },
-    onError: (e) => toast.error(e instanceof ApiException ? e.message : "Erasure failed"),
   });
 
   /**
@@ -338,6 +325,7 @@ export default function CustomerManagement() {
       <CustomerSearch onOpen={setSelectedCustomerId} />
 
       <HeldRequestsQueue onOpenCustomer={setSelectedCustomerId} />
+      <PrivacyQueue onOpenCustomer={setSelectedCustomerId} />
 
       <div className="self-stretch grid grid-cols-1 lg:grid-cols-3 gap-5 items-start w-full">
         {/* Left 2 Cols: one customer, or the list */}
@@ -505,39 +493,7 @@ export default function CustomerManagement() {
                 )}
               </div>
 
-              <div className="bg-rose-50 rounded-xl p-4 border border-rose-200 flex flex-col gap-2">
-                <span className="font-bold text-rose-800 text-xs">Right to erasure</span>
-                <p className="text-[10px] text-rose-900 leading-relaxed">
-                  Destroys this customer&apos;s name, contact details and addresses. Bills and records stay,
-                  without them. This cannot be undone.
-                </p>
-                {!eraseOpen ? (
-                  <button
-                    onClick={() => setEraseOpen(true)}
-                    className="px-2.5 py-1.5 bg-white text-rose-700 border border-rose-300 hover:bg-rose-100 rounded font-bold text-[10px] cursor-pointer self-start"
-                  >
-                    Erase personal details
-                  </button>
-                ) : (
-                  <>
-                    <div className="flex gap-1.5">
-                      <button
-                        onClick={() => setEraseOpen(false)}
-                        className="px-2.5 py-1.5 bg-white text-slate-600 border border-slate-300 rounded font-bold text-[10px] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        onClick={() => eraseCustomer.mutate()}
-                        disabled={eraseCustomer.isPending}
-                        className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded font-bold text-[10px] cursor-pointer"
-                      >
-                        Erase for good
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
+              <PrivacyCard key={`privacy-${selectedCustomerId}`} customerId={selectedCustomerId} onErased={refreshCustomer} />
 
               {/* KYC CASE STATUS */}
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-150 flex flex-col gap-3">

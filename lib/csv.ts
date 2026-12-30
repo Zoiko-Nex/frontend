@@ -1,11 +1,8 @@
+import { saveFile } from "./save-file";
+
 /** Saves rows as a CSV file that a spreadsheet opens safely. */
 export function downloadCsv(name: string, heads: string[], rows: string[][]): void {
-  const url = URL.createObjectURL(new Blob([toCsv([heads, ...rows])], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(toCsv([heads, ...rows]), "text/csv;charset=utf-8", name);
 }
 
 export function toCsv(rows: string[][]): string {
