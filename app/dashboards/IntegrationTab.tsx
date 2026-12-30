@@ -149,7 +149,7 @@ export default function IntegrationTab() {
   const [tab, setTab] = useState<"providers" | "webhooks" | "mft" | "quarantine" | "reconciliation" | "connections" | "telecom" | "b2b" | "mtls" | "idds" | "invocations" | "governance">("providers");
 
   return (
-    <div className="flex flex-col gap-6 max-w-7xl mx-auto pb-12">
+    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto pb-12">
       {/* Page Header */}
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Integrations</h1>
@@ -588,7 +588,7 @@ function AddConnectorModal({ onClose, onDone }: { onClose: () => void; onDone: (
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-slate-700 mb-1 block">Connector Capability</label>
               <select
@@ -635,7 +635,7 @@ function AddConnectorModal({ onClose, onDone }: { onClose: () => void; onDone: (
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-semibold text-slate-700 mb-1 block">Timeout (ms)</label>
               <input
@@ -682,7 +682,7 @@ function AddConnectorModal({ onClose, onDone }: { onClose: () => void; onDone: (
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-slate-700 mb-1 block">Contracting Entity</label>
                 <input
@@ -900,7 +900,7 @@ Reason:`);
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto flex flex-col gap-5 text-xs text-slate-800">
           {/* Quick Summary Grid */}
-          <div className="grid grid-cols-3 gap-4 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
             <div>
               <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Provider</div>
               <div className="font-bold text-slate-900 text-xs mt-0.5">{connector.provider_name}</div>
@@ -1239,7 +1239,7 @@ function OperationsSection({ connector }: { connector: Connector }) {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-semibold text-slate-700 mb-1 block">Operation Name</label>
           <input
@@ -2847,7 +2847,7 @@ function MTLSTab() {
           <Field label="Server name (SNI) — optional">
             <input className={inputClass} value={profile.server_name_indicator} onChange={(e) => setProfile({ ...profile, server_name_indicator: e.target.value })} placeholder="api.partner.example" />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Risk tier">
               <select className={inputClass} value={profile.risk_tier} onChange={(e) => setProfile({ ...profile, risk_tier: e.target.value })}>
                 <option value="HIGH">HIGH</option>

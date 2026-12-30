@@ -740,7 +740,7 @@ export default function PaymentsManagement() {
               onChange={(e) => setIntentForm({ ...intentForm, invoice_id: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Account ID">
               <input
                 className={inputMonoClass}
@@ -756,7 +756,7 @@ export default function PaymentsManagement() {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field
               label="Payment rail"
               hint={
@@ -784,7 +784,7 @@ export default function PaymentsManagement() {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Amount (minor units)">
               <input
                 type="number"
@@ -916,7 +916,7 @@ export default function PaymentsManagement() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Provider">
               <input
                 className={inputMonoClass}
@@ -939,7 +939,7 @@ export default function PaymentsManagement() {
               onChange={(e) => setSettleForm({ ...settleForm, settlement_file_ref: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Gross (minor)">
               <input
                 type="number"
@@ -982,7 +982,7 @@ export default function PaymentsManagement() {
                 Cross-currency settlement ({settleFor.currency_code} → {settleForm.currency_code}). The FX snapshot is
                 required (ZN-ADR-011 §6).
               </p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <Field label="FX rate ID">
                   <input
                     className={inputMonoClass}
@@ -1048,7 +1048,7 @@ export default function PaymentsManagement() {
           width="w-[620px]"
           onClose={() => setEventsFor(null)}
         >
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr>

@@ -36,8 +36,9 @@ export default function ScreenGuide({ tabKey }: { tabKey: string }) {
       // Private mode or blocked site data -- fall through to the default.
     }
     // Default open: someone new to the console should see the guidance without
-    // having to discover the toggle first.
-    setOpen(stored === null ? true : stored === "1");
+    // having to discover the toggle first. On a phone the steps would push the
+    // work itself off the screen, so there they start closed.
+    setOpen(stored === null ? window.matchMedia("(min-width: 640px)").matches : stored === "1");
     setReady(true);
   }, []);
 
@@ -59,7 +60,7 @@ export default function ScreenGuide({ tabKey }: { tabKey: string }) {
       className="self-stretch w-full bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
     >
       <div className="px-5 py-4 flex items-start gap-3.5">
-        <div className="w-9 h-9 shrink-0 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-600">
+        <div className="w-9 h-9 shrink-0 rounded-xl bg-sky-50 border border-sky-100 hidden sm:flex items-center justify-center text-sky-600">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10" />
             <path d="M12 16v-4M12 8h.01" />

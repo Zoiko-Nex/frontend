@@ -302,7 +302,7 @@ export default function RegulatoryExports() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Export type">
               <select className={inputClass} value={form.export_type} onChange={(e) => setForm({ ...form, export_type: e.target.value })}>
                 {EXPORT_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -316,7 +316,7 @@ export default function RegulatoryExports() {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Report period">
               <input type="month" className={inputClass} value={form.report_period} onChange={(e) => setForm({ ...form, report_period: e.target.value })} />
             </Field>
@@ -367,7 +367,7 @@ export default function RegulatoryExports() {
           <Field label="Storage reference" hint="Where the signed artefact lives.">
             <input className={inputMonoClass} value={readyForm.storage_ref} onChange={(e) => setReadyForm({ ...readyForm, storage_ref: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Signing key ID" hint="KMS/HSM key that signed it.">
               <input className={inputMonoClass} value={readyForm.signing_key_id} onChange={(e) => setReadyForm({ ...readyForm, signing_key_id: e.target.value })} />
             </Field>
@@ -375,7 +375,7 @@ export default function RegulatoryExports() {
               <input className={inputMonoClass} value={readyForm.signature} onChange={(e) => setReadyForm({ ...readyForm, signature: e.target.value })} />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Evidence ID" hint="Optional — the evidence-ledger anchor.">
               <input className={inputMonoClass} value={readyForm.evidence_id} onChange={(e) => setReadyForm({ ...readyForm, evidence_id: e.target.value })} />
             </Field>

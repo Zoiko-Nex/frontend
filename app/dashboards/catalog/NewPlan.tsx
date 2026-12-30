@@ -48,7 +48,7 @@ export function NewPlan({ currency, onDone, onClose }: { currency: string; onDon
   return (
     <Modal title="New plan or add-on" subtitle="It is saved as a draft. Nobody can buy it until every step on its page is done." onClose={onClose} width="w-[560px]"
       footer={<ModalActions onCancel={onClose} onConfirm={() => save.mutate()} confirmLabel="Save draft" pendingLabel="Saving..." pending={save.isPending} disabled={!!problem} />}>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Name customers see">
           <input aria-label="Name" value={f.name} maxLength={200} onChange={(e) => setF({ ...f, name: e.target.value })} className={inputClass} />
         </Field>

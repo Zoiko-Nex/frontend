@@ -88,7 +88,7 @@ export function NotificationBell({ person, client, sources, onOpen, className }:
       <span role="status" className="sr-only">{unread.length > 0 ? `${unread.length} new notifications` : ""}</span>
 
       {open && (
-        <div role="region" aria-label="Notifications" className="absolute top-[calc(100%+8px)] right-0 w-96 max-w-[calc(100vw-2rem)] bg-white text-slate-700 border border-slate-200 rounded-xl shadow-2xl overflow-hidden z-[100] text-xs">
+        <div role="region" aria-label="Notifications" className="fixed inset-x-4 top-16 sm:absolute sm:inset-x-auto sm:top-[calc(100%+8px)] sm:right-0 sm:w-96 bg-white text-slate-700 border border-slate-200 rounded-xl shadow-2xl overflow-hidden z-[100] text-xs">
           <div className="p-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
             <span className="text-sm font-bold text-slate-800">Waiting for you ({items.length})</span>
             {unread.length > 0 && (

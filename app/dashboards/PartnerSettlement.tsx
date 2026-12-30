@@ -744,7 +744,7 @@ export default function PartnerSettlement() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Partner ID">
               <input className={inputMonoClass} value={runForm.partner_id} onChange={(e) => setRunForm({ ...runForm, partner_id: e.target.value })} />
             </Field>
@@ -752,7 +752,7 @@ export default function PartnerSettlement() {
               <input className={inputClass} value={runForm.partner_name} onChange={(e) => setRunForm({ ...runForm, partner_name: e.target.value })} />
             </Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Currency">
               <CurrencySelect
                 value={runForm.currency_code}
@@ -788,7 +788,7 @@ export default function PartnerSettlement() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Partner ID">
               <input className={inputMonoClass} value={costForm.partner_id} onChange={(e) => setCostForm({ ...costForm, partner_id: e.target.value })} />
             </Field>
@@ -796,7 +796,7 @@ export default function PartnerSettlement() {
               <input className={inputClass} value={costForm.partner_name} onChange={(e) => setCostForm({ ...costForm, partner_name: e.target.value })} />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Rated charge ID" hint="The charge this cost is against.">
               <input className={inputMonoClass} value={costForm.rated_charge_id} onChange={(e) => setCostForm({ ...costForm, rated_charge_id: e.target.value })} />
             </Field>
@@ -806,7 +806,7 @@ export default function PartnerSettlement() {
               </select>
             </Field>
           </div>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <Field label="Cost (minor)">
               <input type="number" className={inputMonoClass} value={costForm.cost_amount_minor_units} onChange={(e) => setCostForm({ ...costForm, cost_amount_minor_units: Number(e.target.value) })} />
             </Field>
@@ -938,7 +938,7 @@ export default function PartnerSettlement() {
             </button>
           }
         >
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr><th className="px-3 py-2">DISPUTE</th><th className="px-3 py-2">REASON</th><th className="px-3 py-2">ADJUSTMENT</th><th className="px-3 py-2">STATUS</th></tr>

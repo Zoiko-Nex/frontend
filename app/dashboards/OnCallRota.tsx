@@ -198,7 +198,7 @@ function ShiftForm({ people, onClose }: { people: Person[]; onClose: () => void 
   return (
     <Modal title="Add a shift" subtitle={`Times are in your own time zone, ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`} onClose={onClose}
       footer={<ModalActions onCancel={onClose} onConfirm={() => add.mutate(undefined)} confirmLabel="Add" pending={add.isPending} disabled={!!bad || !f.contact} />}>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Who"><Choice label="Who" value={f.contact} empty="Choose" options={Object.fromEntries(people.map((p) => [p.contact_id, p.name]))} onChange={(contact) => set({ contact })} /></Field>
         <Field label="Level"><Choice label="Level" value={f.level} options={LEVELS} onChange={(level) => set({ level })} /></Field>
         <Field label="From"><input aria-label="From" type="datetime-local" value={f.from} onChange={(e) => set({ from: e.target.value })} className={inputClass} /></Field>

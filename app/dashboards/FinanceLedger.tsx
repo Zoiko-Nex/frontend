@@ -479,7 +479,7 @@ export default function FinanceLedger() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Entry type">
               <select
                 className={inputClass}
@@ -518,7 +518,7 @@ export default function FinanceLedger() {
               placeholder="Revenue recognition — August postpaid run"
             />
           </Field>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <Field label="Currency">
               <CurrencySelect
                 value={entryForm.currency_code}

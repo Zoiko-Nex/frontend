@@ -540,7 +540,7 @@ export default function FraudRisk() {
           onClose={() => setCaseOpen(false)}
           footer={<ModalActions onCancel={() => setCaseOpen(false)} onConfirm={() => createCase.mutate()} confirmLabel="Open case" pendingLabel="Opening…" pending={createCase.isPending} disabled={!caseForm.description} />}
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Case type">
               <select className={inputClass} value={caseForm.case_type} onChange={(e) => setCaseForm({ ...caseForm, case_type: e.target.value })}>
                 {CASE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -556,7 +556,7 @@ export default function FraudRisk() {
           <Field label="Description">
             <input className={inputClass} value={caseForm.description} onChange={(e) => setCaseForm({ ...caseForm, description: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Customer ID"><input className={inputMonoClass} value={caseForm.customer_id} onChange={(e) => setCaseForm({ ...caseForm, customer_id: e.target.value })} /></Field>
             <Field label="Subscriber ID"><input className={inputMonoClass} value={caseForm.subscriber_id} onChange={(e) => setCaseForm({ ...caseForm, subscriber_id: e.target.value })} /></Field>
             <Field label="Account ID"><input className={inputMonoClass} value={caseForm.account_id} onChange={(e) => setCaseForm({ ...caseForm, account_id: e.target.value })} /></Field>
@@ -574,7 +574,7 @@ export default function FraudRisk() {
         >
           <Field label="Name"><input className={inputClass} value={ruleForm.name} onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })} /></Field>
           <Field label="Description"><input className={inputClass} value={ruleForm.description} onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })} /></Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Rule type">
               <select className={inputClass} value={ruleForm.rule_type} onChange={(e) => setRuleForm({ ...ruleForm, rule_type: e.target.value })}>
                 {RULE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -615,7 +615,7 @@ export default function FraudRisk() {
           onClose={() => setSignalOpen(false)}
           footer={<ModalActions onCancel={() => setSignalOpen(false)} onConfirm={() => createSignal.mutate()} confirmLabel="Record signal" pendingLabel="Recording…" pending={createSignal.isPending} disabled={!signalForm.signal_type} />}
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Fraud case" hint="Optional — a signal can precede a case.">
               <select className={inputClass} value={signalForm.fraud_case_id} onChange={(e) => setSignalForm({ ...signalForm, fraud_case_id: e.target.value })}>
                 <option value="">— none —</option>
@@ -628,11 +628,11 @@ export default function FraudRisk() {
               </select>
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Signal type"><input className={inputMonoClass} value={signalForm.signal_type} onChange={(e) => setSignalForm({ ...signalForm, signal_type: e.target.value.toUpperCase() })} placeholder="VELOCITY_BREACH" /></Field>
             <Field label="Signal score"><input type="number" className={inputMonoClass} value={signalForm.signal_score} onChange={(e) => setSignalForm({ ...signalForm, signal_score: Number(e.target.value) })} /></Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Model ID"><input className={inputMonoClass} value={signalForm.model_id} onChange={(e) => setSignalForm({ ...signalForm, model_id: e.target.value })} /></Field>
             <Field label="Model version"><input className={inputMonoClass} value={signalForm.model_version} onChange={(e) => setSignalForm({ ...signalForm, model_version: e.target.value })} /></Field>
             <Field label="Confidence" hint="0–1.">
@@ -730,7 +730,7 @@ export default function FraudRisk() {
           width="w-[600px]"
           onClose={() => setSignalsFor(null)}
         >
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr><th className="px-3 py-2">SOURCE</th><th className="px-3 py-2">TYPE</th><th className="px-3 py-2">CONFIDENCE</th><th className="px-3 py-2">DETECTED</th></tr>

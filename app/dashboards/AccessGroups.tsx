@@ -527,7 +527,7 @@ export default function AccessGroups() {
             </button>
           </div>
 
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr><th className="px-3 py-2">MEMBER</th><th className="px-3 py-2 text-right">ACTION</th></tr>
@@ -653,7 +653,7 @@ export default function AccessGroups() {
             </button>
           }
         >
-          <div className="rounded-lg border border-slate-200 overflow-hidden">
+          <div className="rounded-lg border border-slate-200 overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600">
               <thead className="bg-slate-50/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200">
                 <tr>

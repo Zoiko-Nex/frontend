@@ -1097,6 +1097,19 @@ export default function DashboardsPage() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const toggleSection = (section: string) =>
     setCollapsed((prev) => ({ ...prev, [section]: !prev[section] }));
+  /** Below lg the menu is a drawer, closed until asked for. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [menuOpen]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [tenantInfoOpen, setTenantInfoOpen] = useState(false);
@@ -1663,20 +1676,32 @@ export default function DashboardsPage() {
     .filter((section) => section.items.length > 0);
 
   return (
-    <div className="w-full bg-[#f8fafc] min-h-screen flex flex-col justify-start items-start font-sans">
+    <div className="w-full bg-[#f8fafc] h-dvh flex flex-col justify-start items-start font-sans">
 
       {/* ═══ Top Header Navbar ═══ */}
-      <div className="w-full h-14 px-4 bg-sky-950 border-b-[0.80px] border-white/5 flex justify-between items-center shrink-0 z-50">
+      <div className="w-full min-h-14 px-4 py-2 lg:py-0 gap-2 bg-sky-950 border-b-[0.80px] border-white/5 flex flex-wrap lg:flex-nowrap justify-between items-center shrink-0 z-50">
 
         {/* Left Side: Logo & Context Pills */}
-        <div className="flex items-center gap-5">
+        <button
+          ref={menuButton}
+          type="button"
+          onClick={() => setMenuOpen(!menuOpen)}
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          aria-controls="console-menu"
+          className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+        >
+          <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}</svg>
+        </button>
+        {/* Below lg the pills move to a second row, so nothing runs off the edge. */}
+        <div className="contents lg:flex lg:items-center lg:gap-5">
           {/* Logo */}
-          <Link href="/dashboards" className="w-60 flex justify-start items-center hover:opacity-90 transition-opacity">
+          <Link href="/dashboards" className="mr-auto lg:mr-0 lg:w-60 flex justify-start items-center hover:opacity-90 transition-opacity">
             <img src="/image/ZoikoNex_Logo_Official/PNG/ZoikoNex_Logo_PNG.png" alt="ZoikoNex Logo" className="h-8 object-contain" />
           </Link>
 
           {/* Context Pills */}
-          <div className="flex items-center gap-4">
+          <div className="order-last w-full lg:order-none lg:w-auto flex flex-wrap items-center gap-2 lg:gap-4">
             {/* Tenant Info Pill */}
             <div className="relative" ref={tenantRef}>
               <button
@@ -1687,7 +1712,7 @@ export default function DashboardsPage() {
                   }`}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-blue-300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 whitespace-nowrap">
+                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 max-w-32 lg:max-w-none truncate">
                   {tenantName}
                 </div>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" className={`text-slate-400 transition-transform duration-200 ${tenantInfoOpen ? "rotate-180" : ""}`} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -1726,7 +1751,7 @@ export default function DashboardsPage() {
                   }`}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-lime-300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
-                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">
+                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 max-w-28 lg:max-w-none truncate">
                   {activeBrandLabel}
                 </div>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" className={`text-slate-400 transition-transform duration-200 ${brandSelectorOpen ? "rotate-180" : ""}`} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -1734,7 +1759,7 @@ export default function DashboardsPage() {
 
               {/* Brand Selector Dropdown */}
               {brandSelectorOpen && (
-                <div className="absolute top-[calc(100%+8px)] left-0 w-64 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
+                <div className="absolute top-[calc(100%+8px)] right-0 lg:right-auto lg:left-0 w-64 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
                   <div className="p-4 border-b border-white/10">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-lime-400 mb-2">Switch Active Brand</div>
                     <div className="text-slate-400 text-[11px] leading-4">Select the brand context for operations, users and providers.</div>
@@ -1780,7 +1805,7 @@ export default function DashboardsPage() {
         </div>
 
         {/* Center: Search Bar */}
-        <div className="flex-1 min-w-0 max-w-lg mx-4 relative" ref={searchRef}>
+        <div className="hidden xl:block flex-1 min-w-0 max-w-lg mx-4 relative" ref={searchRef}>
           <div className={`w-full px-4 py-2 rounded-[10px] outline outline-1 flex items-center gap-2 transition-all duration-200 ${searchFocused
             ? "bg-white/20 outline-sky-400/50 ring-1 ring-sky-400/30"
             : "bg-white/10 outline-white/20 hover:bg-white/15"
@@ -1792,7 +1817,7 @@ export default function DashboardsPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => setSearchFocused(true)}
               placeholder="Search services, docs, settings…"
-              className="bg-transparent text-white text-xs font-normal font-['Plus_Jakarta_Sans'] flex-1 outline-none placeholder-slate-400"
+              className="bg-transparent text-white text-xs font-normal font-['Plus_Jakarta_Sans'] flex-1 min-w-0 outline-none placeholder-slate-400"
             />
             {searchQuery && (
               <button onClick={() => setSearchQuery("")} aria-label="Clear search" className="text-slate-400 hover:text-white transition cursor-pointer">
@@ -1894,7 +1919,7 @@ export default function DashboardsPage() {
 
           {/* User Email + Logout (visible) */}
           {sessionData.email && (
-            <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-lg border border-white/10">
+            <div className="hidden lg:flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-lg border border-white/10">
               <div className="hidden xl:block text-xs text-white font-medium whitespace-nowrap">{sessionData.email}</div>
               <button
                 onClick={handleLogout}
@@ -1948,9 +1973,10 @@ export default function DashboardsPage() {
         </div>
       </div>
 
-      <div className="flex-1 flex w-full overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex w-full overflow-hidden relative">
+        {menuOpen && <div aria-hidden className="lg:hidden absolute inset-0 z-30 bg-slate-900/50" onClick={() => setMenuOpen(false)} />}
         {/* Left Sidebar Section — static, no scroll */}
-        <aside className="w-64 h-[calc(100vh-3.5rem)] sticky top-[3.5rem] bg-white border-r-[0.80px] border-slate-200 overflow-y-auto shrink-0 select-none flex flex-col" style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,0,0,0.08) transparent' }}>
+        <aside id="console-menu" className={`${menuOpen ? "flex" : "hidden"} absolute inset-y-0 left-0 z-40 shadow-xl lg:flex lg:static lg:shadow-none w-64 h-full bg-white border-r-[0.80px] border-slate-200 overflow-y-auto shrink-0 select-none flex-col`} style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,0,0,0.08) transparent' }}>
 
           {/* Filter box. With 26 screens, scanning the menu is slower than
               typing two letters, and it also gives the operator a way to find a
@@ -2012,7 +2038,7 @@ export default function DashboardsPage() {
                     return (
                     <button
                       key={item.tabKey}
-                      onClick={() => setCurrentTab(item.tabKey as any)}
+                      onClick={() => { setCurrentTab(item.tabKey as any); setMenuOpen(false); }}
                       // Every item now explains itself on hover. Locked items
                       // still say why they are locked, which is the more useful
                       // message when it applies.
@@ -2072,7 +2098,7 @@ export default function DashboardsPage() {
         </aside>
 
         {/* Main Panel Content Frame — scrollable */}
-        <main className="flex-1 px-7 pt-6 pb-14 flex flex-col justify-start items-start bg-slate-50 min-w-0 overflow-y-auto h-[calc(100vh-3.5rem)]">
+        <main className="flex-1 px-4 sm:px-7 pt-6 pb-14 flex flex-col justify-start items-start bg-slate-50 min-w-0 overflow-y-auto h-full">
 
           <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full">
 
@@ -2092,11 +2118,11 @@ export default function DashboardsPage() {
                     </div>
                     <div className="justify-center text-lime-600 text-[10px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">OPERATOR WORKSPACE</div>
                   </div>
-                  <div className="w-96 max-w-96 pt-[5px] flex flex-col justify-start items-start">
+                  <div className="w-full max-w-96 pt-[5px] flex flex-col justify-start items-start">
                     <div className="justify-center text-slate-800 text-2xl font-bold font-['Plus_Jakarta_Sans'] leading-9">Welcome to {tenantName}</div>
                   </div>
-                  <div className="w-[614.88px] max-w-[614.88px] flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Pick an area below, or use the menu on the left.</div>
+                  <div className="w-full max-w-[614.88px] flex flex-col justify-start items-start">
+                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Pick an area below, or use the menu.</div>
                   </div>
                   <div className="self-stretch pt-2.5 inline-flex justify-start items-start">
                     <button type="button" onClick={() => setCurrentTab("Services")} className="min-h-10 px-4 py-3 bg-[#1d64b8] hover:bg-[#154e93] transition rounded-[10px] outline outline-1 outline-offset-[-1px] outline-transparent flex justify-center items-center gap-2">
@@ -2184,7 +2210,7 @@ export default function DashboardsPage() {
             {currentTab === "Services" && (
               <div className="self-stretch inline-flex justify-start items-center">
                 <div className="w-full h-28 relative">
-                  <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
+                  <div className="w-full max-w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
                     <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
                       {currentConsole === "super-admin"
                         ? "Super Admin Console"
@@ -2194,7 +2220,7 @@ export default function DashboardsPage() {
                       }
                     </div>
                   </div>
-                  <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
+                  <div className="w-full max-w-[704px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
                     <div className="w-full justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
                       {currentConsole === "super-admin"
                         ? "Global operational command plane for governing tenants, platform integrity, and global infrastructure health."
@@ -2517,12 +2543,12 @@ export default function DashboardsPage() {
               <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
                 <div className="self-stretch inline-flex justify-start items-center">
                   <div className="w-full h-20 relative">
-                    <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
+                    <div className="w-full max-w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
                       <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
                         Trust & procurement vault
                       </div>
                     </div>
-                    <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
+                    <div className="w-full max-w-[704px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
                       <div className="w-full justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
                         Procurement, security, and legal materials for this tenant.
                       </div>
@@ -2556,7 +2582,7 @@ export default function DashboardsPage() {
                   </div>
                 </div>
 
-                <div className="w-96 px-3 py-2.5 bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-300 flex flex-col justify-start items-start overflow-hidden">
+                <div className="w-full max-w-96 px-3 py-2.5 bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-300 flex flex-col justify-start items-start overflow-hidden">
                   <div className="self-stretch flex flex-col justify-start items-start overflow-hidden">
                     <input type="text" placeholder="Search documentation…" className="w-full bg-transparent text-slate-700 text-sm font-normal font-['Plus_Jakarta_Sans'] outline-none placeholder-neutral-500" />
                   </div>
