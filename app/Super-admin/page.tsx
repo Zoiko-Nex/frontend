@@ -21,8 +21,10 @@ import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { errMessage, shortId } from "@/lib/admin/envelope";
 import { tenantTransitionsFor, type Transition } from "@/lib/admin/transitions";
 import IntegrationsModule from "./integrations/IntegrationsModule";
+import { RefundsAndWriteOffs } from "@/components/admin/revenue";
+import MfaSecurity from "@/app/dashboards/MfaSecurity";
 import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
-import { sendTenantOnboardingEmail } from "@/app/actions/sendTenantOnboardingEmail";
+import { PasswordLinkButton } from "@/app/components/admin/PasswordLinkButton";
 import "./super-admin.css";
 import type { Connector } from "@/lib/admin/integration";
 
@@ -547,6 +549,8 @@ export default function SuperAdminPage() {
 
   /** The tenant every cross-tenant panel reads on behalf of. */
   const [focusTenant, setFocusTenant] = useState<string>("");
+  // Chosen on purpose every time: money is never moved for a tenant picked by default.
+  const [billingTenant, setBillingTenant] = useState("");
   const initialTenantSetRef = React.useRef(false);
 
   const [onboardOpen, setOnboardOpen] = useState(false);
@@ -560,8 +564,6 @@ export default function SuperAdminPage() {
     adminName: string;
     adminPassword: string;
     emailSent?: boolean;
-    brandId?: string;
-    emailPreviewHtml?: string;
   } | null>(null);
   /** The onboarding form's temporary password is masked until the operator asks to see it. */
   const [showTempPassword, setShowTempPassword] = useState(false);
@@ -570,7 +572,6 @@ export default function SuperAdminPage() {
   const [revealCreatedPassword, setRevealCreatedPassword] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSentSuccess, setEmailSentSuccess] = useState(false);
-  const [emailPreviewModalOpen, setEmailPreviewModalOpen] = useState(false);
   /** Chain-range verification inputs for the evidence module. */
   const [verifyRange, setVerifyRange] = useState({ from: "1", to: "100" });
   const [rangeResult, setRangeResult] = useState<{ verified: boolean; chain_sequence?: number } | null>(null);
@@ -798,10 +799,10 @@ export default function SuperAdminPage() {
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   // The admin email is guessed from the tenant name (admin@<slug>.com), a
-  // domain nobody has checked we own. Credentials are only emailed once the
-  // operator has typed the address, so a password never goes to a guess.
-  const canEmailCredentials = !!touched.admin_email && form.admin_email.trim() !== "";
-  const willEmailCredentials = form.send_email && canEmailCredentials;
+  // domain nobody has checked we own. The link is only emailed once the
+  // operator has typed the address, so it never goes to a guess.
+  const canEmailLink = !!touched.admin_email && form.admin_email.trim() !== "";
+  const willEmailLink = form.send_email && canEmailLink;
   const onNameChange = (raw: string) => {
     const slug = raw.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
     setForm((f) => ({
@@ -834,7 +835,6 @@ export default function SuperAdminPage() {
 
       let adminCreated = false;
       let emailSent = false;
-      let emailPreviewHtml: string | undefined;
       if (form.admin_email && form.admin_name && form.admin_password) {
         try {
           const adminRes = await platformApi.post<{ user_id: string; email_sent?: boolean }>("identity", `/v1/tenants/${created.tenant_id}/admin-user`, {
@@ -842,8 +842,7 @@ export default function SuperAdminPage() {
             full_name: form.admin_name.trim(),
             password: form.admin_password,
             brand_id: created.brand_id,
-            send_email: willEmailCredentials,
-            domain_suffix: form.domain_suffix.trim(),
+            send_email: willEmailLink,
           });
           adminCreated = true;
           emailSent = !!adminRes.email_sent;
@@ -853,33 +852,11 @@ export default function SuperAdminPage() {
           toast.error(errMsg);
         }
 
-        // Dispatch canonical onboarding email
-        if (willEmailCredentials && !emailSent) {
-          try {
-            const mailRes = await sendTenantOnboardingEmail({
-              tenantId: created.tenant_id,
-              tenantName: form.name.trim(),
-              domainSuffix: form.domain_suffix.trim(),
-              adminEmail: form.admin_email.trim(),
-              adminName: form.admin_name.trim(),
-              adminPassword: form.admin_password,
-              brandName: form.brand_name.trim(),
-              brandId: created.brand_id,
-            });
-            if (mailRes.success) {
-              emailSent = true;
-              emailPreviewHtml = mailRes.emailPreviewHtml;
-            }
-          } catch (mailErr) {
-            console.warn("Could not dispatch onboarding email:", mailErr);
-          }
-        }
       }
       return {
         ...created,
         adminCreated,
         emailSent,
-        emailPreviewHtml,
         tenantName: form.name.trim(),
         domainSuffix: form.domain_suffix.trim(),
         adminEmail: form.admin_email.trim(),
@@ -902,8 +879,6 @@ export default function SuperAdminPage() {
           adminName: res.adminName,
           adminPassword: res.adminPassword,
           emailSent: res.emailSent,
-          brandId: res.brand_id,
-          emailPreviewHtml: res.emailPreviewHtml,
         });
         setEmailSentSuccess(res.emailSent);
       }
@@ -919,50 +894,16 @@ export default function SuperAdminPage() {
     },
   });
 
-  const handleSendCredentialsEmail = async () => {
+  const sendPasswordLink = async () => {
     if (!credentials) return;
     setIsSendingEmail(true);
     try {
-      // 1. The identity service sends it. A 200 means it was delivered; it
-      //    answers 502 MAIL_DELIVERY_FAILED otherwise. Stop here on success,
-      //    or the admin receives the same credentials twice.
-      let backendError = "";
-      try {
-        await platformApi.post("identity", `/v1/tenants/${credentials.tenantId}/send-credentials`, {
-          email: credentials.adminEmail,
-          full_name: credentials.adminName,
-          password: credentials.adminPassword,
-          tenant_name: credentials.tenantName,
-          domain_suffix: credentials.domainSuffix,
-        });
-        setEmailSentSuccess(true);
-        setCredentials((prev) => (prev ? { ...prev, emailSent: true } : null));
-        toast.success(`Credentials emailed to ${credentials.adminEmail}`);
-        return;
-      } catch (e) {
-        backendError = errMessage(e, "identity service could not send it");
-      }
-
-      // 2. Fallback: send from this console's own mailer.
-      const mailRes = await sendTenantOnboardingEmail({
-        tenantId: credentials.tenantId,
-        tenantName: credentials.tenantName,
-        domainSuffix: credentials.domainSuffix,
-        adminEmail: credentials.adminEmail,
-        adminName: credentials.adminName,
-        adminPassword: credentials.adminPassword,
-        brandId: credentials.brandId,
-      });
-
-      if (mailRes.success) {
-        setEmailSentSuccess(true);
-        setCredentials((prev) => (prev ? { ...prev, emailSent: true, emailPreviewHtml: mailRes.emailPreviewHtml } : null));
-        toast.success(`Credentials emailed to ${credentials.adminEmail}`);
-      } else {
-        toast.error(`Credentials email NOT sent. Identity service: ${backendError}. Console mailer: ${mailRes.message}`);
-      }
+      await platformApi.post("identity", `/v1/tenants/${credentials.tenantId}/send-credentials`, { email: credentials.adminEmail });
+      setEmailSentSuccess(true);
+      setCredentials((prev) => (prev ? { ...prev, emailSent: true } : null));
+      toast.success(`A link to set a password was emailed to ${credentials.adminEmail}`);
     } catch (err) {
-      toast.error(errMessage(err, "Failed to send credentials email"));
+      toast.error(errMessage(err, "The email could not be sent"));
     } finally {
       setIsSendingEmail(false);
     }
@@ -2922,15 +2863,20 @@ export default function SuperAdminPage() {
                     <div className="sectitle">Users</div>
                     <div className="tablewrap">
                       <table>
-                        <thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Created</th></tr></thead>
+                        <thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Created</th><th></th></tr></thead>
                         <tbody>
-                          <TableState colSpan={4} loading={usersQ.isLoading} error={usersQ.error} empty={(usersQ.data ?? []).length === 0} emptyLabel="No users in this tenant." />
+                          <TableState colSpan={5} loading={usersQ.isLoading} error={usersQ.error} empty={(usersQ.data ?? []).length === 0} emptyLabel="No users in this tenant." />
                           {(usersQ.data ?? []).map((u) => (
                             <tr key={u.user_id}>
                               <td className="strong">{u.email}</td>
                               <td>{u.full_name}</td>
                               <td><StatusChip status={u.status} /></td>
                               <td className="mono" style={{ fontSize: 11 }}>{u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}</td>
+                              <td style={{ textAlign: "right" }}>
+                                {u.status === "Active" && (
+                                  <PasswordLinkButton email={u.email} className="btn btn-ghost btn-xs" send={() => platformApi.post("identity", `/v1/users/${u.user_id}/password-reset`, {}, { asTenant: focusTenant })} />
+                                )}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -3211,11 +3157,13 @@ export default function SuperAdminPage() {
                     <div className="crumb">Operate / <b>Charging &amp; Billing</b></div>
                     <div className="ptitle">Charging &amp; Billing Operations</div>
                     <div className="psub">
-                      Real-time rating, rating rules, tariff plans, and bill runs across all active tenant brands.
+                      Refunds, write-offs and bank reversals for one tenant. Choose the tenant first.
                     </div>
                   </div>
+                  <TenantPicker tenants={tenants} value={billingTenant} onChange={setBillingTenant} />
                 </div>
-                <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
+                {billingTenant ? <div className="sa-shared"><RefundsAndWriteOffs asTenant={billingTenant} /></div> : <div className="empty">Select a tenant to see its refunds and write-offs.</div>}
+                <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)", marginTop: 20 }}>
                   <div className="kpi"><div className="l">Total Rated Usage (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                   <div className="kpi"><div className="l">Billable Revenue (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                   <div className="kpi"><div className="l">Pending Bill Runs</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
@@ -3223,9 +3171,9 @@ export default function SuperAdminPage() {
                 </div>
                 <div className="panels">
                   <UnavailablePanel
-                    title="Tenant-Scoped Billing &amp; Bill Cycles"
+                    title="Bill cycles and correction notes"
                     service="billing"
-                    reason="Invoices, collections, and bill cycles are tenant-scoped from the JWT. To manage a specific tenant's invoices, select the tenant from Tenants &amp; Operators."
+                    reason="Bill cycles and credit or debit notes answer only for the signed-in tenant, so they are managed in the tenant's own console."
                   />
                 </div>
               </section>
@@ -3421,6 +3369,9 @@ export default function SuperAdminPage() {
                     Platform version, region and failover mode have no data source yet, so none is shown.
                   </p>
                 </div>
+                <div className="sa-shared" style={{ marginTop: 16 }}>
+                  <MfaSecurity client={platformApi} />
+                </div>
               </section>
             )}
           </main>
@@ -3594,24 +3545,24 @@ export default function SuperAdminPage() {
                   </button>
                 </div>
               }
-              helpText="At least 12 characters. The administrator must change it at first sign-in."
+              helpText="Only needed if the email below cannot be sent. At least 12 characters."
             />
 
             <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", background: "var(--card-subtle, #f8fafc)", padding: "10px 14px", borderRadius: 8, border: "1px solid var(--line, #e2e8f0)", marginTop: 2 }}>
               <input
                 type="checkbox"
-                checked={willEmailCredentials}
-                disabled={!canEmailCredentials}
+                checked={willEmailLink}
+                disabled={!canEmailLink}
                 onChange={(e) => setForm((f) => ({ ...f, send_email: e.target.checked }))}
                 style={{ marginTop: 2, accentColor: "#0284c7", width: 16, height: 16 }}
               />
               <div style={{ fontSize: 12 }}>
                 <div style={{ fontWeight: 600, color: "var(--ink, #0f172a)" }}>
-                  Email credentials to tenant administrator
+                  Email the administrator a link to set their own password
                 </div>
                 <div style={{ color: "var(--muted, #64748b)", fontSize: 11 }}>
-                  {canEmailCredentials
-                    ? "Sends a welcome email with the portal address, username and temporary password."
+                  {canEmailLink
+                    ? "The link works once, for 72 hours. No password is ever emailed."
                     : "Type the administrator's real email above to enable this. The suggested address is only a guess."}
                 </div>
               </div>
@@ -3624,34 +3575,24 @@ export default function SuperAdminPage() {
       {credentials && (
         <Modal
           title="Tenant Onboarded Successfully"
-          subtitle="Provisioning complete. Review and share the administrator access credentials."
+          subtitle="Share the sign-in address with the administrator."
           onClose={() => setCredentials(null)}
           maxWidth={580}
           footer={
             <div style={{ display: "flex", gap: 8, width: "100%", justifyContent: "flex-end", flexWrap: "wrap" }}>
-              {credentials.emailPreviewHtml && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setEmailPreviewModalOpen(true)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}
-                >
-                  👁️ Preview Email
-                </button>
-              )}
               <button
                 type="button"
                 className="btn btn-sec"
                 disabled={isSendingEmail}
-                onClick={handleSendCredentialsEmail}
+                onClick={sendPasswordLink}
                 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
               >
                 {isSendingEmail ? (
                   <>Sending email…</>
                 ) : emailSentSuccess ? (
-                  <>✓ Re-send Email</>
+                  <>Send the link again</>
                 ) : (
-                  <>✉️ Email Credentials</>
+                  <>Email a password link</>
                 )}
               </button>
               <button
@@ -3663,10 +3604,10 @@ export default function SuperAdminPage() {
                     `Login Portal: https://${credentials.domainSuffix}/login`,
                     `Tenant ID: ${credentials.tenantId}`,
                     `Administrator: ${credentials.adminName} (${credentials.adminEmail})`,
-                    `Temporary Password: ${credentials.adminPassword}`,
+                    ...(credentials.emailSent ? [] : [`Temporary Password: ${credentials.adminPassword}`]),
                   ].join("\n");
                   navigator.clipboard.writeText(details).then(
-                    () => toast.success("All credentials copied to clipboard"),
+                    () => toast.success("Details copied to clipboard"),
                     () => toast.error("Copy failed"),
                   );
                 }}
@@ -3694,17 +3635,16 @@ export default function SuperAdminPage() {
                 fontSize: 12,
               }}
             >
-              <span style={{ fontSize: 16 }}>{credentials.emailSent ? "✅" : "⚠️"}</span>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 600 }}>
                   {credentials.emailSent
-                    ? `Credentials emailed to ${credentials.adminEmail}`
-                    : "Credentials not yet emailed to the administrator"}
+                    ? `A link to set a password was emailed to ${credentials.adminEmail}`
+                    : "Nothing was emailed to the administrator"}
                 </div>
                 <div style={{ fontSize: 11, opacity: 0.9 }}>
                   {credentials.emailSent
-                    ? "The welcome package has been dispatched to the recipient inbox."
-                    : "You can send the credentials email above, or manually copy and share them."}
+                    ? "The administrator chooses their own password. The link works for 72 hours."
+                    : "Email a password link below, or hand over the temporary password yourself."}
                 </div>
               </div>
             </div>
@@ -3762,6 +3702,7 @@ export default function SuperAdminPage() {
                 </button>
               </div>
 
+              {!credentials.emailSent && (
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#fef3c7", padding: "8px 12px", borderRadius: 6, border: "1px solid #fde68a" }}>
                 <div>
                   <div style={{ fontSize: 10, color: "#92400e", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.5px" }}>Temporary Password</div>
@@ -3806,46 +3747,14 @@ export default function SuperAdminPage() {
                 </button>
                 </div>
               </div>
+              )}
             </div>
 
-            <p style={{ fontSize: 11, color: "var(--muted, #64748b)", margin: 0, lineHeight: 1.4 }}>
-              🔒 <strong>Security reminder:</strong> For security reasons, temporary passwords cannot be retrieved again after closing this window. The user will be required to change this password immediately upon their first sign-in.
-            </p>
-          </div>
-        </Modal>
-      )}
-
-      {/* Render Email HTML Preview Modal */}
-      {emailPreviewModalOpen && credentials?.emailPreviewHtml && (
-        <Modal
-          title="Onboarding Email Live Preview"
-          subtitle={`Rendered Canonical Email (ZNX-EM-TEN-001) dispatched to ${credentials.adminEmail}`}
-          onClose={() => setEmailPreviewModalOpen(false)}
-          maxWidth={680}
-          footer={
-            <div style={{ display: "flex", gap: 8, width: "100%", justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="btn btn-sec"
-                onClick={() => {
-                  navigator.clipboard.writeText(credentials.emailPreviewHtml || "");
-                  toast.success("Raw email HTML copied to clipboard");
-                }}
-              >
-                Copy HTML
-              </button>
-              <button className="btn btn-primary" onClick={() => setEmailPreviewModalOpen(false)}>
-                Close Preview
-              </button>
-            </div>
-          }
-        >
-          <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", background: "#ffffff" }}>
-            <iframe
-              srcDoc={credentials.emailPreviewHtml}
-              title="Email Preview"
-              style={{ width: "100%", height: "460px", border: "none" }}
-            />
+            {!credentials.emailSent && (
+              <p style={{ fontSize: 11, color: "var(--muted, #64748b)", margin: 0, lineHeight: 1.4 }}>
+                The temporary password cannot be shown again after this window is closed. The administrator can replace it at any time with &quot;Forgot password?&quot; on the sign-in page.
+              </p>
+            )}
           </div>
         </Modal>
       )}

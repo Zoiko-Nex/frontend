@@ -21,6 +21,7 @@
  * user's role, so the effect column says so rather than leaving it implied.
  */
 
+import { PasswordLinkButton } from "../components/admin/PasswordLinkButton";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -382,7 +383,14 @@ export default function AccessGroups() {
                     </td>
                     <td className="px-6 py-4 text-xs text-slate-600">{u.email || "—"}</td>
                     <td className="px-6 py-4"><StatusPill status={u.status} /></td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right space-x-2">
+                      {u.status === "Active" && u.email && (
+                        <PasswordLinkButton
+                          email={u.email}
+                          send={() => api.post("identity", `/v1/users/${id}/password-reset`, {})}
+                          className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded text-[10px] font-bold disabled:opacity-60 transition cursor-pointer"
+                        />
+                      )}
                       <button
                         onClick={() => { setDirectRules([]); setDirectFor(u); }}
                         className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded text-[10px] font-bold transition cursor-pointer"

@@ -27,9 +27,15 @@ function tone(status: string | undefined): string {
   switch (status) {
     case "ACTIVE":
     case "ACTIVATED":
+    case "PAID":
+    case "POSTED":
+    case "BILLED":
+    case "ISSUED":
     case "COMPLETED":
     case "VERIFIED":
     case "APPROVED":
+    case "CONFIRMED":
+    case "SENT":
       return "bg-emerald-50 text-emerald-600 outline-emerald-500/30";
     case "FAILED":
     case "CANCELLED":
@@ -42,6 +48,9 @@ function tone(status: string | undefined): string {
     case "REPLACED":
     case "EXPIRED":
     case "RETIRED":
+    case "WITHDRAWN":
+    case "WAIVED":
+    case "WRITTEN_OFF":
       return "bg-orange-50 text-orange-600 outline-orange-500/30";
     default:
       // Pending/in-flight states: anything the operator may still need to act on.

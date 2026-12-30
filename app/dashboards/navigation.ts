@@ -87,16 +87,16 @@ export const NAV_SECTIONS: NavSection[] = [
     blurb: "Define what you sell, onboard who buys it, then fulfil the order.",
     items: [
       {
-        label: "Commercial Catalog",
+        label: "Plans & Add-ons",
         tabKey: "CatalogManagement",
         iconPath: "/image/dashboard/services.svg",
-        summary: "The products and offer bundles you sell. Everything downstream prices against these.",
+        summary: "The plans and add-ons you sell, and what is missing before each can be sold.",
         steps: [
-          "Create a Product first -- it is the thing being sold.",
-          "Then build an Offer Bundle to package products with a price.",
-          "Published versions are immutable so existing bills stay reproducible; publish a new version instead of editing a live one.",
+          "Make a plan with its price and what it includes. It is saved as a draft.",
+          "Open the plan and finish each step: carrier codes, proof, test and approval.",
+          "Submit and activate it. What it includes cannot change after that; make a new plan instead.",
         ],
-        keywords: ["product", "offer", "bundle", "pricing", "plans", "tm forum", "catalogue"],
+        keywords: ["product", "offer", "bundle", "pricing", "plans", "add-on", "allowance", "carrier code", "catalog", "catalogue"],
       },
       {
         label: "Subscribers & Accounts",
@@ -109,6 +109,30 @@ export const NAV_SECTIONS: NavSection[] = [
           "If a customer is missing here, no other screen will find them.",
         ],
         keywords: ["customer", "accounts", "subscriber", "crm"],
+      },
+      {
+        label: "Support Tickets",
+        tabKey: "SupportTickets",
+        iconPath: "/image/dashboard/checkbox-list.svg",
+        summary: "Customers' questions and problems, who works on each, and by when.",
+        steps: [
+          "Take a ticket, write down what is said, and email or tell the customer the answer.",
+          "Mark words with bill, call or usage details as protected. They show only after the identity check.",
+          "Set your own queues and time targets. A late ticket moves to the top by itself.",
+        ],
+        keywords: ["ticket", "case", "complaint", "help", "care", "queue", "escalation", "sla"],
+      },
+      {
+        label: "Customer Messages",
+        tabKey: "CustomerMessages",
+        iconPath: "/image/dashboard/notifications-bell.svg",
+        summary: "Emails to your customers in each brand's own name and words.",
+        steps: [
+          "Set the sender and confirm its address with the code you receive. Nothing is sent before that.",
+          "Write each email, send yourself a test, then approve it.",
+          "Look up what was sent. Sent means the mail server took it, not that the customer read it.",
+        ],
+        keywords: ["email", "message", "wording", "template", "sender", "notice", "reply address"],
       },
       {
         label: "Lifecycle & KYC",
@@ -198,7 +222,43 @@ export const NAV_SECTIONS: NavSection[] = [
           "An invoice only clears once the payment is applied to it -- a payment with no allocation leaves the invoice open.",
           "Unpaid invoices past their terms flow into Dunning & Disputes.",
         ],
-        keywords: ["payment", "collections", "refund", "settlement", "receipts", "paid"],
+        keywords: ["payment", "collections", "settlement", "receipts", "paid"],
+      },
+      {
+        label: "Monthly Billing",
+        tabKey: "MonthlyBilling",
+        iconPath: "/image/dashboard/billing-document.svg",
+        summary: "The plan each line pays for, the bills made on the 1st, and discount offers.",
+        steps: [
+          "Set how the brand is billed under Monthly bills, and who its bills come from under Bill details.",
+          "Start a plan for each working line; the full price is billed from the next 1st.",
+          "Each month, read the prepared bills and approve them. They are then issued.",
+        ],
+        keywords: ["subscription", "plan", "monthly bill", "bill run", "recurring", "discount", "offer", "promotion"],
+      },
+      {
+        label: "Refunds & Write-offs",
+        tabKey: "RefundsWriteOffs",
+        iconPath: "/image/dashboard/credit-card.svg",
+        summary: "Give money back on a bill, write off what will not be paid, and settle payments a bank took back.",
+        steps: [
+          "Find the bill by its number to see what was paid and what is still owed.",
+          "Your refund terms decide how much a customer gets back; more needs a reason.",
+          "A write-off asks for a code from your authenticator app. It is not a refund.",
+        ],
+        keywords: ["refund", "write-off", "bad debt", "chargeback", "reversal", "money back"],
+      },
+      {
+        label: "Refund & Fee Policies",
+        tabKey: "MoneyPolicies",
+        iconPath: "/image/dashboard/settings-gear.svg",
+        summary: "Your own rules: refund terms, fees, who may write off a bill, and closed months.",
+        steps: [
+          "Write refund terms for each brand; they start on a later day.",
+          "Every fee is off until you publish it, with its sign-offs and legal reviews.",
+          "Choose who may write off a bill. Until you do, nobody can.",
+        ],
+        keywords: ["policy", "refund terms", "fees", "late fee", "activation fee", "write-off approval", "period close"],
       },
     ],
   },
@@ -206,6 +266,18 @@ export const NAV_SECTIONS: NavSection[] = [
     section: "COLLECT & SETTLE",
     blurb: "Chase what is unpaid and settle what you owe others.",
     items: [
+      {
+        label: "Missed Payments",
+        tabKey: "MissedPayments",
+        iconPath: "/image/dashboard/sidebar-notification.svg",
+        summary: "Bills not paid on time: warn the customer, suspend the line, then cancel it.",
+        steps: [
+          "Switch the schedule on for the brand and set its days.",
+          "Work the To do list. Start a step before you act at the carrier: it checks the bill again.",
+          "Finish the step with the carrier's reference. Billing then pauses, resumes or ends the plan.",
+        ],
+        keywords: ["missed payment", "unpaid", "overdue", "suspend", "restore", "late", "retry"],
+      },
       {
         label: "Dunning & Disputes",
         tabKey: "DunningDisputes",
@@ -342,6 +414,18 @@ export const NAV_SECTIONS: NavSection[] = [
           "Test the connection here before you point production traffic at it.",
         ],
         keywords: ["api", "webhook", "integration", "credentials", "keys", "connector", "gateway"],
+      },
+      {
+        label: "Incidents & On-call",
+        tabKey: "Incidents",
+        iconPath: "/image/dashboard/notifications-bell.svg",
+        summary: "What is broken, who is fixing it, and who is told when something breaks.",
+        steps: [
+          "Take an incident to say you are on it. That stops the alerts to others.",
+          "On the On call tab, add people, confirm their phone and email, and give them shifts.",
+          "Keep level 1 covered day and night. Gaps are shown in red.",
+        ],
+        keywords: ["incident", "on-call", "on call", "outage", "alert", "pager", "rota", "shift", "escalation"],
       },
       {
         label: "Documentation",

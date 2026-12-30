@@ -45,6 +45,8 @@ export class ApiException extends Error {
 export interface ApiOpts {
   idempotencyKey?: string;
   correlationId?: string;
+  /** Second-factor confirmation from POST /v1/me/step-up, for actions that need one. */
+  stepUpToken?: string;
   signal?: AbortSignal;
   /** Skip auth header (used for the login call itself). */
   noAuth?: boolean;
@@ -63,6 +65,7 @@ function buildHeaders(svc: ServiceDef, session: AdminSession | null, opts: ApiOp
   if (hasBody) h.set("content-type", "application/json");
   h.set("x-correlation-id", opts.correlationId || genUuid());
   if (opts.idempotencyKey) h.set("idempotency-key", opts.idempotencyKey);
+  if (opts.stepUpToken) h.set("x-step-up-token", opts.stepUpToken);
 
   if (!opts.noAuth && session) {
     h.set("authorization", `Bearer ${session.accessToken}`);

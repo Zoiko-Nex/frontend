@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSession, clearSession, patchSession } from "@/lib/admin/session";
@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
 import { PermissionPicker, type PolicyRule } from "../components/admin/PermissionPicker";
+import { PasswordLinkButton } from "../components/admin/PasswordLinkButton";
 import { buildInvite, generatePassword } from "../components/admin/invite";
 import IntegrationTab from "./IntegrationTab";
 import MfaSecurity from "./MfaSecurity";
@@ -18,6 +19,9 @@ import CustomerManagement from "./CustomerManagement";
 import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
+import Tickets from "./Tickets";
+import Incidents from "./Incidents";
+import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -32,7 +36,7 @@ import EvidenceLedger from "./EvidenceLedger";
 import SafeConnections from "./SafeConnections";
 import SimInventory from "./SimInventory";
 import ScreenGuide from "./ScreenGuide";
-import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
+import { NAV_BY_TAB, NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
 import { SERVICE_GROUPS } from "./service-areas";
 import ServiceCard, { type AreaHealth } from "./ServiceCard";
 import GettingStarted from "./GettingStarted";
@@ -86,13 +90,19 @@ const TAB_DOMAIN: Record<string, string> = {
   Trust: "evidence",
   Billing: "billing",
   Integration: "integration",
+  Incidents: "integration",
   Settings: "identity",
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
+  CustomerMessages: "customer",
+  SupportTickets: "customer",
   OrderManagement: "order",
   SimInventory: "order",
   BillingManagement: "billing",
   PaymentsManagement: "payments",
+  MonthlyBilling: "billing",
+  RefundsWriteOffs: "billing",
+  MoneyPolicies: "billing",
   FinanceLedger: "finance",
   TaxJurisdiction: "tax",
   // Two services on one screen; gated on usage, the one that owns the records.
@@ -100,6 +110,7 @@ const TAB_DOMAIN: Record<string, string> = {
   PartnerSettlement: "partner",
   RevenueAssurance: "revenueAssurance",
   FraudRisk: "fraud",
+  MissedPayments: "dunning",
   DunningDisputes: "dunning",
   RegulatoryExports: "reporting",
   AccessGroups: "identity",
@@ -640,7 +651,14 @@ function RolesPanel({ tenantUsers, usersLoading, usersError }: { tenantUsers: an
                         <span className="px-2 py-1 bg-indigo-50 rounded text-indigo-500 border border-indigo-200 text-[10px] font-bold font-mono uppercase inline-flex items-center gap-1">{user.status}</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right space-x-2">
+                      {user.status === "ACTIVE" && (
+                        <PasswordLinkButton
+                          email={user.email}
+                          send={() => api.post("identity", `/v1/users/${user.id}/password-reset`, {})}
+                          className="px-3 py-1.5 bg-white rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 disabled:opacity-60 transition cursor-pointer"
+                        />
+                      )}
                       <button
                         onClick={() => setAssigningUser(user)}
                         className="px-3 py-1.5 bg-slate-50 rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
@@ -940,6 +958,13 @@ const docGuides = [
   { title: "AI governance", category: "INTELLIGENCE", desc: "Control tiers & approvals" },
 ];
 
+const neverChanges = () => () => {};
+
+function tabInAddress(): string {
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  return tab && NAV_BY_TAB[tab] ? tab : "Dashboard";
+}
+
 export default function DashboardsPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -1007,7 +1032,10 @@ export default function DashboardsPage() {
   const [currentConsole, setCurrentConsole] = useState<"tenant-admin" | "super-admin" | "customer-portal">("tenant-admin");
 
   // Active Tab state
-  const [currentTab, setCurrentTab] = useState<string>("Dashboard");
+  // On-call messages link to ?tab=Incidents; it holds until a tab is chosen.
+  const linkedTab = useSyncExternalStore(neverChanges, tabInAddress, () => "Dashboard");
+  const [chosenTab, setCurrentTab] = useState("");
+  const currentTab = chosenTab || linkedTab;
 
   /**
    * Backs the Billing & Commercials tab. Three services, one tile row: the
@@ -2901,6 +2929,24 @@ export default function DashboardsPage() {
               <LockedPanel label="Customer & KYC Management" />
             ))}
 
+            {currentTab === "CustomerMessages" && (canAccess(TAB_DOMAIN.CustomerMessages) ? (
+              <CustomerMessages />
+            ) : (
+              <LockedPanel label="Customer Messages" />
+            ))}
+
+            {currentTab === "SupportTickets" && (canAccess(TAB_DOMAIN.SupportTickets) ? (
+              <Tickets />
+            ) : (
+              <LockedPanel label="Support Tickets" />
+            ))}
+
+            {currentTab === "Incidents" && (canAccess(TAB_DOMAIN.Incidents) ? (
+              <Incidents tenantName={tenantName} />
+            ) : (
+              <LockedPanel label="Incidents & On-call" />
+            ))}
+
             {/* Order Management Tab */}
             {currentTab === "OrderManagement" && (canAccess(TAB_DOMAIN.OrderManagement) ? (
               <OrderManagement />
@@ -2920,6 +2966,24 @@ export default function DashboardsPage() {
               <PaymentsManagement />
             ) : (
               <LockedPanel label="Payments & Collections" />
+            ))}
+
+            {currentTab === "MonthlyBilling" && (canAccess(TAB_DOMAIN.MonthlyBilling) ? (
+              <MonthlyBilling />
+            ) : (
+              <LockedPanel label="Monthly Billing" />
+            ))}
+
+            {currentTab === "RefundsWriteOffs" && (canAccess(TAB_DOMAIN.RefundsWriteOffs) ? (
+              <RefundsAndWriteOffs />
+            ) : (
+              <LockedPanel label="Refunds & Write-offs" />
+            ))}
+
+            {currentTab === "MoneyPolicies" && (canAccess(TAB_DOMAIN.MoneyPolicies) ? (
+              <MoneyPolicies />
+            ) : (
+              <LockedPanel label="Refund & Fee Policies" />
             ))}
 
             {/* Tax & Jurisdiction Tab */}
@@ -2965,6 +3029,12 @@ export default function DashboardsPage() {
             ))}
 
             {/* Dunning, Collections & Disputes Tab */}
+            {currentTab === "MissedPayments" && (canAccess(TAB_DOMAIN.MissedPayments) ? (
+              <MissedPayments />
+            ) : (
+              <LockedPanel label="Missed Payments" />
+            ))}
+
             {currentTab === "DunningDisputes" && (canAccess(TAB_DOMAIN.DunningDisputes) ? (
               <DunningDisputes />
             ) : (

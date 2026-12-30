@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
-import { ENVELOPE, errMessage, isNotFound, listOf, shortId } from "@/lib/admin/envelope";
+import { ENVELOPE, customerName, errMessage, isNotFound, listOf, shortId } from "@/lib/admin/envelope";
 import {
   ORDER_TRANSITIONS,
   PROVISIONING_TRANSITIONS,
@@ -69,6 +69,7 @@ interface OrderItem {
 interface Customer {
   id: string;
   party_id: string;
+  masked_name?: string;
   customer_type: string;
   segment?: string;
   lifecycle_status: string;
@@ -85,6 +86,8 @@ interface Account {
 }
 
 interface Product {
+  /** False until its carrier codes, test and approval are recorded; the order would be refused. */
+  sellable: boolean;
   id: string;
   product_name: string;
   product_type?: string;
@@ -194,7 +197,7 @@ export default function OrderManagement() {
     const c = customers.find((x) => x.id === id);
     if (!c) return shortId(id);
     const segment = c.segment ? ` · ${c.segment}` : "";
-    return `${shortId(id)} (${c.customer_type}${segment})`;
+    return `${customerName(c)} · ${c.customer_type}${segment}`;
   };
 
   // ── Order history for the selected order's customer ────────────────────────
@@ -1006,7 +1009,7 @@ function PlaceOrderModal({
     queryKey: ["catalog", "products-for-orders"],
     queryFn: async () => listOf<Product>(await api.get("catalogue", "/v1/products"), ENVELOPE.products),
   });
-  const activeProducts = (productsQ.data ?? []).filter((p) => p.status === "ACTIVE");
+  const activeProducts = (productsQ.data ?? []).filter((p) => p.status === "ACTIVE" && p.sellable);
 
   // Price is not on the product — it lives on price rules. Without one there is no
   // price to lock onto the order line, and inventing a fallback would charge the
@@ -1167,10 +1170,6 @@ function PlaceOrderModal({
                 ))}
               </select>
             )}
-            <p className="text-[10px] text-slate-400">
-              Customer names are not available: party data is PII-tokenised, so subscribers are
-              identified by id.
-            </p>
           </div>
 
           {/* Billing account */}

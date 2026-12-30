@@ -22,6 +22,7 @@
 
 import { decodeJwt } from "../session";
 import { ApiException } from "../client";
+import { requestPasswordLink } from "../password-reset";
 import { readProxyEnvelope } from "@/lib/proxy-envelope";
 import { SUPER_ADMIN_HOST, isSuperAdminHost } from "./host";
 import {
@@ -96,6 +97,11 @@ async function resolvePlatformTenantId(email?: string): Promise<string> {
     });
   }
   return payload.data.tenant_id as string;
+}
+
+/** Emails a platform account a link to choose a new password. */
+export async function requestPlatformPasswordLink(email: string): Promise<void> {
+  await requestPasswordLink(await resolvePlatformTenantId(email), email);
 }
 
 /**

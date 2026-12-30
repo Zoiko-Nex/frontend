@@ -10,7 +10,7 @@ interface Endpoint {
    * Whether this endpoint is callable on the platform today.
    *
    * Set from the routes the 19 services actually register, not by hand. Of the
-   * 81 listed here, 7 are live — the rest describe intended surface. Presenting
+   * 81 listed here, 6 are live — the rest describe intended surface. Presenting
    * all 81 as though they were contract meant an integrator could build against
    * a path that has never existed and only find out at the first request.
    */
@@ -144,7 +144,7 @@ const DOMAINS: Domain[] = [
     eps: [
       { method: "GET", path: "/v1/evidence/{id}", description: "Retrieve an evidence record", status: "available" },
       { method: "POST", path: "/v1/evidence/verify", description: "Verify hash-chain integrity", status: "planned" },
-      { method: "GET", path: "/v1/evidence/packs", description: "List evidence packs", status: "available" },
+      { method: "GET", path: "/v1/evidence/packs", description: "List evidence packs", status: "planned" },
       { method: "POST", path: "/v1/evidence/packs/export", description: "Request an evidence export (approval)", status: "planned" },
       { method: "GET", path: "/v1/settlement/reconciliation", description: "Cross-carrier reconciliation", status: "planned" }
     ]

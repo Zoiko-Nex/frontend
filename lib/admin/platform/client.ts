@@ -14,11 +14,13 @@
  *   2. **Cross-tenant reads.** A super admin looks *across* tenants, but every
  *      backend derives `tenant_id` from the caller's JWT — and a platform
  *      admin's JWT carries the synthetic platform tenant, which owns no
- *      customer data. Two services (and only two) let a caller holding
+ *      customer data. These services (and only these) let a caller holding
  *      `role_platform_admin` override the tenant with an `X-Tenant-ID` header:
  *
  *        identity-tenancy   RequireTenantMatchOrPlatformAdmin (middleware.go)
  *        order-management   resolveTenantAndBrand              (middleware.go)
+ *        integration        see lib/admin/integration.ts
+ *        billing-invoice    ActForTenant                       (middleware.go)
  *
  *      `asTenant` below sends that header. Passing it to any OTHER service is
  *      silently ignored — the header is simply not read, and the response is
@@ -43,8 +45,12 @@ import { readProxyEnvelope } from "@/lib/proxy-envelope";
  * platform admin. Verified against each service's middleware.go — do not add
  * to this list without checking the chain actually calls resolveTenantAndBrand
  * (or an equivalent), because the failure mode is silent.
+ *
+ * billing honours it only on the routes its server.go wraps in `acting`: reading
+ * invoices, plans, promotions and bill runs, and write-offs, refunds and fees.
+ * Notes and bill cycles still answer for the platform tenant.
  */
-export const CROSS_TENANT_SERVICES = new Set(["identity", "order", "integration"]);
+export const CROSS_TENANT_SERVICES = new Set(["identity", "order", "integration", "billing"]);
 
 export interface PlatformApiOpts {
   /**
@@ -56,6 +62,8 @@ export interface PlatformApiOpts {
   asBrand?: string;
   idempotencyKey?: string;
   correlationId?: string;
+  /** Second-factor confirmation from POST /v1/me/step-up, for actions that need one. */
+  stepUpToken?: string;
   signal?: AbortSignal;
 }
 
@@ -114,6 +122,7 @@ function buildHeaders(
   if (hasBody) h["content-type"] = "application/json";
   h["x-correlation-id"] = opts.correlationId || genUuid();
   if (opts.idempotencyKey) h["idempotency-key"] = opts.idempotencyKey;
+  if (opts.stepUpToken) h["x-step-up-token"] = opts.stepUpToken;
   if (!session) return h;
 
   h["authorization"] = `Bearer ${session.accessToken}`;
