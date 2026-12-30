@@ -37,6 +37,8 @@ import {
   inputMonoClass,
 } from "@/components/admin/primitives";
 import { SubTab, SummaryTile } from "./BillingManagement";
+import { CaseReport, PublicForms } from "./FraudReports";
+import { Choice } from "./Tickets";
 
 interface FraudCase {
   id: string;
@@ -46,6 +48,7 @@ interface FraudCase {
   status: string;
   risk_level: string;
   priority: string;
+  report_channel?: string;
   description?: string;
   assigned_to?: string;
   resolution_notes?: string;
@@ -75,14 +78,15 @@ interface FraudRule {
   updated_at: string;
 }
 
-const CASE_TYPES = ["SUBSCRIPTION_FRAUD", "PAYMENT_FRAUD", "SIM_SWAP", "ROAMING_ABUSE", "IRSF", "BYPASS", "IDENTITY_THEFT"];
+const CASE_TYPES = ["SUBSCRIPTION_FRAUD", "PAYMENT_FRAUD", "SIM_SWAP_FRAUD", "ACCOUNT_TAKEOVER", "IDENTITY_FRAUD", "ROAMING_FRAUD", "USAGE_ABUSE", "INTERNAL"];
+const REPORT_CHANNELS = { CUSTOMER_REPORT: "The customer told us", AGENT: "Our staff found it", CARRIER: "The carrier told us", OTHER: "Another way" };
 const RISK_LEVELS = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "CLEAR"];
-const RULE_TYPES = ["VELOCITY", "THRESHOLD", "PATTERN", "GEO", "DEVICE", "ML_SCORE"];
-const SIGNAL_SOURCES = ["NETWORK", "PAYMENT_GATEWAY", "KYC", "ML_SCORER", "MANUAL", "PARTNER"];
+const RULE_TYPES = ["VELOCITY", "THRESHOLD", "PATTERN", "GEOFENCE", "BLACKLIST"];
+const SIGNAL_SOURCES = ["MANUAL", "USAGE_ANOMALY", "VELOCITY_CHECK", "PAYMENT_PATTERN", "SIM_SWAP_ALERT", "RULE_ENGINE", "EXTERNAL_FEED", "AI_MODEL"];
 
 export default function FraudRisk() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"cases" | "signals" | "rules">("cases");
+  const [tab, setTab] = useState<"cases" | "signals" | "rules" | "form">("cases");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [riskFilter, setRiskFilter] = useState("");
@@ -155,6 +159,7 @@ export default function FraudRisk() {
     customer_id: "",
     subscriber_id: "",
     account_id: "",
+    report_channel: "CUSTOMER_REPORT",
   });
   const [ruleForm, setRuleForm] = useState({
     name: "",
@@ -181,6 +186,7 @@ export default function FraudRisk() {
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [recommendedAction, setRecommendedAction] = useState("");
+  const [confirmed, setConfirmed] = useState("");
   const [newScore, setNewScore] = useState(0);
 
   // ─── Mutations ──────────────────────────────────────────────────────────────
@@ -194,6 +200,7 @@ export default function FraudRisk() {
         customer_id: caseForm.customer_id,
         subscriber_id: caseForm.subscriber_id,
         account_id: caseForm.account_id,
+        report_channel: caseForm.report_channel,
       }, { idempotencyKey: api.uuid() }),
     onSuccess: () => { toast.success("Fraud case opened"); setCaseOpen(false); refresh(); },
     onError: fail("Could not open the fraud case"),
@@ -235,6 +242,7 @@ export default function FraudRisk() {
           return api.post("fraud", `${base}/resolve`, {
             resolution_notes: notes,
             recommended_action: recommendedAction,
+            fraud_confirmed: confirmed ? confirmed === "YES" : undefined,
             updated_by: "console",
           });
         case "FALSE_POSITIVE":
@@ -247,7 +255,7 @@ export default function FraudRisk() {
     },
     onSuccess: (_r, v) => {
       toast.success(`Case ${v.action.replace(/_/g, " ").toLowerCase()}`);
-      setCaseAction(null); setAssignedTo(""); setReason(""); setNotes(""); setRecommendedAction("");
+      setCaseAction(null); setAssignedTo(""); setReason(""); setNotes(""); setRecommendedAction(""); setConfirmed("");
       refresh();
     },
     onError: fail("The case transition was rejected"),
@@ -297,12 +305,12 @@ export default function FraudRisk() {
             Abuse detection and case management. AI scores and recommends; every case decision here is a human one.
           </p>
         </div>
-        <button
+        {tab !== "form" && <button
           onClick={() => (tab === "rules" ? setRuleOpen(true) : tab === "signals" ? setSignalOpen(true) : setCaseOpen(true))}
           className="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
         >
           {tab === "rules" ? "+ Fraud Rule" : tab === "signals" ? "+ Risk Signal" : "+ Fraud Case"}
-        </button>
+        </button>}
       </div>
 
       <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -321,6 +329,7 @@ export default function FraudRisk() {
           <SubTab active={tab === "cases"} onClick={() => setTab("cases")} label={`Cases (${cases.length})`} />
           <SubTab active={tab === "signals"} onClick={() => setTab("signals")} label="Risk Signals" />
           <SubTab active={tab === "rules"} onClick={() => setTab("rules")} label="Fraud Rules" />
+          <SubTab active={tab === "form"} onClick={() => setTab("form")} label="Public Form" />
         </div>
         {tab === "cases" && (
           <div className="flex gap-2">
@@ -335,6 +344,8 @@ export default function FraudRisk() {
           </div>
         )}
       </div>
+
+      {tab === "form" && <PublicForms />}
 
       {/* Cases */}
       {tab === "cases" && (
@@ -369,7 +380,10 @@ export default function FraudRisk() {
                       {c.description && <div className="text-[11px] text-slate-600 whitespace-normal max-w-[200px] mt-0.5">{c.description}</div>}
                       <DetailToggle open={expanded === c.id} onToggle={() => setExpanded(expanded === c.id ? null : c.id)} />
                       {expanded === c.id && (
-                        <RecordDetail service="fraud" path={`/v1/fraud-cases/${c.id}`} queryKey={["fraud", "case", c.id]} />
+                        <>
+                          {c.report_channel === "CUSTOMER_REPORT" && <CaseReport caseId={c.id} />}
+                          <RecordDetail service="fraud" path={`/v1/fraud-cases/${c.id}`} queryKey={["fraud", "case", c.id]} />
+                        </>
                       )}
                     </td>
                     <td className="px-6 py-4 text-xs font-semibold text-slate-700">
@@ -536,6 +550,9 @@ export default function FraudRisk() {
               <input type="number" min={0} max={100} className={inputMonoClass} value={caseForm.risk_score} onChange={(e) => setCaseForm({ ...caseForm, risk_score: Number(e.target.value) })} />
             </Field>
           </div>
+          <Field label="How we learned of it">
+            <Choice label="How we learned of it" value={caseForm.report_channel} options={REPORT_CHANNELS} onChange={(v) => setCaseForm({ ...caseForm, report_channel: v })} />
+          </Field>
           <Field label="Description">
             <input className={inputClass} value={caseForm.description} onChange={(e) => setCaseForm({ ...caseForm, description: e.target.value })} />
           </Field>
@@ -635,17 +652,17 @@ export default function FraudRisk() {
         <Modal
           title={`${caseAction.action.replace(/_/g, " ").toLowerCase()} case`}
           subtitle={caseAction.item.description ?? shortId(caseAction.item.id)}
-          onClose={() => { setCaseAction(null); setAssignedTo(""); setReason(""); setNotes(""); setRecommendedAction(""); }}
+          onClose={() => { setCaseAction(null); setAssignedTo(""); setReason(""); setNotes(""); setRecommendedAction(""); setConfirmed(""); }}
           footer={
             <ModalActions
-              onCancel={() => { setCaseAction(null); setAssignedTo(""); setReason(""); setNotes(""); setRecommendedAction(""); }}
+              onCancel={() => { setCaseAction(null); setAssignedTo(""); setReason(""); setNotes(""); setRecommendedAction(""); setConfirmed(""); }}
               onConfirm={() => caseTransition.mutate({ item: caseAction.item, action: caseAction.action })}
               confirmLabel="Confirm"
               pendingLabel="Working…"
               pending={caseTransition.isPending}
               disabled={
                 caseAction.action === "INVESTIGATE" ? !assignedTo.trim()
-                  : caseAction.action === "RESOLVE" ? !notes.trim()
+                  : caseAction.action === "RESOLVE" ? !notes.trim() || (caseAction.item.case_type === "SIM_SWAP_FRAUD" && !confirmed)
                   : !reason.trim()
               }
               destructive={caseAction.action === "ESCALATE" || caseAction.action === "FALSE_POSITIVE"}
@@ -657,6 +674,9 @@ export default function FraudRisk() {
           )}
           {caseAction.action === "RESOLVE" && (
             <>
+              <Field label="Was it fraud?" hint="Required for a SIM swap: it counts in the yearly FCC record.">
+                <Choice label="Was it fraud?" value={confirmed} options={{ YES: "Yes, it was fraud", NO: "No, it was not" }} empty="Choose" onChange={setConfirmed} />
+              </Field>
               <Field label="Resolution notes" hint="The human decision. Required.">
                 <input className={inputClass} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </Field>
