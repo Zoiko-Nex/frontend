@@ -12,6 +12,7 @@ import { ChangeName } from "./CustomerName";
 import { CustomerPage } from "./CustomerPage";
 import { useCustomerRecord } from "./IdentityCheck";
 import { CustomerSearch } from "./CustomerSearch";
+import { ConsentCard } from "./Consent";
 import { NewCustomer } from "./NewCustomer";
 import { HeldRequestsQueue, LineProtectionPanel } from "./LineProtection";
 
@@ -487,6 +488,7 @@ export default function CustomerManagement() {
               </div>
 
               <ContactDetails key={selectedCustomerId} customerId={selectedCustomerId} lifecycleStatus={selectedCustomer?.lifecycle_status} />
+              <ConsentCard key={`consent-${selectedCustomerId}`} customerId={selectedCustomerId} />
 
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 flex flex-col gap-2">
                 <span className="font-bold text-slate-700 text-xs">Name</span>
