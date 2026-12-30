@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSession, clearSession, patchSession } from "@/lib/admin/session";
@@ -20,6 +20,7 @@ import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
 import Tickets from "./Tickets";
+import Incidents from "./Incidents";
 import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
@@ -35,7 +36,7 @@ import EvidenceLedger from "./EvidenceLedger";
 import SafeConnections from "./SafeConnections";
 import SimInventory from "./SimInventory";
 import ScreenGuide from "./ScreenGuide";
-import { NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
+import { NAV_BY_TAB, NAV_SECTIONS, NAV_ENTRIES, SECTION_BY_TAB } from "./navigation";
 import { SERVICE_GROUPS } from "./service-areas";
 import ServiceCard, { type AreaHealth } from "./ServiceCard";
 import GettingStarted from "./GettingStarted";
@@ -89,6 +90,7 @@ const TAB_DOMAIN: Record<string, string> = {
   Trust: "evidence",
   Billing: "billing",
   Integration: "integration",
+  Incidents: "integration",
   Settings: "identity",
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
@@ -956,6 +958,13 @@ const docGuides = [
   { title: "AI governance", category: "INTELLIGENCE", desc: "Control tiers & approvals" },
 ];
 
+const neverChanges = () => () => {};
+
+function tabInAddress(): string {
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  return tab && NAV_BY_TAB[tab] ? tab : "Dashboard";
+}
+
 export default function DashboardsPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -1023,7 +1032,10 @@ export default function DashboardsPage() {
   const [currentConsole, setCurrentConsole] = useState<"tenant-admin" | "super-admin" | "customer-portal">("tenant-admin");
 
   // Active Tab state
-  const [currentTab, setCurrentTab] = useState<string>("Dashboard");
+  // On-call messages link to ?tab=Incidents; it holds until a tab is chosen.
+  const linkedTab = useSyncExternalStore(neverChanges, tabInAddress, () => "Dashboard");
+  const [chosenTab, setCurrentTab] = useState("");
+  const currentTab = chosenTab || linkedTab;
 
   /**
    * Backs the Billing & Commercials tab. Three services, one tile row: the
@@ -2927,6 +2939,12 @@ export default function DashboardsPage() {
               <Tickets />
             ) : (
               <LockedPanel label="Support Tickets" />
+            ))}
+
+            {currentTab === "Incidents" && (canAccess(TAB_DOMAIN.Incidents) ? (
+              <Incidents tenantName={tenantName} />
+            ) : (
+              <LockedPanel label="Incidents & On-call" />
             ))}
 
             {/* Order Management Tab */}

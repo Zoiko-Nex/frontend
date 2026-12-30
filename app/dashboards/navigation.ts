@@ -416,6 +416,18 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["api", "webhook", "integration", "credentials", "keys", "connector", "gateway"],
       },
       {
+        label: "Incidents & On-call",
+        tabKey: "Incidents",
+        iconPath: "/image/dashboard/notifications-bell.svg",
+        summary: "What is broken, who is fixing it, and who is told when something breaks.",
+        steps: [
+          "Take an incident to say you are on it. That stops the alerts to others.",
+          "On the On call tab, add people, confirm their phone and email, and give them shifts.",
+          "Keep level 1 covered day and night. Gaps are shown in red.",
+        ],
+        keywords: ["incident", "on-call", "on call", "outage", "alert", "pager", "rota", "shift", "escalation"],
+      },
+      {
         label: "Documentation",
         tabKey: "Documentation",
         iconPath: "/image/dashboard/document.svg",
