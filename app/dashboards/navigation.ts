@@ -57,6 +57,17 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["home", "control room", "start"],
       },
       {
+        label: "Approvals",
+        tabKey: "Approvals",
+        iconPath: "/image/dashboard/document.svg",
+        summary: "Everything that waits for your yes or no, in one list.",
+        steps: [
+          "The most urgent is on top, then what has waited longest.",
+          "Open one to read its details and decide on its own screen.",
+        ],
+        keywords: ["approve", "approval", "decision", "second person", "inbox", "waiting"],
+      },
+      {
         label: "Services",
         tabKey: "Services",
         iconPath: "/image/dashboard/services.svg",
@@ -351,6 +362,17 @@ export const NAV_SECTIONS: NavSection[] = [
     section: "COMPLIANCE & EVIDENCE",
     blurb: "Prove to a regulator or auditor what happened and when.",
     items: [
+      {
+        label: "Customer Alerts",
+        tabKey: "LineAlerts",
+        iconPath: "/image/dashboard/notifications-bell.svg",
+        summary: "Texts and emails that warn a customer when someone asks to move their number or change their SIM.",
+        steps: [
+          "See each alert and whether it was sent.",
+          "On the Wording tab, write the text message and the email used when the text fails.",
+        ],
+        keywords: ["alert", "sim swap", "sim change", "port out", "text", "sms", "fcc", "warning"],
+      },
       {
         label: "Safe Connections",
         tabKey: "SafeConnections",

@@ -47,8 +47,9 @@ import {
 import { SubTab, SummaryTile } from "./BillingManagement";
 import { JurisdictionSelect } from "./CodeFields";
 import { currentPeriod } from "@/lib/admin/dates";
+import FccReport from "./FccReport";
 
-interface RegulatoryExport {
+export interface RegulatoryExport {
   export_id: string;
   jurisdiction_code: string;
   export_type: string;
@@ -72,7 +73,7 @@ const EXPORT_TYPES = [
 
 export default function RegulatoryExports() {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<"all" | "open">("open");
+  const [tab, setTab] = useState<"all" | "open" | "fcc">("open");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [action, setAction] = useState<{ item: RegulatoryExport; action: string } | null>(null);
@@ -225,9 +226,11 @@ export default function RegulatoryExports() {
       <div className="flex gap-1 bg-slate-200/60 p-1 rounded-xl self-stretch md:w-fit">
         <SubTab active={tab === "open"} onClick={() => setTab("open")} label={`In Flight (${allExports.filter((e) => OPEN_STATES.has(e.status)).length})`} />
         <SubTab active={tab === "all"} onClick={() => setTab("all")} label={`All Exports (${allExports.length})`} />
+        <SubTab active={tab === "fcc"} onClick={() => setTab("fcc")} label="FCC SIM changes" />
       </div>
 
-      <div className="self-stretch bg-white rounded-2xl border border-slate-200 flex flex-col shadow-sm">
+      {tab === "fcc" && <FccReport exports={allExports} loading={exportsQ.isLoading} error={exportsQ.error} />}
+      {tab !== "fcc" && <div className="self-stretch bg-white rounded-2xl border border-slate-200 flex flex-col shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm text-slate-600 whitespace-nowrap">
             <thead className="bg-slate-50/50 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200">
@@ -282,7 +285,7 @@ export default function RegulatoryExports() {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       {/* ─── Request export ───────────────────────────────────────────────── */}
       {createOpen && (

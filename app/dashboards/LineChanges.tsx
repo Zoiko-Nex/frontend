@@ -68,6 +68,8 @@ export function LineRow({ line, actions, canChange, withCustomer, send, onRefres
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
   const [closing, setClosing] = useState(false);
+  const [usage, setUsage] = useState(false);
+  const inService = !!line.msisdn && (line.status === "ACTIVATED" || line.status === "SUSPENDED");
   const last = actions.find((a) => a.sim_id === line.sim_id);
   const open = last && last.status !== "DONE" && last.status !== "REFUSED" ? last : undefined;
   const kinds = canChange && line.msisdn && !open ? kindsFor(line.status) : [];
@@ -94,17 +96,65 @@ export function LineRow({ line, actions, canChange, withCustomer, send, onRefres
           {open?.status === "NEEDS_ATTENTION" && canChange && <button type="button" onClick={() => setClosing(true)} className={lightBtn}>It did not happen</button>}
         </div>
       )}
-      {kinds.length > 0 && (
+      {(kinds.length > 0 || inService) && (
         <div className="flex flex-wrap gap-2">
+          {inService && <button type="button" aria-expanded={usage} onClick={() => setUsage(!usage)} className={lightBtn}>{usage ? "Hide usage" : "Usage"}</button>}
           {kinds.map((k) => {
             const needs = !withCustomer && (k === "CHANGE_SIM" || k === "CHANGE_PLAN");
             return <button key={k} type="button" disabled={needs} title={needs ? "Check the customer's identity first" : undefined} onClick={() => setKind(k)} className={lightBtn}>{NAMES[k]}</button>;
           })}
         </div>
       )}
+      {usage && inService && <LineUsage simId={line.sim_id} />}
       {kind && <ChangeDialog line={line} kind={kind} send={send} onClose={() => setKind(null)} />}
       {closing && open && <CloseDialog action={open} send={send} onClose={() => setClosing(false)} />}
     </li>
+  );
+}
+
+interface Quantity { amount: string; unit: string }
+interface Usage {
+  read_at: string;
+  buckets: { category: string; scope: string; limit: Quantity; used: Quantity; remaining: Quantity; blocked: boolean; expires_at?: string }[] | null;
+}
+
+const SERVICES: Record<string, string> = { DATA: "Data", VOICE: "Calls", SMS: "Texts" };
+const PLACES: Record<string, string> = { HOME: "", HOME_AND_DOMESTIC_ROAMING: "", INTERNATIONAL_ROAMING: " abroad" };
+const UNITS: Record<string, string> = { MINUTE: "minutes", SECOND: "seconds", MESSAGE: "texts", UNMAPPED: "(unit not known)" };
+const amount = (q: Quantity) => `${q.amount} ${UNITS[q.unit] ?? q.unit}`;
+
+/** What the carrier counts on the line now. Asked for only when staff open it. */
+function LineUsage({ simId }: { simId: string }) {
+  const { customerId } = React.useContext(CustomerContext);
+  const q = useQuery({
+    queryKey: ["customers", "line-usage", customerId, simId],
+    queryFn: () => api.post<Usage>("customer", `/v1/customers/${customerId}/record/line-usage`, { sim_id: simId }),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const u = q.data;
+  return (
+    <div className="bg-slate-50 rounded-lg px-3 py-2 flex flex-col gap-2">
+      {q.isFetching && <p role="status" className="text-slate-500">Asking the carrier...</p>}
+      {q.isError && !q.isFetching && <p role="alert" className="text-rose-600">{errMessage(q.error, "The usage could not be read")}</p>}
+      {u && (
+        <>
+          {!u.buckets?.length && <p>The carrier counts nothing on this line.</p>}
+          <ul className="flex flex-col gap-1.5">
+            {u.buckets?.map((b, n) => (
+              <li key={n}>
+                <span className="font-semibold text-slate-800">{SERVICES[b.category] ?? b.category}{PLACES[b.scope] ?? " (kind not known)"}</span>: {amount(b.used)} used, {amount(b.remaining)} left of {amount(b.limit)}
+                {b.expires_at && <span className="text-slate-500">, until {day(b.expires_at)}</span>}
+                {b.blocked && <span className="text-rose-600 font-semibold">, blocked</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-slate-500">The carrier&apos;s count at {new Date(u.read_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. It can lag behind.</p>
+        </>
+      )}
+      <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()} className={`${lightBtn} self-start`}>Read again</button>
+    </div>
   );
 }
 

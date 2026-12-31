@@ -23,7 +23,9 @@ import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
 import Tickets from "./Tickets";
+import Approvals from "./Approvals";
 import Incidents from "./Incidents";
+import LineAlerts from "./LineAlerts";
 import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
@@ -95,6 +97,7 @@ const TAB_DOMAIN: Record<string, string> = {
   Billing: "billing",
   Integration: "integration",
   Incidents: "integration",
+  LineAlerts: "integration",
   Settings: "identity",
   BrandSetup: "identity",
   CatalogManagement: "catalogue",
@@ -2818,6 +2821,14 @@ export default function DashboardsPage() {
               <Incidents tenantName={tenantName} />
             ) : (
               <LockedPanel label="Incidents & On-call" />
+            ))}
+
+            {currentTab === "Approvals" && me && <Approvals person={`${me.tenant_id}:${me.user_id}`} sources={sources} onOpen={setCurrentTab} />}
+
+            {currentTab === "LineAlerts" && (canAccess(TAB_DOMAIN.LineAlerts) ? (
+              <LineAlerts me={me} />
+            ) : (
+              <LockedPanel label="Customer alerts" />
             ))}
 
             {/* Order Management Tab */}
