@@ -22,6 +22,8 @@ export interface ConsentView {
   terms: ConsentTerms | null;
   outstanding: string[];
   records: ConsentRecord[];
+  /** What the customer asked to be written to in; "" is the brand's own. */
+  language: string;
 }
 
 export const MARKETING: Record<string, string> = { MARKETING_EMAIL: "Offers by email", MARKETING_TEXT: "Offers by text", MARKETING_CALL: "Offers by phone call" };

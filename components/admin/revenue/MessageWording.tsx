@@ -13,10 +13,11 @@ import type { MessageKind, MessageSender, MessageText, MessageWording } from "@/
 import { Field, StatusPill, inputClass } from "@/components/admin/primitives";
 import { report, usePeople, useRevenue } from "./context";
 import { Notice, ReasonDialog, card, day, lightBtn, primaryBtn } from "./shared";
-import { languageName } from "./MessageSender";
+import { LANGUAGES, languageName } from "./MessageSender";
 
 const NAMES: Record<string, string> = {
   BILL_READY: "Bill ready",
+  CREDIT_NOTE: "Credit note",
   PAYMENT_WARNING: "Warning before a suspension",
   LINE_SUSPENDED: "Line suspended",
   LINE_RESTORED: "Line restored",
@@ -53,10 +54,25 @@ export default function Wording({ brand, sender }: { brand: string; sender: Mess
   if (kinds.isLoading) return <p className="text-xs text-slate-500">Loading…</p>;
   if (kinds.isError) return <Notice>The kinds of messages could not be read.</Notice>;
   if (!sender) return <p className="text-xs text-slate-700">Set up the sender first. Its language decides which wording is used.</p>;
-  return kinds.data!.map((k) => <KindCard key={`${k.kind} ${sender.locale}`} brand={brand} kind={k} sender={sender} />);
+  return <Kinds brand={brand} kinds={kinds.data!} sender={sender} />;
 }
 
-function KindCard({ brand, kind, sender }: { brand: string; kind: MessageKind; sender: MessageSender }) {
+/** The brand's language first; another one is used for customers who asked for it. */
+function Kinds({ brand, kinds, sender }: { brand: string; kinds: MessageKind[]; sender: MessageSender }) {
+  const [locale, setLocale] = useState(sender.locale);
+  return (
+    <>
+      <Field label="Language" hint={locale === sender.locale ? "The brand's own language, used for everybody who asked for no other." : `Used for customers who asked for it. Until a wording is approved, they get the one in ${languageName(sender.locale)}.`}>
+        <select aria-label="Language of the wording" value={locale} onChange={(e) => setLocale(e.target.value)} className={`${inputClass} max-w-xs`}>
+          {[...new Set([sender.locale, ...LANGUAGES])].map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+        </select>
+      </Field>
+      {kinds.map((k) => <KindCard key={`${k.kind} ${locale}`} brand={brand} kind={k} sender={sender} locale={locale} />)}
+    </>
+  );
+}
+
+function KindCard({ brand, kind, sender, locale }: { brand: string; kind: MessageKind; sender: MessageSender; locale: string }) {
   const { client, tenant } = useRevenue();
   const who = usePeople();
   const [editing, setEditing] = useState<MessageText | null>(null);
@@ -65,10 +81,10 @@ function KindCard({ brand, kind, sender }: { brand: string; kind: MessageKind; s
     queryKey: ["revenue", tenant, "wording", brand, kind.kind],
     queryFn: async () => listOf<MessageWording>(await client.get("customer", `/v1/message-templates?brand_id=${brand}&kind=${kind.kind}&limit=200`), "message_templates"),
   });
-  const mine = (q.data ?? []).filter((t) => t.locale === sender.locale);
+  const mine = (q.data ?? []).filter((t) => t.locale === locale);
   const now = mine.find((t) => t.status === "APPROVED");
   const drafts = mine.filter((t) => t.status === "DRAFT");
-  const before = (q.data ?? []).filter((t) => t !== now && !drafts.includes(t));
+  const before = mine.filter((t) => t !== now && !drafts.includes(t));
   const withdraw = useDecision(brand, kind.kind, () => setWithdrawing(false));
 
   return (
@@ -87,7 +103,7 @@ function KindCard({ brand, kind, sender }: { brand: string; kind: MessageKind; s
       {q.isLoading && <p className="text-slate-500">Loading…</p>}
       {q.isError && <Notice>The wording could not be read.</Notice>}
       {q.isSuccess && !now && (
-        <p>Nothing approved in {languageName(sender.locale)}, so this email is not sent.{kind.kind === "PAYMENT_WARNING" && " No line can be suspended unless staff warn the customer another way."}</p>
+        <p>Nothing approved in {languageName(locale)}, so {locale === sender.locale ? "this email is not sent." : `these customers get it in ${languageName(sender.locale)}.`}{locale === sender.locale && kind.kind === "PAYMENT_WARNING" && " No line can be suspended unless staff warn the customer another way."}</p>
       )}
       {now && (
         <>
@@ -95,21 +111,21 @@ function KindCard({ brand, kind, sender }: { brand: string; kind: MessageKind; s
           <p className="text-slate-500">Version {now.template_version}, approved by {who(now.decided_by)} on {day(now.decided_at)}{now.decision_note ? `: ${now.decision_note}` : "."}</p>
         </>
       )}
-      {editing && <Editor brand={brand} kind={kind} locale={sender.locale} start={editing} onDone={() => setEditing(null)} />}
+      {editing && <Editor brand={brand} kind={kind} locale={locale} start={editing} onDone={() => setEditing(null)} />}
       {drafts.map((t) => <Draft key={t.template_id} brand={brand} t={t} sender={sender} inForce={now?.template_version ?? 0} />)}
       {before.length > 0 && (
         <details>
           <summary className="cursor-pointer text-slate-500">Earlier versions ({before.length})</summary>
           {before.map((t) => (
             <div key={t.template_id} className="mt-3 flex flex-col gap-1">
-              <p>Version {t.template_version}{t.locale !== sender.locale && ` (${languageName(t.locale)})`}, {t.status === "DRAFT" ? "never approved" : `${t.status.toLowerCase()} on ${day(t.decided_at)}`}{t.decision_note && `: ${t.decision_note}`}</p>
+              <p>Version {t.template_version}, {t.status === "DRAFT" ? "never approved" : `${t.status.toLowerCase()} on ${day(t.decided_at)}`}{t.decision_note && `: ${t.decision_note}`}</p>
               <Paper text={t} />
             </div>
           ))}
         </details>
       )}
       {withdrawing && now && (
-        <ReasonDialog title={`Stop using this wording`} subtitle="This email is then not sent at all, until another wording is approved." confirmLabel="Stop using" destructive pending={withdraw.isPending} onClose={() => setWithdrawing(false)}
+        <ReasonDialog title={`Stop using this wording`} subtitle={locale === sender.locale ? "This email is then not sent at all, until another wording is approved." : `These customers then get it in ${languageName(sender.locale)}.`} confirmLabel="Stop using" destructive pending={withdraw.isPending} onClose={() => setWithdrawing(false)}
           onConfirm={(reason) => withdraw.mutate({ id: now.template_id, action: "withdraw", reason, text: "No longer used" })} />
       )}
     </section>
