@@ -68,6 +68,17 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["approve", "approval", "decision", "second person", "inbox", "waiting"],
       },
       {
+        label: "Brand Figures",
+        tabKey: "BrandOverview",
+        iconPath: "/image/dashboard/document.svg",
+        summary: "One brand in figures: lines, bills, payments and orders, month by month.",
+        steps: [
+          "Choose the brand and the months.",
+          "Download the months as a file for a spreadsheet.",
+        ],
+        keywords: ["dashboard", "report", "sales", "revenue", "tax", "csv", "export", "month"],
+      },
+      {
         label: "Services",
         tabKey: "Services",
         iconPath: "/image/dashboard/services.svg",

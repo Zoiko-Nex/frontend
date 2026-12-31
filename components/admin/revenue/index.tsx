@@ -11,6 +11,7 @@ import RefundPolicies from "./RefundPolicies";
 import Fees from "./Fees";
 import LinePlans from "./LinePlans";
 import BillDetails from "./BillDetails";
+import BrandFigures from "./BrandFigures";
 import BillRuns from "./BillRuns";
 import Offers from "./Offers";
 import MissedPaymentList from "./MissedPayments";
@@ -71,9 +72,9 @@ function Policies() {
 type BillingTab = "plans" | "runs" | "offers" | "details";
 
 /** Monthly billing: each line's plan, the bills made on the 1st, and discount offers. */
-export function MonthlyBilling() {
+export function MonthlyBilling({ asTenant }: { asTenant?: string }) {
   return (
-    <RevenueProvider>
+    <RevenueProvider key={asTenant ?? "own"} asTenant={asTenant}>
       <Monthly />
     </RevenueProvider>
   );
@@ -117,12 +118,48 @@ function Missed() {
   );
 }
 
+/** One brand in figures, with a file of each month. */
+export function BrandOverview({ asTenant }: { asTenant?: string }) {
+  return (
+    <RevenueProvider key={asTenant ?? "own"} asTenant={asTenant}>
+      <Overview />
+    </RevenueProvider>
+  );
+}
+
+function Overview() {
+  const { brand, name, picker, notice } = useBrand();
+  return (
+    <div className="self-stretch flex flex-col gap-5 w-full font-sans">
+      {picker}
+      {notice}
+      {brand && <BrandFigures key={brand} brand={brand} name={name} />}
+    </div>
+  );
+}
+
+type TenantTab = "money" | "bills" | "messages" | "figures";
+
+/** What a super admin sees and does for one tenant. */
+export function TenantBilling({ asTenant }: { asTenant: string }) {
+  const [tab, setTab] = useState<TenantTab>("money");
+  return (
+    <div className="self-stretch flex flex-col gap-5 w-full font-sans">
+      <Tabs<TenantTab> value={tab} onChange={setTab} tabs={[["money", "Refunds and write-offs"], ["bills", "Monthly billing"], ["messages", "Customer messages"], ["figures", "Figures"]]} />
+      {tab === "money" && <RefundsAndWriteOffs asTenant={asTenant} />}
+      {tab === "bills" && <MonthlyBilling asTenant={asTenant} />}
+      {tab === "messages" && <CustomerMessages asTenant={asTenant} />}
+      {tab === "figures" && <BrandOverview asTenant={asTenant} />}
+    </div>
+  );
+}
+
 type MessageTab = "sender" | "wording" | "sent";
 
 /** Emails to customers: who they come from, what they say, and what was sent. */
-export function CustomerMessages() {
+export function CustomerMessages({ asTenant }: { asTenant?: string }) {
   return (
-    <RevenueProvider>
+    <RevenueProvider key={asTenant ?? "own"} asTenant={asTenant}>
       <Messages />
     </RevenueProvider>
   );

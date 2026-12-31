@@ -26,7 +26,7 @@ import Tickets from "./Tickets";
 import Approvals from "./Approvals";
 import Incidents from "./Incidents";
 import LineAlerts from "./LineAlerts";
-import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
+import { BrandOverview, CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -98,6 +98,7 @@ const TAB_DOMAIN: Record<string, string> = {
   Integration: "integration",
   Incidents: "integration",
   LineAlerts: "integration",
+  BrandOverview: "billing",
   Settings: "identity",
   BrandSetup: "identity",
   CatalogManagement: "catalogue",
@@ -2824,6 +2825,12 @@ export default function DashboardsPage() {
             ))}
 
             {currentTab === "Approvals" && me && <Approvals person={`${me.tenant_id}:${me.user_id}`} sources={sources} onOpen={setCurrentTab} />}
+
+            {currentTab === "BrandOverview" && (canAccess(TAB_DOMAIN.BrandOverview) ? (
+              <BrandOverview />
+            ) : (
+              <LockedPanel label="Brand Figures" />
+            ))}
 
             {currentTab === "LineAlerts" && (canAccess(TAB_DOMAIN.LineAlerts) ? (
               <LineAlerts me={me} />
