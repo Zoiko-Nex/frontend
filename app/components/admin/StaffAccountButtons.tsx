@@ -100,7 +100,7 @@ export function StaffAccountButtons({ person, selfId, post, onChanged, className
             footer={<ModalActions onCancel={close} pending={change.isPending} disabled={code.trim().length < 6} destructive confirmLabel="Turn it off"
               onConfirm={() => change.mutate({ done: `The authenticator of ${person.email} is off`, work: turnOffFactor })} />}
           >
-            <p>{person.email} is signed out and can then sign in with only their password. Ask them to set up a new authenticator straight away.</p>
+            <p>{person.email} is signed out. If your company requires an authenticator, they set up a new one at their next sign-in. If not, they can sign in with only their password, so ask them to set one up straight away.</p>
             <Field label="Code from your own authenticator app">
               <input aria-label="Code from your own authenticator app" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className={inputClass} />
             </Field>

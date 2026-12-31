@@ -3,7 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { platformLogin, completePlatformMfa, requestPlatformPasswordLink } from "@/lib/admin/platform/auth";
+import { platformLogin, completePlatformMfa, finishPlatformLogin, requestPlatformPasswordLink } from "@/lib/admin/platform/auth";
+import { SignInAuthenticatorSetup } from "@/app/components/admin/AuthenticatorSetup";
 import { LINK_ON_ITS_WAY } from "@/lib/admin/password-reset";
 import { ApiException } from "@/lib/admin/client";
 import { SUPER_ADMIN_HOST, isSuperAdminHost, superAdminLoginUrl } from "@/lib/admin/platform/host";
@@ -32,6 +33,7 @@ function SuperAdminLoginContent() {
   // Second-factor challenge step
   const [challenge, setChallenge] = useState<{ token: string; tenantId: string } | null>(null);
   const [mfaCode, setMfaCode] = useState("");
+  const [setup, setSetup] = useState<{ token: string; tenantId: string } | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,6 +43,11 @@ function SuperAdminLoginContent() {
       const res = await platformLogin(email, password);
       if (res.status === "mfa") {
         setChallenge({ token: res.stepUpToken || "", tenantId: res.tenantId || "" });
+        setPassword("");
+        return;
+      }
+      if (res.status === "setup") {
+        setSetup({ token: res.stepUpToken || "", tenantId: res.tenantId || "" });
         setPassword("");
         return;
       }
@@ -192,20 +199,36 @@ function SuperAdminLoginContent() {
           {/* Form Header */}
           <div className="pb-6">
             <span className="text-[#0284C7] text-xs font-bold uppercase tracking-wider block mb-1">
-              {challenge ? "TWO-FACTOR AUTHENTICATION" : "GOVERNED ACCESS"}
+              {challenge || setup ? "TWO-FACTOR AUTHENTICATION" : "GOVERNED ACCESS"}
             </span>
             <h1 className="text-slate-900 text-2xl sm:text-[26px] font-bold">
-              {challenge ? "Enter Security Code" : "Sign in"}
+              {setup ? "One more step" : challenge ? "Enter Security Code" : "Sign in"}
             </h1>
             <p className="text-slate-500 text-sm font-normal mt-1">
-              {challenge
+              {setup
+                ? "This console requires a second factor."
+                : challenge
                 ? "Enter the code from your authenticator app or a backup recovery code."
                 : "Use your operator-issued admin credentials."}
             </p>
           </div>
 
           {/* MFA Challenge Screen */}
-          {challenge ? (
+          {setup ? (
+            <SignInAuthenticatorSetup
+              token={setup.token}
+              onSignedIn={(session) => {
+                try {
+                  finishPlatformLogin(session, setup.tenantId, email);
+                  router.push("/Super-admin");
+                } catch (err) {
+                  setSetup(null);
+                  setError(err instanceof ApiException ? err.message : "Sign-in failed.");
+                }
+              }}
+              onStartAgain={(reason) => { setSetup(null); setError(reason ?? null); }}
+            />
+          ) : challenge ? (
             <form onSubmit={handleVerify} className="flex flex-col gap-4">
               <div className="flex flex-col gap-1.5">
                 <label className="text-slate-800 text-xs font-bold">
