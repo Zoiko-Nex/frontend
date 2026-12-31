@@ -2936,7 +2936,7 @@ export default function DashboardsPage() {
 
             {/* SIM Inventory Tab */}
             {currentTab === "SimInventory" && (canAccess(TAB_DOMAIN.SimInventory) ? (
-              <SimInventory />
+              <SimInventory me={me} />
             ) : (
               <LockedPanel label="SIM Inventory" />
             ))}
