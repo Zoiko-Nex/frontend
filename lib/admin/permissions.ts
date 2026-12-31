@@ -78,3 +78,17 @@ export function hasExplicitPermission(me: Me | undefined | null, action: string)
     (rule) => rule.effect?.toLowerCase() === "allow" && rule.action_pattern.trim().toLowerCase() === want,
   );
 }
+
+/** To see customers' bills, payments, orders and usage without the customer. */
+export const RECORD_WORK = "customer:record:back-office";
+
+/** Whether the caller may do `action`, by an admin role, by name or by a wildcard. The server decides; this only hides what it would refuse. */
+export function mayDo(me: Me | undefined | null, action: string): boolean {
+  if (!me) return false;
+  if (hasFullAccess(me)) return true;
+  return me.permissions.some((rule) => {
+    if (rule.effect?.toLowerCase() !== "allow") return false;
+    const granted = rule.action_pattern.trim().toLowerCase();
+    return granted === "*" || granted === action || (granted.endsWith(":*") && action.startsWith(granted.slice(0, -1)));
+  });
+}

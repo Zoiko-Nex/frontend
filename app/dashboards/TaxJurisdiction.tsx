@@ -777,7 +777,7 @@ export default function TaxJurisdiction() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Aggregate type">
               <select
                 className={inputClass}
@@ -804,7 +804,7 @@ export default function TaxJurisdiction() {
               onChange={(e) => setDecisionForm({ ...decisionForm, customer_id: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field
               label="Jurisdiction code"
               hint={
@@ -831,7 +831,7 @@ export default function TaxJurisdiction() {
               </select>
             </Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Taxable (minor units)">
               <input
                 type="number"
@@ -884,7 +884,7 @@ export default function TaxJurisdiction() {
             />
           }
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Jurisdiction code">
               <JurisdictionInput
                 value={policyForm.jurisdiction_code}
@@ -900,7 +900,7 @@ export default function TaxJurisdiction() {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Provider">
               <input
                 className={inputMonoClass}
@@ -1049,7 +1049,7 @@ export default function TaxJurisdiction() {
               onChange={(e) => setExemptionForm({ ...exemptionForm, customer_id: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Jurisdiction code">
               <JurisdictionSelect
                 value={exemptionForm.jurisdiction_code}

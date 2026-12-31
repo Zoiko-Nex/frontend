@@ -1324,7 +1324,7 @@ function PlaceOrderModal({
           )}
 
           {/* Quantity + jurisdiction */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="flex flex-col gap-1.5">
               <label className="text-slate-700 font-semibold">Quantity</label>
               <input

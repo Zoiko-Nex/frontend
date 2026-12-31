@@ -399,7 +399,7 @@ export default function EvidenceLedger() {
           }
         >
           <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Aggregate Type">
                 <select
                   className={inputClass}
@@ -435,7 +435,7 @@ export default function EvidenceLedger() {
                 placeholder="Leave blank to generate random UUID"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Action">
                 <input
                   className={inputClass}

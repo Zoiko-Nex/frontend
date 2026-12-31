@@ -10,7 +10,10 @@ import { toast } from "sonner";
 import { api, ApiException } from "@/lib/admin/client";
 import { formatMoney } from "@/lib/admin/money";
 import { PermissionPicker, type PolicyRule } from "../components/admin/PermissionPicker";
-import { PasswordLinkButton } from "../components/admin/PasswordLinkButton";
+import { RecordsGate } from "../components/admin/RecordsGate";
+import { NotificationBell } from "../components/admin/NotificationBell";
+import { workSources } from "@/lib/admin/work-items";
+import { StaffAccountButtons } from "../components/admin/StaffAccountButtons";
 import { buildInvite, generatePassword } from "../components/admin/invite";
 import IntegrationTab from "./IntegrationTab";
 import MfaSecurity from "./MfaSecurity";
@@ -28,6 +31,7 @@ import UsageCharging from "./UsageCharging";
 import PartnerSettlement from "./PartnerSettlement";
 import RevenueAssurance from "./RevenueAssurance";
 import FraudRisk from "./FraudRisk";
+import BrandSetup from "./BrandSetup";
 import DunningDisputes from "./DunningDisputes";
 import RegulatoryExports from "./RegulatoryExports";
 import AccessGroups from "./AccessGroups";
@@ -92,6 +96,7 @@ const TAB_DOMAIN: Record<string, string> = {
   Integration: "integration",
   Incidents: "integration",
   Settings: "identity",
+  BrandSetup: "identity",
   CatalogManagement: "catalogue",
   CustomerManagement: "customer",
   CustomerMessages: "customer",
@@ -506,7 +511,7 @@ function AuditLogPanel() {
  * assigns people to them -- /admin/identity remains a separate demo tool,
  * not the source of truth for this flow anymore.
  */
-function RolesPanel({ tenantUsers, usersLoading, usersError }: { tenantUsers: any[]; usersLoading: boolean; usersError?: string | null }) {
+function RolesPanel({ tenantUsers, usersLoading, usersError, onUsersChanged }: { tenantUsers: any[]; usersLoading: boolean; usersError?: string | null; onUsersChanged: () => void }) {
   const qc = useQueryClient();
 
   const rolesQ = useQuery({
@@ -652,13 +657,13 @@ function RolesPanel({ tenantUsers, usersLoading, usersError }: { tenantUsers: an
                       )}
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
-                      {user.status === "ACTIVE" && (
-                        <PasswordLinkButton
-                          email={user.email}
-                          send={() => api.post("identity", `/v1/users/${user.id}/password-reset`, {})}
+                      <StaffAccountButtons
+                          person={user}
+                          selfId={getSession()?.userId}
+                          post={(path, body, opts) => api.post("identity", path, body, opts)}
+                          onChanged={onUsersChanged}
                           className="px-3 py-1.5 bg-white rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 disabled:opacity-60 transition cursor-pointer"
-                        />
-                      )}
+                      />
                       <button
                         onClick={() => setAssigningUser(user)}
                         className="px-3 py-1.5 bg-slate-50 rounded border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
@@ -996,6 +1001,9 @@ export default function DashboardsPage() {
     qc.invalidateQueries();
   };
 
+  // One list per brand queue, so it waits until the brands are known.
+  const sources = me && brandsQ.isFetched ? workSources(me, brands.map((b) => b.id)) : [];
+
   const activeBrand = brands.find((b) => b.id === activeBrandId);
   const activeBrandLabel = activeBrand
     ? activeBrand.name
@@ -1089,12 +1097,23 @@ export default function DashboardsPage() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const toggleSection = (section: string) =>
     setCollapsed((prev) => ({ ...prev, [section]: !prev[section] }));
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  /** Below lg the menu is a drawer, closed until asked for. */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [menuOpen]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [tenantInfoOpen, setTenantInfoOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
   const tenantRef = useRef<HTMLDivElement>(null);
@@ -1146,6 +1165,7 @@ export default function DashboardsPage() {
             name: u.full_name || u.email,
             email: u.email,
             status: (u.status || "invited").toUpperCase(),
+            hasSecondFactor: !!u.has_second_factor,
           };
         });
       setTenantUsers(fetchedUsers);
@@ -1216,81 +1236,6 @@ export default function DashboardsPage() {
     }
   };
 
-  interface DashboardNotification {
-    id: string | number;
-    type: "alert" | "success" | "warning" | "info";
-    title: string;
-    description?: string;
-    time: string;
-    read: boolean;
-    actionTab?: string;
-  }
-
-  const [notifications, setNotifications] = useState<DashboardNotification[]>([]);
-
-  // Load tenant-scoped notifications from localStorage 
-  useEffect(() => {
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    const storageKey = `zx_notifications_${tenantId}`;
-    const raw = typeof window !== "undefined" ? localStorage.getItem(storageKey) : null;
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          // Older builds stored two made-up alerts for every new user.
-          setNotifications(parsed.filter((n) => n?.id !== "notif-welcome" && n?.id !== "notif-setup"));
-          return;
-        }
-      } catch {}
-    }
-    setNotifications([]);
-  }, [sessionData.tenantId]);
-
-  const unreadCount = notifications.filter(n => !n.read).length;
-
-  const handleMarkAllRead = () => {
-    const updated = notifications.map(n => ({ ...n, read: true }));
-    setNotifications(updated);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify(updated));
-    }
-    toast.success("All notifications marked as read");
-  };
-
-  const handleToggleNotification = (id: string | number, actionTab?: string) => {
-    const updated = notifications.map(n => n.id === id ? { ...n, read: true } : n);
-    setNotifications(updated);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify(updated));
-    }
-    if (actionTab) {
-      setCurrentTab(actionTab);
-      setNotificationsOpen(false);
-    }
-  };
-
-  const handleDismissNotification = (id: string | number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const updated = notifications.filter(n => n.id !== id);
-    setNotifications(updated);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify(updated));
-    }
-    toast.info("Notification dismissed");
-  };
-
-  const handleClearAllNotifications = () => {
-    setNotifications([]);
-    const tenantId = sessionData.tenantId || getSession()?.tenantId || "default";
-    if (typeof window !== "undefined") {
-      localStorage.setItem(`zx_notifications_${tenantId}`, JSON.stringify([]));
-    }
-    toast.info("All notifications cleared");
-  };
-
   // Derived from the navigation registry rather than hand-listed. The previous
   // literal covered 10 of the console's screens: searching "orders", "fraud",
   // "tax" or "catalog" returned nothing at all, and four entries pointed at the
@@ -1329,7 +1274,6 @@ export default function DashboardsPage() {
     function handleOutsideClick(e: MouseEvent) {
       const t = e.target as Node;
       if (searchRef.current && !searchRef.current.contains(t)) setSearchFocused(false);
-      if (notifRef.current && !notifRef.current.contains(t)) setNotificationsOpen(false);
       if (helpRef.current && !helpRef.current.contains(t)) setHelpOpen(false);
       if (userRef.current && !userRef.current.contains(t)) setUserMenuOpen(false);
       if (tenantRef.current && !tenantRef.current.contains(t)) setTenantInfoOpen(false);
@@ -1350,7 +1294,6 @@ export default function DashboardsPage() {
       }
       if (e.key === "Escape") {
         setSearchFocused(false);
-        setNotificationsOpen(false);
         setHelpOpen(false);
         setUserMenuOpen(false);
         setTenantInfoOpen(false);
@@ -1733,31 +1676,43 @@ export default function DashboardsPage() {
     .filter((section) => section.items.length > 0);
 
   return (
-    <div className="w-full bg-[#f8fafc] min-h-screen flex flex-col justify-start items-start font-sans">
+    <div className="w-full bg-[#f8fafc] h-dvh flex flex-col justify-start items-start font-sans">
 
       {/* ═══ Top Header Navbar ═══ */}
-      <div className="w-full h-14 px-4 bg-sky-950 border-b-[0.80px] border-white/5 flex justify-between items-center shrink-0 z-50">
+      <div className="w-full min-h-14 px-4 py-2 lg:py-0 gap-2 bg-sky-950 border-b-[0.80px] border-white/5 flex flex-wrap lg:flex-nowrap justify-between items-center shrink-0 z-50">
 
         {/* Left Side: Logo & Context Pills */}
-        <div className="flex items-center gap-5">
+        <button
+          ref={menuButton}
+          type="button"
+          onClick={() => setMenuOpen(!menuOpen)}
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          aria-controls="console-menu"
+          className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
+        >
+          <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">{menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 6h16M4 12h16M4 18h16" />}</svg>
+        </button>
+        {/* Below lg the pills move to a second row, so nothing runs off the edge. */}
+        <div className="contents lg:flex lg:items-center lg:gap-5">
           {/* Logo */}
-          <Link href="/dashboards" className="w-60 flex justify-start items-center hover:opacity-90 transition-opacity">
+          <Link href="/dashboards" className="mr-auto lg:mr-0 lg:w-60 flex justify-start items-center hover:opacity-90 transition-opacity">
             <img src="/image/ZoikoNex_Logo_Official/PNG/ZoikoNex_Logo_PNG.png" alt="ZoikoNex Logo" className="h-8 object-contain" />
           </Link>
 
           {/* Context Pills */}
-          <div className="flex items-center gap-4">
+          <div className="order-last w-full lg:order-none lg:w-auto flex flex-wrap items-center gap-2 lg:gap-4">
             {/* Tenant Info Pill */}
             <div className="relative" ref={tenantRef}>
               <button
-                onClick={() => { setTenantInfoOpen(!tenantInfoOpen); setNotificationsOpen(false); setHelpOpen(false); setUserMenuOpen(false); }}
+                onClick={() => { setTenantInfoOpen(!tenantInfoOpen); setHelpOpen(false); setUserMenuOpen(false); }}
                 className={`h-10 px-3 py-1.5 rounded-[10px] outline outline-1 flex items-center gap-2 cursor-pointer transition-all duration-200 ${tenantInfoOpen
                   ? "bg-white/20 outline-white/40 ring-1 ring-sky-400/40"
                   : "bg-white/10 outline-white/20 hover:bg-white/20"
                   }`}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-blue-300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 whitespace-nowrap">
+                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 max-w-32 lg:max-w-none truncate">
                   {tenantName}
                 </div>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" className={`text-slate-400 transition-transform duration-200 ${tenantInfoOpen ? "rotate-180" : ""}`} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -1789,14 +1744,14 @@ export default function DashboardsPage() {
             {/* Brand Info Pill */}
             <div className="relative" ref={brandRef}>
               <button
-                onClick={() => { setBrandSelectorOpen(!brandSelectorOpen); setTenantInfoOpen(false); setNotificationsOpen(false); setHelpOpen(false); setUserMenuOpen(false); }}
+                onClick={() => { setBrandSelectorOpen(!brandSelectorOpen); setTenantInfoOpen(false); setHelpOpen(false); setUserMenuOpen(false); }}
                 className={`h-10 px-3 py-1.5 rounded-[10px] outline outline-1 flex items-center gap-2 cursor-pointer transition-all duration-200 ${brandSelectorOpen
                   ? "bg-white/20 outline-white/40 ring-1 ring-sky-400/40"
                   : "bg-white/10 outline-white/20 hover:bg-white/20"
                   }`}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" className="text-lime-300" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
-                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4">
+                <div className="text-white text-xs font-semibold font-['Plus_Jakarta_Sans'] leading-4 max-w-28 lg:max-w-none truncate">
                   {activeBrandLabel}
                 </div>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" className={`text-slate-400 transition-transform duration-200 ${brandSelectorOpen ? "rotate-180" : ""}`} strokeWidth="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -1804,7 +1759,7 @@ export default function DashboardsPage() {
 
               {/* Brand Selector Dropdown */}
               {brandSelectorOpen && (
-                <div className="absolute top-[calc(100%+8px)] left-0 w-64 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
+                <div className="absolute top-[calc(100%+8px)] right-0 lg:right-auto lg:left-0 w-64 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
                   <div className="p-4 border-b border-white/10">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-lime-400 mb-2">Switch Active Brand</div>
                     <div className="text-slate-400 text-[11px] leading-4">Select the brand context for operations, users and providers.</div>
@@ -1850,7 +1805,7 @@ export default function DashboardsPage() {
         </div>
 
         {/* Center: Search Bar */}
-        <div className="flex-1 min-w-0 max-w-lg mx-4 relative" ref={searchRef}>
+        <div className="hidden xl:block flex-1 min-w-0 max-w-lg mx-4 relative" ref={searchRef}>
           <div className={`w-full px-4 py-2 rounded-[10px] outline outline-1 flex items-center gap-2 transition-all duration-200 ${searchFocused
             ? "bg-white/20 outline-sky-400/50 ring-1 ring-sky-400/30"
             : "bg-white/10 outline-white/20 hover:bg-white/15"
@@ -1862,7 +1817,7 @@ export default function DashboardsPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => setSearchFocused(true)}
               placeholder="Search services, docs, settings…"
-              className="bg-transparent text-white text-xs font-normal font-['Plus_Jakarta_Sans'] flex-1 outline-none placeholder-slate-400"
+              className="bg-transparent text-white text-xs font-normal font-['Plus_Jakarta_Sans'] flex-1 min-w-0 outline-none placeholder-slate-400"
             />
             {searchQuery && (
               <button onClick={() => setSearchQuery("")} aria-label="Clear search" className="text-slate-400 hover:text-white transition cursor-pointer">
@@ -1918,7 +1873,7 @@ export default function DashboardsPage() {
           {/* Help Button */}
           <div className="relative" ref={helpRef}>
             <button
-              onClick={() => { setHelpOpen(!helpOpen); setNotificationsOpen(false); setUserMenuOpen(false); setTenantInfoOpen(false); }}
+              onClick={() => { setHelpOpen(!helpOpen); setUserMenuOpen(false); setTenantInfoOpen(false); }}
               className={`w-9 h-9 rounded-full outline outline-1 flex justify-center items-center transition-all duration-200 cursor-pointer ${helpOpen
                 ? "bg-white/25 outline-sky-400/50 text-sky-300"
                 : "bg-white/10 outline-white/20 text-indigo-50 hover:bg-white/20"
@@ -1952,104 +1907,19 @@ export default function DashboardsPage() {
             )}
           </div>
 
-          {/* Notifications Bell */}
-          <div className="relative" ref={notifRef}>
-            <button
-              onClick={() => { setNotificationsOpen(!notificationsOpen); setHelpOpen(false); setUserMenuOpen(false); setTenantInfoOpen(false); }}
-              className={`w-9 h-9 relative rounded-full outline outline-1 flex justify-center items-center transition-all duration-200 cursor-pointer ${notificationsOpen
-                ? "bg-white/25 outline-sky-400/50 text-sky-300"
-                : "bg-white/10 outline-white/20 text-indigo-50 hover:bg-white/20"
-                }`}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-              {unreadCount > 0 && (
-                <div className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 bg-red-500 rounded-full border-2 border-sky-950 flex items-center justify-center">
-                  <span className="text-white text-[9px] font-bold">{unreadCount}</span>
-                </div>
-              )}
-            </button>
-
-            {/* Notifications Dropdown */}
-            {notificationsOpen && (
-              <div className="absolute top-[calc(100%+8px)] right-0 w-84 bg-[#0c1f3f] border border-white/10 rounded-xl shadow-2xl overflow-hidden z-[100] animate-[fadeSlideIn_0.15s_ease-out]">
-                <div className="p-4 border-b border-white/10 flex items-center justify-between">
-                  <div>
-                    <div className="text-white text-sm font-bold">Notifications</div>
-                    <div className="text-slate-400 text-[11px] mt-0.5">
-                      {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {unreadCount > 0 && (
-                      <button
-                        onClick={handleMarkAllRead}
-                        className="text-[10px] text-sky-400 font-semibold hover:text-sky-300 transition cursor-pointer"
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                    {notifications.length > 0 && (
-                      <button
-                        onClick={handleClearAllNotifications}
-                        className="text-[10px] text-slate-400 font-semibold hover:text-slate-200 transition cursor-pointer"
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="max-h-72 overflow-y-auto">
-                  {notifications.length === 0 ? (
-                    <div className="py-8 px-4 text-center flex flex-col items-center justify-center gap-2">
-                      <div className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-slate-400">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-                      </div>
-                      <div className="text-white text-xs font-semibold">No notifications</div>
-                      <div className="text-slate-400 text-[11px] max-w-[200px] leading-relaxed">
-                        Nothing needs your attention.
-                      </div>
-                    </div>
-                  ) : (
-                    notifications.map(n => (
-                      <div
-                        key={n.id}
-                        onClick={() => handleToggleNotification(n.id, n.actionTab)}
-                        className={`group px-4 py-3 border-b border-white/5 hover:bg-white/[0.04] transition cursor-pointer flex items-start gap-3 ${!n.read ? "bg-sky-500/[0.05]" : ""}`}
-                      >
-                        <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.type === "alert" ? "bg-red-400" :
-                          n.type === "success" ? "bg-lime-400" :
-                            n.type === "warning" ? "bg-amber-400" : "bg-sky-400"
-                          }`} />
-                        <div className="min-w-0 flex-1">
-                          <div className={`text-xs font-medium leading-snug ${!n.read ? "text-white font-semibold" : "text-slate-300"}`}>
-                            {n.title}
-                          </div>
-                          {n.description && (
-                            <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{n.description}</div>
-                          )}
-                          <div className="text-[10px] text-slate-500 mt-1">{n.time}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0 mt-1">
-                          {!n.read && <div className="w-1.5 h-1.5 rounded-full bg-sky-400" />}
-                          <button
-                            onClick={(e) => handleDismissNotification(n.id, e)}
-                            title="Dismiss notification"
-                            className="opacity-0 group-hover:opacity-100 p-0.5 text-slate-500 hover:text-red-400 transition cursor-pointer"
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
+          {me && (
+            <NotificationBell
+              person={`${me.tenant_id}:${me.user_id}`}
+              client={api}
+              sources={sources}
+              onOpen={setCurrentTab}
+              className="w-9 h-9 relative rounded-full outline outline-1 flex justify-center items-center transition-all duration-200 cursor-pointer bg-white/10 outline-white/20 text-indigo-50 hover:bg-white/20"
+            />
+          )}
 
           {/* User Email + Logout (visible) */}
           {sessionData.email && (
-            <div className="flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-lg border border-white/10">
+            <div className="hidden lg:flex items-center gap-2 bg-white/10 px-3 py-1.5 rounded-lg border border-white/10">
               <div className="hidden xl:block text-xs text-white font-medium whitespace-nowrap">{sessionData.email}</div>
               <button
                 onClick={handleLogout}
@@ -2063,7 +1933,7 @@ export default function DashboardsPage() {
           {/* User Avatar with Menu */}
           <div className="relative" ref={userRef}>
             <button
-              onClick={() => { setUserMenuOpen(!userMenuOpen); setHelpOpen(false); setNotificationsOpen(false); setTenantInfoOpen(false); }}
+              onClick={() => { setUserMenuOpen(!userMenuOpen); setHelpOpen(false); setTenantInfoOpen(false); }}
               className={`w-9 h-9 rounded-full outline outline-1 flex justify-center items-center cursor-pointer transition-all duration-200 ${userMenuOpen
                 ? "ring-2 ring-sky-400/50 outline-white/40 bg-gradient-to-br from-sky-600 to-lime-500"
                 : "outline-white/20 bg-gradient-to-br from-sky-700 to-lime-600 hover:ring-2 hover:ring-white/20"
@@ -2103,9 +1973,10 @@ export default function DashboardsPage() {
         </div>
       </div>
 
-      <div className="flex-1 flex w-full overflow-hidden relative">
+      <div className="flex-1 min-h-0 flex w-full overflow-hidden relative">
+        {menuOpen && <div aria-hidden className="lg:hidden absolute inset-0 z-30 bg-slate-900/50" onClick={() => setMenuOpen(false)} />}
         {/* Left Sidebar Section — static, no scroll */}
-        <aside className="w-64 h-[calc(100vh-3.5rem)] sticky top-[3.5rem] bg-white border-r-[0.80px] border-slate-200 overflow-y-auto shrink-0 select-none flex flex-col" style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,0,0,0.08) transparent' }}>
+        <aside id="console-menu" className={`${menuOpen ? "flex" : "hidden"} absolute inset-y-0 left-0 z-40 shadow-xl lg:flex lg:static lg:shadow-none w-64 h-full bg-white border-r-[0.80px] border-slate-200 overflow-y-auto shrink-0 select-none flex-col`} style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(0,0,0,0.08) transparent' }}>
 
           {/* Filter box. With 26 screens, scanning the menu is slower than
               typing two letters, and it also gives the operator a way to find a
@@ -2167,7 +2038,7 @@ export default function DashboardsPage() {
                     return (
                     <button
                       key={item.tabKey}
-                      onClick={() => setCurrentTab(item.tabKey as any)}
+                      onClick={() => { setCurrentTab(item.tabKey as any); setMenuOpen(false); }}
                       // Every item now explains itself on hover. Locked items
                       // still say why they are locked, which is the more useful
                       // message when it applies.
@@ -2227,7 +2098,7 @@ export default function DashboardsPage() {
         </aside>
 
         {/* Main Panel Content Frame — scrollable */}
-        <main className="flex-1 px-7 pt-6 pb-14 flex flex-col justify-start items-start bg-slate-50 min-w-0 overflow-y-auto h-[calc(100vh-3.5rem)]">
+        <main className="flex-1 px-4 sm:px-7 pt-6 pb-14 flex flex-col justify-start items-start bg-slate-50 min-w-0 overflow-y-auto h-full">
 
           <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full">
 
@@ -2247,11 +2118,11 @@ export default function DashboardsPage() {
                     </div>
                     <div className="justify-center text-lime-600 text-[10px] font-normal font-['IBM_Plex_Mono'] uppercase leading-4 tracking-wide">OPERATOR WORKSPACE</div>
                   </div>
-                  <div className="w-96 max-w-96 pt-[5px] flex flex-col justify-start items-start">
+                  <div className="w-full max-w-96 pt-[5px] flex flex-col justify-start items-start">
                     <div className="justify-center text-slate-800 text-2xl font-bold font-['Plus_Jakarta_Sans'] leading-9">Welcome to {tenantName}</div>
                   </div>
-                  <div className="w-[614.88px] max-w-[614.88px] flex flex-col justify-start items-start">
-                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Pick an area below, or use the menu on the left.</div>
+                  <div className="w-full max-w-[614.88px] flex flex-col justify-start items-start">
+                    <div className="justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">Pick an area below, or use the menu.</div>
                   </div>
                   <div className="self-stretch pt-2.5 inline-flex justify-start items-start">
                     <button type="button" onClick={() => setCurrentTab("Services")} className="min-h-10 px-4 py-3 bg-[#1d64b8] hover:bg-[#154e93] transition rounded-[10px] outline outline-1 outline-offset-[-1px] outline-transparent flex justify-center items-center gap-2">
@@ -2339,7 +2210,7 @@ export default function DashboardsPage() {
             {currentTab === "Services" && (
               <div className="self-stretch inline-flex justify-start items-center">
                 <div className="w-full h-28 relative">
-                  <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
+                  <div className="w-full max-w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
                     <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
                       {currentConsole === "super-admin"
                         ? "Super Admin Console"
@@ -2349,7 +2220,7 @@ export default function DashboardsPage() {
                       }
                     </div>
                   </div>
-                  <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
+                  <div className="w-full max-w-[704px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
                     <div className="w-full justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
                       {currentConsole === "super-admin"
                         ? "Global operational command plane for governing tenants, platform integrity, and global infrastructure health."
@@ -2672,12 +2543,12 @@ export default function DashboardsPage() {
               <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
                 <div className="self-stretch inline-flex justify-start items-center">
                   <div className="w-full h-20 relative">
-                    <div className="w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
+                    <div className="w-full max-w-[704px] left-0 top-[20px] absolute inline-flex flex-col justify-start items-start">
                       <div className="justify-center text-slate-800 text-2xl font-extrabold font-['Plus_Jakarta_Sans'] leading-9">
                         Trust & procurement vault
                       </div>
                     </div>
-                    <div className="w-[704px] max-w-[717.36px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
+                    <div className="w-full max-w-[704px] pt-px left-0 top-[60px] absolute inline-flex flex-col justify-start items-start">
                       <div className="w-full justify-center text-slate-600 text-sm font-normal font-['Plus_Jakarta_Sans'] leading-5">
                         Procurement, security, and legal materials for this tenant.
                       </div>
@@ -2711,7 +2582,7 @@ export default function DashboardsPage() {
                   </div>
                 </div>
 
-                <div className="w-96 px-3 py-2.5 bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-300 flex flex-col justify-start items-start overflow-hidden">
+                <div className="w-full max-w-96 px-3 py-2.5 bg-white rounded-lg outline outline-1 outline-offset-[-1px] outline-slate-300 flex flex-col justify-start items-start overflow-hidden">
                   <div className="self-stretch flex flex-col justify-start items-start overflow-hidden">
                     <input type="text" placeholder="Search documentation…" className="w-full bg-transparent text-slate-700 text-sm font-normal font-['Plus_Jakarta_Sans'] outline-none placeholder-neutral-500" />
                   </div>
@@ -2737,6 +2608,7 @@ export default function DashboardsPage() {
 
             {/* Billing Tab */}
             {currentTab === "Billing" && (canAccess(TAB_DOMAIN.Billing) ? (
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}>
               <div className="self-stretch flex flex-col justify-start items-start gap-5 w-full font-sans transition-all duration-300">
                 <div className="self-stretch inline-flex justify-between items-center flex-wrap gap-3">
                   <div className="inline-flex flex-col justify-start items-start gap-1">
@@ -2841,6 +2713,7 @@ export default function DashboardsPage() {
                   </div>
                 </div>
               </div>
+              </RecordsGate>
             ) : (
               <LockedPanel label="Billing & Commercials" />
             ))}
@@ -2898,7 +2771,7 @@ export default function DashboardsPage() {
 
                 <BrandsPanel />
 
-                <RolesPanel tenantUsers={tenantUsers} usersLoading={usersLoading} usersError={usersError} />
+                <RolesPanel tenantUsers={tenantUsers} usersLoading={usersLoading} usersError={usersError} onUsersChanged={fetchUsers} />
 
                 {/* Audit Log — Connected to GET /v1/audit-trails */}
                 <AuditLogPanel />
@@ -2949,33 +2822,33 @@ export default function DashboardsPage() {
 
             {/* Order Management Tab */}
             {currentTab === "OrderManagement" && (canAccess(TAB_DOMAIN.OrderManagement) ? (
-              <OrderManagement />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><OrderManagement /></RecordsGate>
             ) : (
               <LockedPanel label="Order Management" />
             ))}
 
             {/* Billing & Invoice Tab — billing-invoice service */}
             {currentTab === "BillingManagement" && (canAccess(TAB_DOMAIN.BillingManagement) ? (
-              <BillingManagement />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><BillingManagement /></RecordsGate>
             ) : (
               <LockedPanel label="Billing & Invoice" />
             ))}
 
             {/* Payments Tab */}
             {currentTab === "PaymentsManagement" && (canAccess(TAB_DOMAIN.PaymentsManagement) ? (
-              <PaymentsManagement />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><PaymentsManagement /></RecordsGate>
             ) : (
               <LockedPanel label="Payments & Collections" />
             ))}
 
             {currentTab === "MonthlyBilling" && (canAccess(TAB_DOMAIN.MonthlyBilling) ? (
-              <MonthlyBilling />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><MonthlyBilling /></RecordsGate>
             ) : (
               <LockedPanel label="Monthly Billing" />
             ))}
 
             {currentTab === "RefundsWriteOffs" && (canAccess(TAB_DOMAIN.RefundsWriteOffs) ? (
-              <RefundsAndWriteOffs />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><RefundsAndWriteOffs /></RecordsGate>
             ) : (
               <LockedPanel label="Refunds & Write-offs" />
             ))}
@@ -3002,7 +2875,7 @@ export default function DashboardsPage() {
 
             {/* Usage & Charging Tab — usage-ingestion-mediation + rating-charging */}
             {currentTab === "UsageCharging" && (canAccess(TAB_DOMAIN.UsageCharging) ? (
-              <UsageCharging />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><UsageCharging /></RecordsGate>
             ) : (
               <LockedPanel label="Usage & Charging" />
             ))}
@@ -3028,15 +2901,21 @@ export default function DashboardsPage() {
               <LockedPanel label="Fraud & Risk" />
             ))}
 
+            {currentTab === "BrandSetup" && (canAccess(TAB_DOMAIN.BrandSetup) ? (
+              <BrandSetup onOpen={setCurrentTab} />
+            ) : (
+              <LockedPanel label="Brand Setup" />
+            ))}
+
             {/* Dunning, Collections & Disputes Tab */}
             {currentTab === "MissedPayments" && (canAccess(TAB_DOMAIN.MissedPayments) ? (
-              <MissedPayments />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><MissedPayments /></RecordsGate>
             ) : (
               <LockedPanel label="Missed Payments" />
             ))}
 
             {currentTab === "DunningDisputes" && (canAccess(TAB_DOMAIN.DunningDisputes) ? (
-              <DunningDisputes />
+              <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><DunningDisputes /></RecordsGate>
             ) : (
               <LockedPanel label="Dunning & Disputes" />
             ))}

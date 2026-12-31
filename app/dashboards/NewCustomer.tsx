@@ -6,13 +6,17 @@
  */
 
 import React, { useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
+import { consentBody, nothingSaid, proofMissing, type ConsentTerms } from "@/lib/admin/consent";
+import { Notice } from "@/components/admin/revenue/shared";
 import { Field, Modal, ModalActions, inputClass } from "@/components/admin/primitives";
 import { JurisdictionSelect } from "./CodeFields";
 import { AddressFields, NUMBER_HINT, addressReady, cleanNumber, noAddress, sendCode, type Postal } from "./ContactDetails";
+import { ConsentFields } from "./Consent";
+import { FoundList, findCustomers, type Found } from "./CustomerSearch";
 import { NameFields, nameFor, nameReady, noName } from "./CustomerName";
 
 const SERVICES: Record<string, string> = { POSTPAID_MOBILE: "Mobile, billed monthly", PREPAID_MOBILE: "Mobile, prepaid", IOT_CONNECTIVITY: "Devices (IoT)" };
@@ -28,6 +32,10 @@ export function NewCustomer({ onClose, onAdded }: { onClose: () => void; onAdded
   const [address, setAddress] = useState(noAddress);
   const [segment, setSegment] = useState("");
   const [tax, setTax] = useState("");
+  const [said, setSaid] = useState(nothingSaid);
+  // Read once per form: what is recorded is the version that was on the screen.
+  const terms = useQuery({ queryKey: ["customers", "consent-terms"], queryFn: () => api.get<ConsentTerms>("customer", "/v1/consent-terms"), staleTime: Infinity, gcTime: 0 });
+  const documents = Object.keys(terms.data?.documents ?? {});
   // The party saved by a try whose second step failed, so another try does not
   // store the same person twice. Any change to it makes a new one.
   const saved = useRef<{ from: string; id: string } | null>(null);
@@ -36,7 +44,8 @@ export function NewCustomer({ onClose, onAdded }: { onClose: () => void; onAdded
   const mobile = cleanNumber(number);
   const badEmail = !!email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const badNumber = !!mobile && !/^\+[1-9]\d{7,14}$/.test(mobile);
-  const ready = nameReady(person, name) && addressReady(address) && !!segment && !!jurisdiction && !badEmail && !badNumber;
+  const ready = nameReady(person, name) && addressReady(address) && !!segment && !!jurisdiction && !badEmail && !badNumber
+    && !terms.isLoading && documents.every((d) => said.said[d]) && !proofMissing(said);
 
   const add = useMutation({
     mutationFn: async () => {
@@ -64,19 +73,38 @@ export function NewCustomer({ onClose, onAdded }: { onClose: () => void; onAdded
         });
         if (method) await attempt("Code not emailed", () => sendCode(base, method));
       }
+      const consent = consentBody(said, terms.data);
+      if (consent) await attempt("Consent not recorded", () => api.post("customer", `${base}/consents`, consent));
       return { id, missing };
     },
     onSuccess: ({ id, missing }) => {
-      if (missing.length) toast.warning(`Customer added, but finish it under Contact details. ${missing.join(". ")}`, { duration: 20000 });
+      if (missing.length) toast.warning(`Customer added, but finish it on the customer's record. ${missing.join(". ")}`, { duration: 20000 });
       else toast.success(email.trim() ? "Customer added. A code was emailed: confirm it under Contact details." : "Customer added");
       onAdded(id);
     },
     onError: (e) => toast.error(errMessage(e, "The customer could not be added.")),
   });
 
+  // Is this customer already here? Asked again when what identifies them changes.
+  const who = JSON.stringify([email.trim(), mobile, email.trim() || mobile ? "" : nameFor(person, name)]);
+  const [checked, setChecked] = useState<{ who: string; found: Found[]; failed: boolean } | null>(null);
+  const known = checked?.who === who ? checked : null;
+  const check = useMutation({
+    mutationFn: async () => {
+      const by: [string, string][] = [];
+      if (email.trim()) by.push(["EMAIL", email.trim()]);
+      if (mobile) by.push(["PHONE", mobile]);
+      if (!by.length) by.push(["NAME", person ? `${name.first_name.trim()} ${name.last_name.trim()}` : name.legal_name.trim()]);
+      const all = (await Promise.all(by.map(([kind, value]) => findCustomers(kind, value)))).flatMap((r) => r.customers);
+      return all.filter((c, i) => all.findIndex((x) => x.id === c.id) === i);
+    },
+    onSuccess: (found) => { setChecked({ who, found, failed: false }); if (!found.length) add.mutate(); },
+    onError: () => setChecked({ who, found: [], failed: true }),
+  });
+
   return (
     <Modal title="New customer" subtitle="Only part of these details is shown after you save." onClose={onClose}
-      footer={<ModalActions onCancel={onClose} onConfirm={() => add.mutate()} confirmLabel="Add customer" pending={add.isPending} disabled={!ready} />}>
+      footer={<ModalActions onCancel={onClose} onConfirm={() => (known ? add.mutate() : check.mutate())} confirmLabel={known && (known.failed || known.found.length > 0) ? "Add anyway" : "Add customer"} pending={check.isPending || add.isPending} disabled={!ready} />}>
       <div role="radiogroup" aria-label="Kind of customer" className="flex gap-5">
         {([[true, "Person"], [false, "Company"]] as const).map(([v, label]) => (
           <label key={label} className="flex items-center gap-2 font-semibold cursor-pointer">
@@ -103,6 +131,18 @@ export function NewCustomer({ onClose, onAdded }: { onClose: () => void; onAdded
       <Field label="Tax location" hint="Filled in from the address. Change it only if tax is due somewhere else.">
         <JurisdictionSelect value={jurisdiction} onChange={setTax} placeholder="From the address" className={inputClass} />
       </Field>
+      <h3 className="text-slate-800 font-bold text-sm border-t border-slate-100 pt-4">What the customer agreed to</h3>
+      {terms.isLoading && <p className="text-slate-500">Loading the terms…</p>}
+      {terms.isError && <Notice>The brand&apos;s terms could not be read. You can add the customer now and record the agreement later, under Consent on their record.</Notice>}
+      {terms.data && !documents.length && <Notice>This brand has no approved terms in use, so no agreement can be recorded. Add them under Brand Setup, then record it under Consent on the customer&apos;s record.</Notice>}
+      <ConsentFields terms={terms.data} documents={documents} value={said} onChange={setSaid} />
+      {known?.failed && <Notice>It could not be checked whether this customer is already here. Search for them first, or add them anyway.</Notice>}
+      {!!known?.found.length && (
+        <>
+          <Notice>{known.found.length === 1 ? "A customer with these details is" : "Customers with these details are"} already here. Open the right one, or add a new one anyway.</Notice>
+          <FoundList customers={known.found} onOpen={onAdded} />
+        </>
+      )}
     </Modal>
   );
 }

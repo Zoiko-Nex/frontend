@@ -272,7 +272,7 @@ export function AddressFields({ value: a, onChange }: { value: Postal; onChange:
       {text("address_line_1", "Street and number", 200)}
       {text("address_line_2", "Apartment or unit (optional)", 200)}
       {text("city", "City", 100)}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {text("state", us ? "State (two letters)" : "State or region (optional)", us ? 2 : 100)}
         {text("postal_code", us ? "ZIP code" : "Postal code (optional)", 20)}
       </div>

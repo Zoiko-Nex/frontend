@@ -601,7 +601,7 @@ export default function RevenueAssurance() {
               {RUN_TYPES.map((t) => <option key={t}>{t}</option>)}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Period start">
               <input type="date" className={inputClass} value={runForm.period_start} onChange={(e) => setRunForm({ ...runForm, period_start: e.target.value })} />
             </Field>
@@ -631,7 +631,7 @@ export default function RevenueAssurance() {
               ))}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Leakage type">
               <select className={inputClass} value={caseForm.leakage_type} onChange={(e) => setCaseForm({ ...caseForm, leakage_type: e.target.value })}>
                 {LEAKAGE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -646,7 +646,7 @@ export default function RevenueAssurance() {
           <Field label="Description">
             <input className={inputClass} value={caseForm.description} onChange={(e) => setCaseForm({ ...caseForm, description: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Amount (minor)" hint="Leave zero if not yet quantified.">
               <input type="number" className={inputMonoClass} value={caseForm.leakage_amount_minor_units} onChange={(e) => setCaseForm({ ...caseForm, leakage_amount_minor_units: Number(e.target.value) })} />
             </Field>
@@ -658,7 +658,7 @@ export default function RevenueAssurance() {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Source type" hint="e.g. INVOICE, RATED_USAGE.">
               <input className={inputMonoClass} value={caseForm.source_aggregate_type} onChange={(e) => setCaseForm({ ...caseForm, source_aggregate_type: e.target.value.toUpperCase() })} />
             </Field>
@@ -683,7 +683,7 @@ export default function RevenueAssurance() {
           <Field label="Description">
             <input className={inputClass} value={ruleForm.description} onChange={(e) => setRuleForm({ ...ruleForm, description: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Rule type">
               <select className={inputClass} value={ruleForm.rule_type} onChange={(e) => setRuleForm({ ...ruleForm, rule_type: e.target.value })}>
                 {RULE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -732,7 +732,7 @@ export default function RevenueAssurance() {
           width="w-[640px]"
           onClose={() => setRunCasesFor(null)}
         >
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr><th className="px-3 py-2">TYPE</th><th className="px-3 py-2">SEVERITY</th><th className="px-3 py-2">AMOUNT</th><th className="px-3 py-2">STATUS</th></tr>
@@ -804,7 +804,7 @@ export default function RevenueAssurance() {
           footer={<ModalActions onCancel={() => setRunAction(null)} onConfirm={() => runTransition.mutate({ item: runAction.item, action: runAction.action })} confirmLabel="Confirm" pendingLabel="Working…" pending={runTransition.isPending} destructive={runAction.action === "FAIL"} />}
         >
           {runAction.action !== "FAIL" && (
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
               <Field label="Checked"><input type="number" className={inputMonoClass} value={runResult.records_checked} onChange={(e) => setRunResult({ ...runResult, records_checked: Number(e.target.value) })} /></Field>
               <Field label="Matched"><input type="number" className={inputMonoClass} value={runResult.records_matched} onChange={(e) => setRunResult({ ...runResult, records_matched: Number(e.target.value) })} /></Field>
               <Field label="Mismatch"><input type="number" className={inputMonoClass} value={runResult.records_mismatched} onChange={(e) => setRunResult({ ...runResult, records_mismatched: Number(e.target.value) })} /></Field>

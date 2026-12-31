@@ -682,7 +682,7 @@ export default function BillingManagement() {
               placeholder="INV-2026-08-0001"
             />
           </Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Currency">
               <CurrencySelect
                 value={invoiceForm.currency_code}
@@ -729,7 +729,7 @@ export default function BillingManagement() {
           }
         >
           {/* Existing lines, so the operator can see the invoice building up. */}
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr>
@@ -766,7 +766,7 @@ export default function BillingManagement() {
             </table>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Product ID">
               <input
                 className={inputMonoClass}
@@ -794,7 +794,7 @@ export default function BillingManagement() {
               placeholder="Unlimited 5G — August 2026"
             />
           </Field>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <Field label="Quantity">
               <input
                 type="number"
@@ -881,7 +881,7 @@ export default function BillingManagement() {
               placeholder="Double-charged for the August data add-on"
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label={`Amount (${noteFor.invoice.currency_code} minor)`}>
               <input
                 type="number"
@@ -913,7 +913,7 @@ export default function BillingManagement() {
           width="w-[680px]"
           onClose={() => setNotesFor(null)}
         >
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr>
@@ -1038,7 +1038,7 @@ export default function BillingManagement() {
               onChange={(e) => setCycleForm({ ...cycleForm, customer_id: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Cycle type">
               <select
                 className={inputClass}
@@ -1058,7 +1058,7 @@ export default function BillingManagement() {
               />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Start">
               <input
                 type="date"

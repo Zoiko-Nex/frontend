@@ -809,7 +809,7 @@ export default function UsageCharging() {
                   onChange={(e) => setReserveForm({ ...reserveForm, subscriber_id: e.target.value })}
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="Amount (minor)">
                   <input
                     type="number"
@@ -848,7 +848,7 @@ export default function UsageCharging() {
                   onChange={(e) => setDebitForm({ ...debitForm, reservation_id: e.target.value })}
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Field label="Amount (minor)">
                   <input
                     type="number"
@@ -1045,7 +1045,7 @@ export default function UsageCharging() {
           <Field label="Subscriber ID">
             <input className={inputMonoClass} value={ingestForm.subscriber_id} onChange={(e) => setIngestForm({ ...ingestForm, subscriber_id: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Usage type">
               <select className={inputClass} value={ingestForm.usage_type} onChange={(e) => setIngestForm({ ...ingestForm, usage_type: e.target.value })}>
                 {USAGE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -1088,7 +1088,7 @@ export default function UsageCharging() {
             The rate and tax are inputs, not lookups: Product Catalogue owns the price and Tax &amp; Jurisdiction owns
             the rate. This engine records what it is told and evidences it.
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Product ID">
               <input className={inputMonoClass} value={rateForm.product_id} onChange={(e) => setRateForm({ ...rateForm, product_id: e.target.value })} />
             </Field>
@@ -1096,7 +1096,7 @@ export default function UsageCharging() {
               <input className={inputMonoClass} value={rateForm.charge_code} onChange={(e) => setRateForm({ ...rateForm, charge_code: e.target.value })} />
             </Field>
           </div>
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <Field label="Rate / unit">
               <input type="number" className={inputMonoClass} value={rateForm.rate_per_unit} onChange={(e) => setRateForm({ ...rateForm, rate_per_unit: Number(e.target.value) })} />
             </Field>
@@ -1157,7 +1157,7 @@ export default function UsageCharging() {
           <Field label="Subscriber ID">
             <input className={inputMonoClass} value={accountForm.subscriber_id} onChange={(e) => setAccountForm({ ...accountForm, subscriber_id: e.target.value })} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Account ID">
               <input className={inputMonoClass} value={accountForm.account_id} onChange={(e) => setAccountForm({ ...accountForm, account_id: e.target.value })} />
             </Field>
@@ -1165,7 +1165,7 @@ export default function UsageCharging() {
               <input className={inputMonoClass} value={accountForm.customer_id} onChange={(e) => setAccountForm({ ...accountForm, customer_id: e.target.value })} />
             </Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Brand ID" hint="Optional.">
               <input className={inputMonoClass} value={accountForm.brand_id} onChange={(e) => setAccountForm({ ...accountForm, brand_id: e.target.value })} />
             </Field>

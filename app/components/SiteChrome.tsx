@@ -21,7 +21,10 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
   // Sign-in is the door to the console, not a marketing page.
   const isLogin = pathname === "/login";
 
-  if (isLogin || isAdmin || isPlatformAdmin || isDashboard || isSuperAdmin) {
+  // A brand's customers come here from the brand's own website.
+  const isBrandPage = pathname?.startsWith("/report-fraud/");
+
+  if (isBrandPage || isLogin || isAdmin || isPlatformAdmin || isDashboard || isSuperAdmin) {
     return <>{children}</>;
   }
 

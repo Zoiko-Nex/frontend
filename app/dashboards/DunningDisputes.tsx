@@ -491,11 +491,11 @@ export default function DunningDisputes() {
           footer={<ModalActions onCancel={() => setCaseOpen(false)} onConfirm={() => createCase.mutate()} confirmLabel="Open case" pendingLabel="Opening…" pending={createCase.isPending} disabled={!caseForm.invoice_id || !caseForm.customer_id || caseForm.overdue_amount_minor_units <= 0} />}
         >
           <Field label="Invoice ID"><input className={inputMonoClass} value={caseForm.invoice_id} onChange={(e) => setCaseForm({ ...caseForm, invoice_id: e.target.value })} /></Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Customer ID"><input className={inputMonoClass} value={caseForm.customer_id} onChange={(e) => setCaseForm({ ...caseForm, customer_id: e.target.value })} /></Field>
             <Field label="Account ID"><input className={inputMonoClass} value={caseForm.account_id} onChange={(e) => setCaseForm({ ...caseForm, account_id: e.target.value })} /></Field>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Overdue (minor)"><input type="number" className={inputMonoClass} value={caseForm.overdue_amount_minor_units} onChange={(e) => setCaseForm({ ...caseForm, overdue_amount_minor_units: Number(e.target.value) })} /></Field>
             <Field label="Currency"><CurrencySelect
                                       value={caseForm.currency_code}
@@ -519,7 +519,7 @@ export default function DunningDisputes() {
           onClose={() => setDisputeOpen(false)}
           footer={<ModalActions onCancel={() => setDisputeOpen(false)} onConfirm={() => createDispute.mutate()} confirmLabel="Raise dispute" pendingLabel="Raising…" pending={createDispute.isPending} disabled={!disputeForm.invoice_id || !disputeForm.customer_id || disputeForm.disputed_amount_minor_units <= 0} />}
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Invoice ID"><input className={inputMonoClass} value={disputeForm.invoice_id} onChange={(e) => setDisputeForm({ ...disputeForm, invoice_id: e.target.value })} /></Field>
             <Field label="Customer ID"><input className={inputMonoClass} value={disputeForm.customer_id} onChange={(e) => setDisputeForm({ ...disputeForm, customer_id: e.target.value })} /></Field>
           </div>
@@ -529,7 +529,7 @@ export default function DunningDisputes() {
               {cases.map((c) => <option key={c.id} value={c.id}>{shortId(c.id)} · {c.status} · {formatMoney(c.overdue_amount_minor_units, c.currency_code)}</option>)}
             </select>
           </Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label="Reason">
               <select className={inputClass} value={disputeForm.dispute_reason} onChange={(e) => setDisputeForm({ ...disputeForm, dispute_reason: e.target.value })}>
                 {DISPUTE_REASONS.map((r) => <option key={r}>{r}</option>)}
@@ -646,7 +646,7 @@ export default function DunningDisputes() {
             />
           }
         >
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="border border-slate-200 rounded-lg overflow-x-auto">
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                 <tr><th className="px-3 py-2">TYPE</th><th className="px-3 py-2">REFERENCE</th><th className="px-3 py-2">DESCRIPTION</th></tr>
@@ -670,7 +670,7 @@ export default function DunningDisputes() {
             </table>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Evidence type">
               <select className={inputClass} value={evidenceForm.evidence_type} onChange={(e) => setEvidenceForm({ ...evidenceForm, evidence_type: e.target.value })}>
                 {EVIDENCE_TYPES.map((t) => <option key={t}>{t}</option>)}

@@ -181,7 +181,7 @@ function NewTicket({ brand, customerId, onClose, onDone }: { brand?: string; cus
       <Field label="In a few words" hint="Everyone who sees tickets reads this. No bill, call or usage details.">
         <input aria-label="In a few words" maxLength={150} value={f.subject} onChange={(e) => set({ subject: e.target.value })} className={inputClass} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="About"><Choice label="About" value={f.category} options={CATEGORIES} empty="Choose" onChange={(category) => set({ category })} /></Field>
         <Field label="How they reached you"><Choice label="How they reached you" value={f.channel} options={CHANNELS} onChange={(channel) => set({ channel })} /></Field>
         <Field label="Priority"><Choice label="Priority" value={f.priority} options={PRIORITIES} onChange={(priority) => set({ priority })} /></Field>

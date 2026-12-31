@@ -33,7 +33,7 @@ export function NameFields({ person, value, onChange }: { person: boolean; value
   if (!person) return text("legal_name", "Company's legal name");
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {text("first_name", "First name")}
         {text("last_name", "Last name")}
       </div>
