@@ -30,6 +30,8 @@ export interface BrandSetupView {
   /** What the setup in force still lacks, as "company:SELLER". */
   missing: string[];
   rule: { second_person_required: boolean; reason?: string; updated_by?: string };
+  /** Whether new sales wait for the setup, and what is not ready today. */
+  selling: { setup_required: boolean; not_ready: string[] };
 }
 
 export const ROLES: Record<string, { label: string; hint: string }> = {

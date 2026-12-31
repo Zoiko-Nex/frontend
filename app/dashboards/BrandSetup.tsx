@@ -70,6 +70,7 @@ function OneBrand({ brand, name, onOpen }: { brand: string; name: string; onOpen
           </>
         ) : <Notice>Nothing is approved yet.</Notice>}
       </section>
+      <Selling brand={brand} name={name} v={v} />
       <Rule v={v} />
       {v.earlier.length > 0 && (
         <details className={card}>
@@ -247,6 +248,32 @@ function Rule({ v }: { v: BrandSetupView }) {
       <p>{v.rule.second_person_required ? "A second person must approve each change." : "One person may propose and approve a change."} This applies to all your brands.</p>
       <button className={`${lightBtn} w-fit`} onClick={() => setAsking(true)}>{next ? "Ask for a second person" : "Let one person approve"}</button>
       {asking && <ReasonDialog title={next ? "Ask for a second person" : "Let one person approve"} confirmLabel="Save" pending={save.isPending} onClose={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />}
+    </section>
+  );
+}
+
+function Selling({ brand, name, v }: { brand: string; name: string; v: BrandSetupView }) {
+  const { client, tenant } = useRevenue();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const { setup_required: waits, not_ready: notReady } = v.selling;
+  const title = waits ? "Sell without a complete setup" : "Stop selling until the setup is complete";
+  const save = useMutation({
+    mutationFn: (reason: string) => client.post("identity", `/v1/brands/${brand}/selling`, { setup_required: !waits, reason }),
+    onSuccess: () => { toast.success("Saved"); setAsking(false); return qc.invalidateQueries({ queryKey: ["brand-setup", tenant] }); },
+    onError: (e) => { setAsking(false); report("The choice could not be saved.")(e); },
+  });
+  const missing = notReady.map(missingName).join(", ");
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-slate-800 text-sm font-bold">New sales</h3>
+        <StatusPill status={waits && notReady.length > 0 ? "STOPPED" : "ACTIVE"} />
+      </div>
+      <p>{waits ? `${name} sells only while its companies, contacts and terms are complete.` : `${name} sells even when its companies, contacts and terms are not complete.`} This covers new lines, add-ons and upgrades. Lines customers already have keep working, and can still be changed or closed.</p>
+      {notReady.length > 0 && <Notice>{waits ? "New orders are refused now." : "If you stop selling, new orders are refused until this is ready."} Not ready: {missing}.</Notice>}
+      <button className={`${lightBtn} w-fit`} onClick={() => setAsking(true)}>{title}</button>
+      {asking && <ReasonDialog title={title} confirmLabel="Save" pending={save.isPending} onClose={() => setAsking(false)} onConfirm={(r) => save.mutate(r)} />}
     </section>
   );
 }
