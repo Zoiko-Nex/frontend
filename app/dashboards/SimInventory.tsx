@@ -13,6 +13,7 @@ import { ENVELOPE, errMessage, listOf } from "@/lib/admin/envelope";
 import { mayDo, RECORD_WORK, type Me } from "@/lib/admin/permissions";
 import ExistingLines from "./ExistingLines";
 import SimCustody from "./SimCustody";
+import SimShipments from "./SimShipments";
 import { Message, card, darkBtn, daysSince, field, lastFour, lightBtn, simType, useFileConnectors, type FileConnector } from "./simShared";
 
 const SIM_FOLDER = "sim_out";
@@ -107,14 +108,15 @@ const day = (at: string) => new Date(at).toLocaleDateString();
 
 export default function SimInventory({ me }: { me: Me | null | undefined }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<"stock" | "places" | "lines">("stock");
-  const views = [["stock", "SIM stock"], ["places", "Where SIMs are"], ...(mayDo(me, RECORD_WORK) ? [["lines", "Existing lines"]] : [])] as [typeof view, string][];
+  const [view, setView] = useState<"stock" | "send" | "places" | "lines">("stock");
+  const views = [["stock", "SIM stock"], ["send", "To send"], ["places", "Where SIMs are"], ...(mayDo(me, RECORD_WORK) ? [["lines", "Existing lines"]] : [])] as [typeof view, string][];
   return (
     <div className="flex flex-col gap-4 w-full">
       <div className="flex flex-wrap gap-1.5">
         {views.map(([v, label]) => <button key={v} aria-pressed={view === v} className={view === v ? darkBtn : lightBtn} onClick={() => setView(v)}>{label}</button>)}
       </div>
       {view === "lines" && <ExistingLines />}
+      {view === "send" && <SimShipments />}
       {view === "places" && <SimCustody me={me} />}
       {view === "stock" && (
         <>
