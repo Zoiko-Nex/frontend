@@ -235,6 +235,7 @@ function EndHold({ ids, onDone }: { ids: string[]; onDone: () => void }) {
       qc.invalidateQueries({ queryKey: ["subscriptions"] });
     },
   });
+  const gap = never || !until ? 0 : Math.round((Date.parse(first) - Date.parse(until)) / 86_400_000) - 1;
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex flex-col gap-2 text-[11px] text-slate-700">
       <span className="font-bold">Start real bills for {lines(ids.length)}</span>
@@ -256,7 +257,9 @@ function EndHold({ ids, onDone }: { ids: string[]; onDone: () => void }) {
         Who approved it, and why
         <input className={field} value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <button className={`${darkBtn} self-start`} disabled={end.isPending || !reason.trim() || (!never && !until)} onClick={() => end.mutate()}>
+      {gap > 0 && <b>{gap} {gap === 1 ? "day" : "days"} between the two will be billed by nobody.</b>}
+      {gap < 0 && <Message error>The old system billed past this first bill. Choose a later month.</Message>}
+      <button className={`${darkBtn} self-start`} disabled={end.isPending || !reason.trim() || (!never && !until) || gap < 0} onClick={() => end.mutate()}>
         {end.isPending ? "Saving..." : "End the hold"}
       </button>
     </div>
