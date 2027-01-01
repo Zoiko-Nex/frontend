@@ -12,6 +12,7 @@ import { api, ApiException } from "@/lib/admin/client";
 import { ENVELOPE, errMessage, listOf } from "@/lib/admin/envelope";
 import { CustomerSearch } from "./CustomerSearch";
 import { priceText, usePrices, type Plan } from "./catalog/shared";
+import InternalLines, { MarkInternal, firstBillDays, useInternalLines } from "./InternalLines";
 import { Message, card, darkBtn, daysSince, field, lastFour, lightBtn, simType, useFileConnectors } from "./simShared";
 
 interface Line {
@@ -166,6 +167,7 @@ export default function ExistingLines() {
         )}
       </div>
       {selected && <ReportDetail key={selected} id={selected} />}
+      <InternalLines />
     </>
   );
 }
@@ -272,6 +274,7 @@ function ReportDetail({ id }: { id: string }) {
         {d.decided_by && <Message>Decided by {d.decided_by}: {d.decision_note}</Message>}
         {d.undone_by && <Message>Taken back out by {d.undone_by}: {d.undo_note}</Message>}
       </div>
+      {d.status === "ADOPTED" && <MarkInternal simIds={d.lines.flatMap((l) => l.sim_id ?? [])} />}
       {d.status === "ADOPTED" && <StartBilling batch={d} />}
       <div className={card}>
         <span className="font-bold text-slate-800 text-sm">Lines</span>
@@ -394,14 +397,9 @@ function PlanChoice({ ids, busy, onPick }: { ids: string[]; busy: boolean; onPic
   );
 }
 
-/** The next twelve 1sts of a month. */
-function firstBillDays(): string[] {
-  const now = new Date();
-  return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1 + i, 1)).toISOString().slice(0, 10));
-}
-
 function StartBilling({ batch }: { batch: Detail }) {
   const plansQ = usePlans();
+  const internal = new Set((useInternalLines().data ?? []).map((l) => l.sim_id));
   const [on, setOn] = useState(firstBillDays()[0]);
   const lines = batch.lines.filter((l) => l.sim_id && l.account_id);
   const accounts = [...new Set(lines.map((l) => l.account_id!))];
@@ -409,11 +407,11 @@ function StartBilling({ batch }: { batch: Detail }) {
     queries: accounts.map((a) => ({
       queryKey: ["subscriptions", a],
       queryFn: async () => {
-        const out: string[] = [];
+        const out: { line_reference: string; billing_hold?: boolean }[] = [];
         for (let offset = 0; ; offset += 100) {
-          const got = listOf<{ line_reference: string }>(
+          const got = listOf<{ line_reference: string; billing_hold?: boolean }>(
             await api.get("billing", `/v1/subscriptions?account_id=${a}&limit=100&offset=${offset}`), ENVELOPE.simBatches);
-          out.push(...got.map((s) => s.line_reference));
+          out.push(...got);
           if (got.length < 100) return out;
         }
       },
@@ -422,13 +420,17 @@ function StartBilling({ batch }: { batch: Detail }) {
   const failed = running.find((r) => r.isError);
   if (failed) return <div className={card}><Message error>{errMessage(failed.error, "Could not read which lines are billed.")}</Message></div>;
   if (running.some((r) => r.isLoading)) return <Message>Loading billing...</Message>;
-  const billed = new Set(running.flatMap((r) => r.data ?? []));
+  const plans = running.flatMap((r) => r.data ?? []);
+  const billed = new Set(plans.map((s) => s.line_reference));
+  const held = new Set(plans.filter((s) => s.billing_hold).map((s) => s.line_reference));
+  const onHold = lines.filter((l) => held.has(l.sim_id!)).length;
   const left = lines.filter((l) => !billed.has(l.sim_id!));
   const products = [...new Set(left.map((l) => l.product_id!))];
   return (
     <div className={card}>
       <span className="font-bold text-slate-800 text-sm">Monthly billing</span>
-      <Message>{lines.length - left.length} of {lines.length} lines are billed by ZoikoNex. Start it only at the price and date that were agreed.</Message>
+      <Message>{lines.length - left.length - onHold} of {lines.length} lines are billed by ZoikoNex{onHold > 0 ? `, and ${onHold} are on hold` : ""}. Start it only at the price and date that were agreed.</Message>
+      {left.some((l) => internal.has(l.sim_id!)) && <Message>Internal lines stay on hold: for them this only prepares trial bills.</Message>}
       {left.length > 0 && (
         <label className="text-[11px] text-slate-700 flex flex-col gap-0.5">
           First bill, for that month. Nothing before it is charged.
@@ -462,9 +464,12 @@ function PlanBilling({ brandId, productId, name, on, lines }: { brandId: string;
         }
       }
     },
-    onSuccess: () => toast.success(`Billing starts on ${on}.`),
+    onSuccess: () => toast.success("Saved. Lines on hold get no bill."),
     onError: (e) => toast.error(errMessage(e, "Billing was not started for every line.")),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["subscriptions"] }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["subscriptions"] });
+      qc.invalidateQueries({ queryKey: ["trial-bills"] });
+    },
   });
   return (
     <div className="border border-slate-200 rounded-lg p-2 flex flex-col gap-1.5 text-[11px] text-slate-700">

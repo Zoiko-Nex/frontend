@@ -24,7 +24,7 @@ interface Billing {
   months: MoneyMonth[];
   now: { currency_code: string; outstanding_minor_units: number; overdue_minor_units: number; unpaid_bills: number; active_plans: number; active_plans_minor_units: number }[];
 }
-interface Ordering { months: { month: string; orders: number; new_lines: number }[]; lines_active: number; lines_suspended: number; sims_in_stock: number }
+interface Ordering { months: { month: string; orders: number; new_lines: number }[]; lines_active: number; lines_suspended: number; sims_in_stock: number; lines_internal?: number }
 
 const MAX_MONTHS = 24;
 /** The month `back` months ago, as YYYY-MM in UTC. */
@@ -90,7 +90,7 @@ export default function BrandFigures({ brand, name }: { brand: string; name: str
             ["Month", "Orders", "New lines"], lines!.months.map((m) => [m.month, String(m.orders), String(m.new_lines)]))}>Download orders</button>
         </div>
         {!valid && <p role="alert" className="text-rose-600">Choose 1 to {MAX_MONTHS} months, the first one first.</p>}
-        <p className="text-slate-500">Months are counted in UTC. This month is not over, so its figures still change. Cancelled bills are left out.</p>
+        <p className="text-slate-500">Months are counted in UTC. This month is not over, so its figures still change. Cancelled bills are left out.{lines?.lines_internal ? ` So are the group's own lines (${lines.lines_internal.toLocaleString()}) and their bills.` : ""}</p>
       </div>
 
       <DataTable
