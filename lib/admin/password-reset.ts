@@ -1,25 +1,7 @@
-import { ApiException } from "./client";
-import { readProxyEnvelope } from "@/lib/proxy-envelope";
+import { signInPost as post } from "./sign-in-api";
 
 /** identity-tenancy's rule for a password a person chooses. */
 export const MIN_PASSWORD = 12;
-
-/** The sign-in pages have no session, so these calls carry no token. */
-async function post<T>(path: string, body: unknown, tenantId?: string): Promise<T> {
-  let payload: { status: number; ok: boolean; data: unknown };
-  try {
-    const res = await fetch("/api/proxy", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ port: 8080, method: "POST", path, body, headers: tenantId ? { "x-tenant-id": tenantId } : {} }),
-    });
-    payload = await readProxyEnvelope(res);
-  } catch {
-    throw new ApiException(502, { code: "SERVICE_UNREACHABLE", message: "ZoikoNex could not be reached. Please try again.", retryable: true });
-  }
-  if (!payload.ok) throw new ApiException(payload.status, (payload.data ?? {}) as { code?: string; message?: string });
-  return payload.data as T;
-}
 
 /** Asks for a link. The answer never says whether the account exists. */
 export const requestPasswordLink = (tenantId: string, email: string) =>

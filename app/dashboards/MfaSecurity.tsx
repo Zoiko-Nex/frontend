@@ -15,11 +15,12 @@
  *   GET(PUT) /v1/tenant-security/mfa     tenant-wide requirement
  */
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import QRCode from "qrcode";
+import React, { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api as tenantApi } from "@/lib/admin/client";
 import { errMessage } from "@/lib/admin/envelope";
+import type { Enrolment } from "@/lib/admin/sign-in-api";
+import { AuthenticatorForm, RecoveryCodes } from "@/app/components/admin/AuthenticatorSetup";
 
 type MfaStatus = {
   enabled: boolean;
@@ -29,87 +30,11 @@ type MfaStatus = {
   required_by_tenant: boolean;
 };
 
-type Enrolment = {
-  secret: string;
-  provisioning_uri: string;
-  issuer: string;
-  account: string;
-};
-
 type TenantPolicy = {
   require_mfa: boolean;
   users_total: number;
   users_enrolled: number;
 };
-
-/** Renders the otpauth:// URI as a scannable QR code on a canvas. */
-function QrCanvas({ value }: { value: string }) {
-  const ref = useRef<HTMLCanvasElement | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    QRCode.toCanvas(ref.current, value, { width: 188, margin: 1 }).catch(() => setFailed(true));
-  }, [value]);
-
-  if (failed) {
-    return (
-      <p className="text-slate-500 text-xs leading-5">
-        The QR code could not be drawn. Use the setup key below to add the account by hand.
-      </p>
-    );
-  }
-  return <canvas ref={ref} className="rounded-lg border border-slate-200" />;
-}
-
-/**
- * Recovery codes are shown once, at the moment they are generated — the server
- * keeps only hashes, so this panel is the single opportunity to save them.
- */
-function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
-  const copy = () => {
-    navigator.clipboard.writeText(codes.join("\n")).then(
-      () => toast.success("Recovery codes copied"),
-      () => toast.error("Could not copy to the clipboard"),
-    );
-  };
-
-  const download = () => {
-    const blob = new Blob([`ZoikoNex recovery codes\n\n${codes.join("\n")}\n`], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "zoikonex-recovery-codes.txt";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-      <p className="text-amber-900 text-xs font-bold leading-5">Save your recovery codes now</p>
-      <p className="text-amber-800 text-xs leading-5 mt-1">
-        Each code signs you in once if you lose your phone. They are not stored in a form anyone can read
-        back to you, so this is the only time they will be shown.
-      </p>
-      <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs text-slate-800">
-        {codes.map((c) => (
-          <span key={c}>{c}</span>
-        ))}
-      </div>
-      <div className="mt-3 flex gap-2">
-        <button onClick={copy} className="px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-900">
-          Copy
-        </button>
-        <button onClick={download} className="px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-semibold text-amber-900">
-          Download
-        </button>
-        <button onClick={onDone} className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold">
-          I have saved them
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export default function MfaSecurity({
   canManageTenantPolicy = false,
@@ -272,50 +197,15 @@ export default function MfaSecurity({
         )}
 
         {enrolment && (
-          <div className="flex flex-col gap-3">
-            <p className="text-slate-500 text-xs leading-5">
-              Scan this with your authenticator app, then enter the 6-digit code it shows to finish.
-            </p>
-            <div className="flex flex-wrap gap-5 items-start">
-              <QrCanvas value={enrolment.provisioning_uri} />
-              <div className="flex-1 min-w-[200px]">
-                <p className="text-slate-600 text-xs font-semibold">Can't scan it?</p>
-                <p className="text-slate-500 text-xs leading-5 mt-1">
-                  Add the account by hand with this setup key:
-                </p>
-                <code className="mt-2 block break-all bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px] text-slate-800">
-                  {enrolment.secret}
-                </code>
-                <p className="text-slate-400 text-[11px] mt-1">
-                  {enrolment.issuer} · {enrolment.account}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex gap-2 items-center">
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                className="h-10 px-3 w-36 border border-slate-200 rounded-xl font-mono tracking-[0.2em] text-sm focus:outline-none focus:border-[#1664B1]"
-              />
-              <button
-                onClick={activate}
-                disabled={busy || code.trim().length < 6}
-                className="px-4 py-2 bg-[#1664B1] text-white rounded-xl text-xs font-semibold disabled:bg-slate-400"
-              >
-                {busy ? "Verifying…" : "Verify and turn on"}
-              </button>
-              <button
-                onClick={() => { setEnrolment(null); setCode(""); }}
-                className="px-3 py-2 text-slate-500 text-xs font-semibold"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
+          <AuthenticatorForm
+            enrolment={enrolment}
+            code={code}
+            onCode={setCode}
+            busy={busy}
+            confirmLabel="Verify and turn on"
+            onConfirm={activate}
+            onCancel={() => { setEnrolment(null); setCode(""); }}
+          />
         )}
 
         {status?.enabled && !recoveryCodes && (
@@ -432,8 +322,7 @@ export default function MfaSecurity({
 
           {!policy.require_mfa && policy.users_enrolled < policy.users_total && (
             <p className="text-slate-500 text-xs leading-5">
-              Turning this on stops users who have not enrolled from signing in until they do. Check the count above
-              first.
+              Anyone who has not set one up yet does it at their next sign-in, before they get in.
             </p>
           )}
         </div>

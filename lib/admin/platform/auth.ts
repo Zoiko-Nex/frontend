@@ -111,7 +111,8 @@ export async function requestPlatformPasswordLink(email: string): Promise<void> 
  * mid-flow should lose the challenge and start again, not silently resume one.
  */
 export interface PlatformLoginResult {
-  status: "ok" | "mfa";
+  /** "setup": the platform requires a second factor and this person has none yet. */
+  status: "ok" | "mfa" | "setup";
   stepUpToken?: string;
   tenantId?: string;
 }
@@ -144,6 +145,10 @@ export async function platformLogin(email: string, password: string): Promise<Pl
     return { status: "mfa", stepUpToken: body.step_up_token as string, tenantId };
   }
 
+  if (body.code === "MFA_ENROLMENT_REQUIRED" && body.step_up_token) {
+    return { status: "setup", stepUpToken: body.step_up_token as string, tenantId };
+  }
+
   if (!payload.ok || !body.access_token) {
     throw new ApiException(payload.status, {
       code: body.code || body.error || "UNAUTHORIZED",
@@ -158,7 +163,7 @@ export async function platformLogin(email: string, password: string): Promise<Pl
 /**
  * Completes a super-admin sign-in that stopped at the second factor.
  *
- * The platform-admin role check lives in finishPlatformLogin, which both paths
+ * The platform-admin role check lives in finishPlatformLogin, which every path
  * go through, so an MFA sign-in cannot end up holding a platform session that
  * an ordinary password sign-in would have refused.
  */
@@ -191,7 +196,8 @@ export async function completePlatformMfa(
   finishPlatformLogin(body, tenantId, email);
 }
 
-function finishPlatformLogin(body: Record<string, any>, tenantId: string, email: string): void {
+/** Keeps the session of a finished sign-in. Refuses anyone who is not a platform administrator. */
+export function finishPlatformLogin(body: Record<string, any>, tenantId: string, email: string): void {
   const claims = decodeJwt(body.access_token) || {};
   const roles = (claims.roles as string[]) || [];
   if (!roles.includes("role_platform_admin")) {

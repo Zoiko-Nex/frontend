@@ -38,8 +38,10 @@ export interface Me {
 
 const FULL_ACCESS_ROLES = new Set(["role_tenant_admin", "role_platform_admin"]);
 
-export function fetchMe(): Promise<Me> {
-  return api.get<Me>("identity", "/v1/me");
+/** The server sends null, not an empty list, for someone with no roles or permissions yet. */
+export async function fetchMe(): Promise<Me> {
+  const me = await api.get<Me>("identity", "/v1/me");
+  return { ...me, roles: me.roles ?? [], permissions: me.permissions ?? [] };
 }
 
 export function hasFullAccess(me: Me | undefined | null): boolean {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { setSession, decodeJwt } from '@/lib/admin/session';
 import { resolveTenant, ResolvedTenant } from '@/lib/admin/tenant-resolver';
+import { SignInAuthenticatorSetup } from '@/app/components/admin/AuthenticatorSetup';
 import { SHARED_EMAIL_DOMAINS } from '@/lib/admin/shared-email-domains';
 
 export default function LoginPage() {
@@ -24,6 +25,8 @@ export default function LoginPage() {
     // MFA Challenge state
     const [stepUpToken, setStepUpToken] = useState<string | null>(null);
     const [mfaCode, setMfaCode] = useState('');
+    // The tenant requires a second factor and this person has none yet
+    const [setupToken, setSetupToken] = useState<string | null>(null);
 
     useEffect(() => {
         const initDomainResolution = async () => {
@@ -135,6 +138,12 @@ export default function LoginPage() {
                 setStepUpToken(data.step_up_token || null);
                 setPassword('');
                 setLoading(false);
+                return;
+            }
+
+            if (data.code === 'MFA_ENROLMENT_REQUIRED' && data.step_up_token) {
+                setSetupToken(data.step_up_token);
+                setPassword('');
                 return;
             }
 
@@ -274,7 +283,13 @@ export default function LoginPage() {
                         )}
 
                         {/* CASE 1: MFA Verification Step */}
-                        {stepUpToken ? (
+                        {setupToken ? (
+                            !success && <SignInAuthenticatorSetup
+                                token={setupToken}
+                                onSignedIn={(session) => persistAndRedirect(session, tenantId)}
+                                onStartAgain={(reason) => { setSetupToken(null); setError(reason ?? ''); }}
+                            />
+                        ) : stepUpToken ? (
                             <form className="space-y-4" onSubmit={handleVerifyMfa}>
                                 <div>
                                     <label className="flex items-center gap-0.5 mb-2 text-slate-600 text-xs font-bold uppercase tracking-wider">
