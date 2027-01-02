@@ -53,7 +53,7 @@ export default function BillDetails({ brand, brandName }: { brand: string; brand
   const [now, ...before] = q.data ?? [];
 
   const save = useMutation({
-    mutationFn: (reason: string) => client.post("billing", "/v1/bill-details", { brand_id: brand, ...form, logo, reason }, { idempotencyKey: saving }),
+    mutationFn: (reason: string) => client.post("billing", "/v1/bill-details", { brand_id: brand, ...form, ...((logo || now?.logo) && { logo }), reason }, { idempotencyKey: saving }),
     onSuccess: () => { toast.success("Saved. Bills issued from now on carry it."); setSaving(""); setForm(null); void qc.invalidateQueries({ queryKey: key }); },
     onError: report("The bill details could not be saved."),
   });

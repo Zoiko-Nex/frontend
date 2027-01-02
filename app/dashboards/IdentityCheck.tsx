@@ -31,8 +31,9 @@ export interface CustomerRecord {
   name: string;
   lines: Line[];
   line_actions: LineAction[];
-  shipments: CustomerShipment[];
-  addresses: SavedAddress[];
+  /** Left out by a backend that cannot send SIM cards yet. */
+  shipments?: CustomerShipment[];
+  addresses?: SavedAddress[];
   orders: { id: string; order_type: string; status: string; created_at: string }[];
   bills: Bill[];
   plans: { subscription_id: string; line_reference: string; plan_name: string; amount_minor_units: number; currency_code: string; status: string; next_bill_on: string }[];
