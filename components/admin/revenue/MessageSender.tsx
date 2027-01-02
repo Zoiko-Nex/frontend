@@ -13,7 +13,7 @@ import { Field, StatusPill, inputClass, inputMonoClass } from "@/components/admi
 import { nullIfMissing, report, usePeople, useRevenue } from "./context";
 import { Notice, ReasonDialog, card, day, lightBtn, primaryBtn } from "./shared";
 
-const LANGUAGES = ["en-US", "en-GB", "es-US", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-PT"];
+export const LANGUAGES = ["en-US", "en-GB", "es-US", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-PT"];
 export const languageName = (code: string) => new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
 
 export function useSender(brand: string) {

@@ -57,6 +57,28 @@ export const NAV_SECTIONS: NavSection[] = [
         keywords: ["home", "control room", "start"],
       },
       {
+        label: "Approvals",
+        tabKey: "Approvals",
+        iconPath: "/image/dashboard/document.svg",
+        summary: "Everything that waits for your yes or no, in one list.",
+        steps: [
+          "The most urgent is on top, then what has waited longest.",
+          "Open one to read its details and decide on its own screen.",
+        ],
+        keywords: ["approve", "approval", "decision", "second person", "inbox", "waiting"],
+      },
+      {
+        label: "Brand Figures",
+        tabKey: "BrandOverview",
+        iconPath: "/image/dashboard/document.svg",
+        summary: "One brand in figures: lines, bills, payments and orders, month by month.",
+        steps: [
+          "Choose the brand and the months.",
+          "Download the months as a file for a spreadsheet.",
+        ],
+        keywords: ["dashboard", "report", "sales", "revenue", "tax", "csv", "export", "month"],
+      },
+      {
         label: "Services",
         tabKey: "Services",
         iconPath: "/image/dashboard/services.svg",
@@ -167,8 +189,9 @@ export const NAV_SECTIONS: NavSection[] = [
           "Check a carrier file to see how many SIMs it holds and how many are already on a line.",
           "Send it for review, and look at the SIMs that were set aside.",
           "Approve it with a note to add the SIMs to stock, or reject it. Nothing is activated.",
+          "Under Existing lines, record the lines that were live before ZoikoNex and say whose each one is.",
         ],
-        keywords: ["sim", "esim", "iccid", "stock", "inventory", "import", "sftp", "batch"],
+        keywords: ["sim", "esim", "iccid", "stock", "inventory", "import", "sftp", "batch", "existing lines", "move"],
       },
     ],
   },
@@ -350,6 +373,17 @@ export const NAV_SECTIONS: NavSection[] = [
     section: "COMPLIANCE & EVIDENCE",
     blurb: "Prove to a regulator or auditor what happened and when.",
     items: [
+      {
+        label: "Customer Alerts",
+        tabKey: "LineAlerts",
+        iconPath: "/image/dashboard/notifications-bell.svg",
+        summary: "Texts and emails that warn a customer when someone asks to move their number or change their SIM.",
+        steps: [
+          "See each alert and whether it was sent.",
+          "On the Wording tab, write the text message and the email used when the text fails.",
+        ],
+        keywords: ["alert", "sim swap", "sim change", "port out", "text", "sms", "fcc", "warning"],
+      },
       {
         label: "Safe Connections",
         tabKey: "SafeConnections",

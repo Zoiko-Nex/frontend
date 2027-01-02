@@ -13,6 +13,7 @@ import {
 } from "@/lib/admin/consent";
 import { DOCUMENTS } from "@/lib/admin/brand-setup";
 import { Field, Modal, ModalActions, inputClass } from "@/components/admin/primitives";
+import { LANGUAGES, languageName } from "@/components/admin/revenue/MessageSender";
 import { lightBtn } from "@/components/admin/revenue/shared";
 
 /** `documents`: the ones to ask about. `agreed`: the offers the customer gets now, which can be turned off. */
@@ -75,6 +76,7 @@ export function ConsentCard({ customerId }: { customerId: string }) {
         <span className="font-bold text-slate-700">Consent</span>
         {v && <button type="button" className={lightBtn} onClick={() => setOpen(true)}>Record</button>}
       </div>
+      {v && <Language customerId={customerId} now={v.language} />}
       {q.isLoading && <p className="text-slate-500">Loading…</p>}
       {q.isError && <p role="alert" className="text-rose-700">{errMessage(q.error, "The consent could not be loaded.")}</p>}
       {v && !v.terms && <p className="text-amber-800">The brand&apos;s terms could not be read, so this may be incomplete.</p>}
@@ -91,6 +93,23 @@ export function ConsentCard({ customerId }: { customerId: string }) {
       {/* New terms start the form again: a tick counts for the version it was made on. */}
       {open && v && <RecordConsent key={JSON.stringify(v.terms?.documents)} customerId={customerId} view={v} agreed={latest.filter((r) => r.action === "AGREED").map((r) => r.topic)} onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+function Language({ customerId, now }: { customerId: string; now: string }) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (language: string) => api.post("customer", `/v1/customers/${customerId}/language`, { language }),
+    onSuccess: () => { toast.success("Saved"); return qc.invalidateQueries({ queryKey: ["customers", "consents", customerId] }); },
+    onError: (e) => toast.error(errMessage(e, "The language could not be saved.")),
+  });
+  return (
+    <label className="flex flex-wrap items-center gap-2">Write to the customer in
+      <select aria-label="Language" disabled={save.isPending} value={save.isPending ? save.variables : now} onChange={(e) => save.mutate(e.target.value)} className={`${inputClass} max-w-[15rem]`}>
+        <option value="">The brand&apos;s language</option>
+        {[...new Set([...(now ? [now] : []), ...LANGUAGES])].map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+      </select>
+    </label>
   );
 }
 

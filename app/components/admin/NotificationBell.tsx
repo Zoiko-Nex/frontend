@@ -17,12 +17,29 @@ interface Client {
 
 const READS = "/v1/me/notification-reads";
 const MAX_KEYS = 200; // what the server takes in one call
-const TONES: Record<Urgency, [label: string, style: string]> = {
+export const TONES: Record<Urgency, [label: string, style: string]> = {
   urgent: ["Urgent", "bg-rose-100 text-rose-700"],
   soon: ["Soon", "bg-amber-100 text-amber-800"],
   normal: ["To do", "bg-sky-100 text-sky-800"],
 };
 const refused = (e: unknown) => e instanceof ApiException && e.status === 403;
+
+/** The open work of `person`, and the queues that could not be read. The bell and the approvals screen share what was read. */
+export function useWork(person: string, sources: WorkSource[]) {
+  const work = useQueries({
+    queries: sources.map((s) => ({
+      queryKey: ["notifications", person, s.id],
+      queryFn: s.read,
+      // Not this person's queue: do not keep asking.
+      refetchInterval: (q: { state: { error: unknown } }) => (refused(q.state.error) ? false : s.everySeconds * 1000),
+    })),
+  });
+  return {
+    items: arrange(work.flatMap((q) => q.data ?? [])),
+    loading: work.some((q) => q.isLoading),
+    failed: sources.filter((_, n) => work[n]?.isError && !refused(work[n].error)).map((s) => s.label),
+  };
+}
 
 /** `person` is part of every cache key, so nobody sees what was read for someone else. */
 export function NotificationBell({ person, client, sources, onOpen, className }: {
@@ -37,23 +54,13 @@ export function NotificationBell({ person, client, sources, onOpen, className }:
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  const work = useQueries({
-    queries: sources.map((s) => ({
-      queryKey: ["notifications", person, s.id],
-      queryFn: s.read,
-      // Not this person's queue: do not keep asking.
-      refetchInterval: (q: { state: { error: unknown } }) => (refused(q.state.error) ? false : s.everySeconds * 1000),
-    })),
-  });
+  const { items, loading, failed } = useWork(person, sources);
   const readsKey = ["notifications", person, "reads"];
   const reads = useQuery({ queryKey: readsKey, enabled: !!person, queryFn: async () => (await client.get<{ keys: string[] }>("identity", READS)).keys });
 
-  const items = arrange(work.flatMap((q) => q.data ?? []));
   const seen = new Set(reads.data ?? []);
   // Until the marks are known, nothing is called new.
   const unread = reads.data ? items.filter((i) => !seen.has(i.key)) : [];
-  const loading = work.some((q) => q.isLoading);
-  const failed = sources.filter((_, n) => work[n]?.isError && !refused(work[n].error)).map((s) => s.label);
 
   const mark = useMutation({
     mutationFn: async (keys: string[]) => {

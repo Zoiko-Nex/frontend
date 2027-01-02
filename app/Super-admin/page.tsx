@@ -21,7 +21,7 @@ import { SERVICES, type ServiceKey } from "@/lib/admin/services";
 import { errMessage, shortId } from "@/lib/admin/envelope";
 import { tenantTransitionsFor, type Transition } from "@/lib/admin/transitions";
 import IntegrationsModule from "./integrations/IntegrationsModule";
-import { RefundsAndWriteOffs } from "@/components/admin/revenue";
+import { TenantBilling } from "@/components/admin/revenue";
 import MfaSecurity from "@/app/dashboards/MfaSecurity";
 import { Chip, Disclosure, Modal, StatusChip, TableState, TenantPicker } from "./integrations/console";
 import { NotificationBell } from "@/app/components/admin/NotificationBell";
@@ -2890,12 +2890,12 @@ export default function SuperAdminPage() {
                     <div className="crumb">Operate / <b>Charging &amp; Billing</b></div>
                     <div className="ptitle">Charging &amp; Billing Operations</div>
                     <div className="psub">
-                      Refunds, write-offs and bank reversals for one tenant. Choose the tenant first.
+                      Refunds, monthly billing, customer messages and figures of one tenant. Choose the tenant first.
                     </div>
                   </div>
                   <TenantPicker tenants={tenants} value={billingTenant} onChange={setBillingTenant} />
                 </div>
-                {billingTenant ? <div className="sa-shared"><RefundsAndWriteOffs asTenant={billingTenant} /></div> : <div className="empty">Select a tenant to see its refunds and write-offs.</div>}
+                {billingTenant ? <div className="sa-shared"><TenantBilling asTenant={billingTenant} /></div> : <div className="empty">Select a tenant to see its billing.</div>}
                 <div className="kpis" style={{ gridTemplateColumns: "repeat(4,1fr)", marginTop: 20 }}>
                   <div className="kpi"><div className="l">Total Rated Usage (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>
                   <div className="kpi"><div className="l">Billable Revenue (MTD)</div><div className="v sm">—</div><div className="d" style={{ fontSize: 11, opacity: 0.6 }}>No data source yet</div></div>

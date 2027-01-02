@@ -7,16 +7,19 @@
  */
 
 import React, { useEffect, useState } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { errMessage } from "@/lib/admin/envelope";
 import { formatMoney } from "@/lib/admin/money";
+import { CHANNELS, type Ticket } from "@/lib/admin/tickets";
 import { StatusPill } from "@/components/admin/primitives";
 import { Notice, day, lightBtn } from "@/components/admin/revenue/shared";
 import { CustomerContext, LineRow, changeName, changeStatus, type Send } from "./LineChanges";
 import { IdentityCheck, useCustomerRecord, useRecordSteps, type Bill, type CustomerRecord } from "./IdentityCheck";
+import { SendSim, ShipmentRow, shipmentStatus } from "./SendSim";
 import { TicketPage } from "./TicketPage";
-import { CustomerTickets } from "./Tickets";
+import { CustomerTickets, useCustomerTickets } from "./Tickets";
 
-const PARTS: Record<string, string> = { name: "the name", lines: "the lines", "line changes": "the changes to lines", orders: "the orders", bills: "the bills and plans", payments: "the payments", fraud: "the fraud cases" };
+const PARTS: Record<string, string> = { name: "the name", lines: "the lines", "line changes": "the changes to lines", orders: "the orders", bills: "the bills and plans", payments: "the payments", fraud: "the fraud cases", shipments: "the SIM cards sent" };
 
 /** SIM_SWAP_FRAUD as "Sim swap fraud". */
 const words = (code: string) => code.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
@@ -24,6 +27,7 @@ const words = (code: string) => code.replace(/_/g, " ").toLowerCase().replace(/^
 export function CustomerPage({ customerId, name, status, onBack }: { customerId: string; name: string; status: string | undefined; onBack: () => void }) {
   const q = useCustomerRecord(customerId);
   const act = useRecordSteps(customerId);
+  const tickets = useCustomerTickets(customerId);
   const [ticket, setTicket] = useState("");
   const page = q.data;
   const until = page?.record ? page.check?.open_until : undefined;
@@ -56,6 +60,7 @@ export function CustomerPage({ customerId, name, status, onBack }: { customerId:
         <CustomerContext.Provider value={{ customerId }}>
           <Sections
             r={page.record}
+            tickets={tickets}
             lines={{
               // Without the list of changes, an unfinished one could not be seen.
               canChange: page.can_change_lines && !page.record.missing.includes("line changes"),
@@ -71,10 +76,11 @@ export function CustomerPage({ customerId, name, status, onBack }: { customerId:
   );
 }
 
-function Section({ title, count, missing, empty, children }: { title: string; count: number; missing: boolean; empty: string; children: React.ReactNode }) {
+function Section({ title, top, count, missing, empty, children }: { title: string; top?: React.ReactNode; count: number; missing: boolean; empty: string; children: React.ReactNode }) {
   return (
     <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-3 min-w-0">
       <h4 className="text-slate-800 text-sm font-bold">{title}</h4>
+      {top}
       {missing ? <p className="text-rose-600">Could not be read. Try again.</p> : count === 0 ? <p className="text-slate-500">{empty}</p> : <ul className="divide-y divide-slate-100 max-h-72 overflow-y-auto">{children}</ul>}
     </section>
   );
@@ -100,22 +106,31 @@ function owed(bills: Bill[]): [string, number][] {
   return [...sum];
 }
 
-function events(r: CustomerRecord) {
-  return [
-    ...r.orders.map((o) => ({ id: `o${o.id}`, at: o.created_at, what: `Order: ${words(o.order_type)}`, status: o.status })),
-    ...r.bills.map((b) => ({ id: `b${b.invoice_id}`, at: b.issued_at ?? b.created_at, what: `Bill ${b.invoice_number}, ${formatMoney(b.total_minor_units, b.currency_code)}`, status: b.status })),
-    ...r.payments.map((p) => ({ id: `p${p.payment_intent_id}`, at: p.created_at, what: `Payment, ${formatMoney(p.amount_minor_units, p.currency_code)}${p.simulated ? " (test, no real money)" : ""}`, status: p.status })),
-    ...r.line_actions.map((a) => ({ id: `l${a.line_action_id}`, at: a.requested_at, what: `Line ${a.msisdn}: ${changeName(a)}. ${a.reason}`, status: changeStatus(a) })),
-    ...r.requests.map((x) => ({ id: `r${x.request_id}`, at: x.created_at, what: `${x.request_type === "PORT_OUT" ? "Request to move the number away" : words(x.request_type)}, ${x.msisdn}`, status: x.review_status === "OPEN" ? "OPEN" : x.answered_code })),
-    ...r.messages.map((m) => ({ id: `m${m.message_id}`, at: m.created_at, what: `${words(m.channel)} to the customer: ${words(m.kind)}`, status: m.status })),
-    ...r.fraud_cases.map((f) => ({ id: `f${f.id}`, at: f.detected_at, what: `Fraud case: ${words(f.case_type)}`, status: f.status })),
-  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+type Topic = "contact" | "money" | "lines" | "fraud";
+const TOPICS: Record<Topic, string> = { contact: "Contact", money: "Money", lines: "Lines and orders", fraud: "Fraud" };
+
+/** Everything that happened, newest first. A call or a letter is kept as a ticket. */
+function events(r: CustomerRecord, tickets: Ticket[]): { id: string; topic: Topic; at: string; what: string; status: string }[] {
+  const all: [Topic, { id: string; at: string; what: string; status: string }[]][] = [
+    ["lines", r.orders.map((o) => ({ id: `o${o.id}`, at: o.created_at, what: `Order: ${words(o.order_type)}`, status: o.status }))],
+    ["money", r.bills.map((b) => ({ id: `b${b.invoice_id}`, at: b.issued_at ?? b.created_at, what: `Bill ${b.invoice_number}, ${formatMoney(b.total_minor_units, b.currency_code)}`, status: b.status }))],
+    ["money", r.payments.map((p) => ({ id: `p${p.payment_intent_id}`, at: p.created_at, what: `Payment, ${formatMoney(p.amount_minor_units, p.currency_code)}${p.simulated ? " (test, no real money)" : ""}`, status: p.status }))],
+    ["lines", r.line_actions.map((a) => ({ id: `l${a.line_action_id}`, at: a.requested_at, what: `Line ${a.msisdn}: ${changeName(a)}. ${a.reason}`, status: changeStatus(a) }))],
+    ["lines", r.shipments.map((s) => ({ id: `s${s.shipment_id}`, at: s.requested_at, what: `SIM card to send to ${s.area}. ${s.reason}`, status: shipmentStatus(s) }))],
+    ["lines", r.requests.map((x) => ({ id: `r${x.request_id}`, at: x.created_at, what: `${x.request_type === "PORT_OUT" ? "Request to move the number away" : words(x.request_type)}, ${x.msisdn}`, status: x.review_status === "OPEN" ? "OPEN" : x.answered_code }))],
+    ["contact", r.messages.map((m) => ({ id: `m${m.message_id}`, at: m.created_at, what: `${words(m.channel)} to the customer: ${words(m.kind)}`, status: m.status }))],
+    ["fraud", r.fraud_cases.map((f) => ({ id: `f${f.id}`, at: f.detected_at, what: `Fraud case: ${words(f.case_type)}`, status: f.status }))],
+    ["contact", tickets.map((t) => ({ id: `t${t.ticket_id}`, at: t.created_at, what: `Ticket ${t.ticket_number} (${CHANNELS[t.channel] ?? t.channel}): ${t.subject}`, status: t.status }))],
+  ];
+  return all.flatMap(([topic, list]) => list.map((e) => ({ ...e, topic }))).sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
-function Sections({ r, lines }: { r: CustomerRecord; lines: { canChange: boolean; withCustomer: boolean; send: Send; onRefresh: () => void; refreshing: boolean } }) {
+function Sections({ r, tickets, lines }: { r: CustomerRecord; tickets: UseQueryResult<Ticket[]>; lines: { canChange: boolean; withCustomer: boolean; send: Send; onRefresh: () => void; refreshing: boolean } }) {
   const missing = (part: string) => r.missing.includes(part);
   const due = owed(r.bills);
-  const timeline = events(r);
+  const [topic, setTopic] = useState<Topic | "">("");
+  const happened = events(r, tickets.data ?? []);
+  const timeline = topic ? happened.filter((e) => e.topic === topic) : happened;
   const openCases = r.fraud_cases.filter((f) => ["OPEN", "INVESTIGATING", "ESCALATED"].includes(f.status)).length;
   return (
     <>
@@ -131,6 +146,10 @@ function Sections({ r, lines }: { r: CustomerRecord; lines: { canChange: boolean
         <Section title="Lines" count={r.lines.length} missing={missing("lines")} empty="No line yet.">
           {r.lines.map((l) => <LineRow key={l.sim_id} line={l} actions={r.line_actions} {...lines} />)}
         </Section>
+        <Section title="SIM cards sent" count={r.shipments.length} missing={missing("shipments")} empty="None sent yet."
+          top={<SendSim addresses={r.addresses} canChange={lines.canChange} withCustomer={lines.withCustomer} send={lines.send} />}>
+          {r.shipments.map((s) => <ShipmentRow key={s.shipment_id} s={s} />)}
+        </Section>
         <Section title="Plans" count={r.plans.length} missing={missing("bills")} empty="No monthly plan yet.">
           {r.plans.map((p) => <Row key={p.subscription_id} main={p.plan_name} sub={`${p.line_reference}, next bill ${day(p.next_bill_on.slice(0, 10))}`} right={formatMoney(p.amount_minor_units, p.currency_code)} status={p.status} />)}
         </Section>
@@ -141,7 +160,17 @@ function Sections({ r, lines }: { r: CustomerRecord; lines: { canChange: boolean
           {r.payments.map((p) => <Row key={p.payment_intent_id} main={formatMoney(p.amount_minor_units, p.currency_code)} sub={`${day(p.created_at)}${p.simulated ? ", test, no real money" : ""}`} status={p.status} />)}
         </Section>
       </div>
-      <Section title="What happened" count={timeline.length} missing={false} empty="Nothing yet.">
+      <Section
+        title="What happened" count={timeline.length} missing={false} empty={topic ? "Nothing of this kind yet." : "Nothing yet."}
+        top={
+          <div className="flex flex-wrap gap-1.5">
+            {(["", ...(Object.keys(TOPICS) as Topic[]).filter((t) => t !== "fraud" || !r.fraud_hidden)] as const).map((t) => (
+              <button key={t} type="button" aria-pressed={topic === t} onClick={() => setTopic(t)} className={`${lightBtn} ${topic === t ? "ring-2 ring-sky-500" : ""}`}>{t ? TOPICS[t] : "Everything"}</button>
+            ))}
+            {tickets.isError && <p className="text-rose-600">The tickets could not be read, so they are not in this list.</p>}
+          </div>
+        }
+      >
         {timeline.map((e) => <Row key={e.id} main={e.what} sub={day(e.at)} status={e.status} />)}
       </Section>
       {r.fraud_hidden && <p className="text-slate-500">You do not have permission to see fraud cases, so this page does not say if there are any.</p>}

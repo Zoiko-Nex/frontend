@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Changes to a customer's line: suspend, resume, new SIM, new plan, turn off.
+ * Changes to a customer's line: suspend, resume, new SIM, new plan, new number, turn off.
  * The server takes them only on this member of staff's open identity check, and
  * a change counts as done only when the carrier's own record shows it.
  */
@@ -32,12 +32,13 @@ export interface LineAction {
   msisdn: string;
   new_masked_iccid?: string;
   plan_name?: string;
+  new_msisdn?: string;
   status: "REQUESTED" | "SENT" | "NEEDS_ATTENTION" | "DONE" | "REFUSED";
   note?: string;
   requested_at: string;
 }
 
-type Kind = "SUSPEND" | "RESUME" | "CHANGE_SIM" | "CHANGE_PLAN" | "TURN_OFF";
+type Kind = "SUSPEND" | "RESUME" | "CHANGE_SIM" | "CHANGE_PLAN" | "CHANGE_NUMBER" | "TURN_OFF";
 
 interface Quote {
   plan: { plan_name: string; amount_minor_units: number; currency_code: string } | null;
@@ -48,14 +49,17 @@ interface Quote {
 /** Sends one step of the customer page and shows the page it answers. */
 export type Send = (step: string, body: object) => Promise<unknown>;
 
-const NAMES: Record<Kind, string> = { SUSPEND: "Suspend", RESUME: "Resume", CHANGE_SIM: "New SIM", CHANGE_PLAN: "New plan", TURN_OFF: "Turn off" };
+const NAMES: Record<Kind, string> = { SUSPEND: "Suspend", RESUME: "Resume", CHANGE_SIM: "New SIM", CHANGE_PLAN: "New plan", CHANGE_NUMBER: "New number", TURN_OFF: "Turn off" };
 const PILL: Record<LineAction["status"], string> = { REQUESTED: "IN_PROGRESS", SENT: "IN_PROGRESS", NEEDS_ATTENTION: "NEEDS_ATTENTION", DONE: "COMPLETED", REFUSED: "REJECTED" };
 
 export const changeStatus = (a: LineAction) => PILL[a.status];
-export const changeName = (a: LineAction) => `${NAMES[a.kind]}${a.plan_name ? ` (${a.plan_name})` : a.new_masked_iccid ? ` (${a.new_masked_iccid})` : ""}`;
+export const changeName = (a: LineAction) => `${NAMES[a.kind]}${a.plan_name ? ` (${a.plan_name})` : a.new_masked_iccid ? ` (${a.new_masked_iccid})` : a.new_msisdn ? ` (${a.new_msisdn})` : ""}`;
+
+/** Changes that need the customer, not only a reason. The server checks it too. */
+const NEEDS_CUSTOMER: Kind[] = ["CHANGE_SIM", "CHANGE_PLAN", "CHANGE_NUMBER"];
 
 const kindsFor = (status: string): Kind[] =>
-  status === "ACTIVATED" ? ["SUSPEND", "CHANGE_SIM", "CHANGE_PLAN", "TURN_OFF"] : status === "SUSPENDED" ? ["RESUME", "CHANGE_SIM", "TURN_OFF"] : [];
+  status === "ACTIVATED" ? ["SUSPEND", "CHANGE_SIM", "CHANGE_PLAN", "CHANGE_NUMBER", "TURN_OFF"] : status === "SUSPENDED" ? ["RESUME", "CHANGE_SIM", "TURN_OFF"] : [];
 
 export function LineRow({ line, actions, canChange, withCustomer, send, onRefresh, refreshing }: {
   line: Line;
@@ -68,6 +72,9 @@ export function LineRow({ line, actions, canChange, withCustomer, send, onRefres
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
   const [closing, setClosing] = useState(false);
+  const [usage, setUsage] = useState(false);
+  const [code, setCode] = useState(false);
+  const inService = !!line.msisdn && (line.status === "ACTIVATED" || line.status === "SUSPENDED");
   const last = actions.find((a) => a.sim_id === line.sim_id);
   const open = last && last.status !== "DONE" && last.status !== "REFUSED" ? last : undefined;
   const kinds = canChange && line.msisdn && !open ? kindsFor(line.status) : [];
@@ -94,17 +101,90 @@ export function LineRow({ line, actions, canChange, withCustomer, send, onRefres
           {open?.status === "NEEDS_ATTENTION" && canChange && <button type="button" onClick={() => setClosing(true)} className={lightBtn}>It did not happen</button>}
         </div>
       )}
-      {kinds.length > 0 && (
+      {(kinds.length > 0 || inService) && (
         <div className="flex flex-wrap gap-2">
+          {inService && <button type="button" aria-expanded={usage} onClick={() => setUsage(!usage)} className={lightBtn}>{usage ? "Hide usage" : "Usage"}</button>}
+          {inService && canChange && line.sim_type === "ESIM" && (
+            <button type="button" aria-expanded={code} disabled={!withCustomer} title={withCustomer ? undefined : "Check the customer's identity first"} onClick={() => setCode(!code)} className={lightBtn}>{code ? "Hide eSIM code" : "eSIM code"}</button>
+          )}
           {kinds.map((k) => {
-            const needs = !withCustomer && (k === "CHANGE_SIM" || k === "CHANGE_PLAN");
+            const needs = !withCustomer && NEEDS_CUSTOMER.includes(k);
             return <button key={k} type="button" disabled={needs} title={needs ? "Check the customer's identity first" : undefined} onClick={() => setKind(k)} className={lightBtn}>{NAMES[k]}</button>;
           })}
         </div>
       )}
+      {usage && inService && <LineUsage simId={line.sim_id} />}
+      {code && inService && withCustomer && <ESIMCode simId={line.sim_id} />}
       {kind && <ChangeDialog line={line} kind={kind} send={send} onClose={() => setKind(null)} />}
       {closing && open && <CloseDialog action={open} send={send} onClose={() => setClosing(false)} />}
     </li>
+  );
+}
+
+interface Quantity { amount: string; unit: string }
+interface Usage {
+  read_at: string;
+  buckets: { category: string; scope: string; limit: Quantity; used: Quantity; remaining: Quantity; blocked: boolean; expires_at?: string }[] | null;
+}
+
+const SERVICES: Record<string, string> = { DATA: "Data", VOICE: "Calls", SMS: "Texts" };
+const PLACES: Record<string, string> = { HOME: "", HOME_AND_DOMESTIC_ROAMING: "", INTERNATIONAL_ROAMING: " abroad" };
+const UNITS: Record<string, string> = { MINUTE: "minutes", SECOND: "seconds", MESSAGE: "texts", UNMAPPED: "(unit not known)" };
+const amount = (q: Quantity) => `${q.amount} ${UNITS[q.unit] ?? q.unit}`;
+
+/** What the carrier counts on the line now. Asked for only when staff open it. */
+function LineUsage({ simId }: { simId: string }) {
+  const { customerId } = React.useContext(CustomerContext);
+  const q = useQuery({
+    queryKey: ["customers", "line-usage", customerId, simId],
+    queryFn: () => api.post<Usage>("customer", `/v1/customers/${customerId}/record/line-usage`, { sim_id: simId }),
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const u = q.data;
+  return (
+    <div className="bg-slate-50 rounded-lg px-3 py-2 flex flex-col gap-2">
+      {q.isFetching && <p role="status" className="text-slate-500">Asking the carrier...</p>}
+      {q.isError && !q.isFetching && <p role="alert" className="text-rose-600">{errMessage(q.error, "The usage could not be read")}</p>}
+      {u && (
+        <>
+          {!u.buckets?.length && <p>The carrier counts nothing on this line.</p>}
+          <ul className="flex flex-col gap-1.5">
+            {u.buckets?.map((b, n) => (
+              <li key={n}>
+                <span className="font-semibold text-slate-800">{SERVICES[b.category] ?? b.category}{PLACES[b.scope] ?? " (kind not known)"}</span>: {amount(b.used)} used, {amount(b.remaining)} left of {amount(b.limit)}
+                {b.expires_at && <span className="text-slate-500">, until {day(b.expires_at)}</span>}
+                {b.blocked && <span className="text-rose-600 font-semibold">, blocked</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-slate-500">The carrier&apos;s count at {new Date(u.read_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}. It can lag behind.</p>
+        </>
+      )}
+      <button type="button" disabled={q.isFetching} onClick={() => void q.refetch()} className={`${lightBtn} self-start`}>Read again</button>
+    </div>
+  );
+}
+
+/** The code the customer's phone scans. Whoever has it can take the line, so it is asked for each time and never kept. */
+function ESIMCode({ simId }: { simId: string }) {
+  const { customerId } = React.useContext(CustomerContext);
+  const show = useMutation({
+    gcTime: 0,
+    mutationFn: () => api.post<{ media_type: string; image_base64: string }>("customer", `/v1/customers/${customerId}/record/esim-code`, { sim_id: simId }),
+  });
+  return (
+    <div className="bg-slate-50 rounded-lg px-3 py-2 flex flex-col gap-2 items-start">
+      <p>Only for the customer in front of you or on the line. Anyone who scans it can take over the number. Each showing is recorded with your name.</p>
+      {show.data ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the picture comes with the answer and must not be cached
+        <img alt="eSIM code to scan with the customer's phone" width={220} height={220} src={`data:${show.data.media_type};base64,${show.data.image_base64}`} />
+      ) : (
+        <button type="button" disabled={show.isPending} onClick={() => show.mutate()} className={lightBtn}>{show.isPending ? "Asking the carrier..." : "Show the code"}</button>
+      )}
+      {show.isError && <p role="alert" className="text-rose-600">{errMessage(show.error, "The code could not be read")}</p>}
+    </div>
   );
 }
 
@@ -113,6 +193,7 @@ const INTRO: Record<Kind, string> = {
   RESUME: "The line works again and its monthly plan is billed again.",
   CHANGE_SIM: "The number moves to the new SIM and the old SIM stops working.",
   CHANGE_PLAN: "The carrier changes the plan at once and starts its data, calls and texts afresh.",
+  CHANGE_NUMBER: "The carrier picks a new number in the area you give. The old number is lost and cannot be asked back. Plan, SIM and locks stay.",
   TURN_OFF: "The line ends for good, its number may be lost, and its monthly plan stops. This cannot be undone.",
 };
 
@@ -121,6 +202,7 @@ function ChangeDialog({ line, kind, send, onClose }: { line: Line; kind: Kind; s
   const [simType, setSimType] = useState("PHYSICAL");
   const [iccid, setIccid] = useState("");
   const [planId, setPlanId] = useState("");
+  const [zip, setZip] = useState("");
   const [sure, setSure] = useState(false);
   const withPlan = kind === "CHANGE_PLAN";
   const quote = useNewPlan(line.sim_id, planId, withPlan);
@@ -134,19 +216,20 @@ function ChangeDialog({ line, kind, send, onClose }: { line: Line; kind: Kind; s
         kind,
         reason,
         ...(kind === "CHANGE_SIM" && { new_sim_type: simType, new_iccid: simType === "PHYSICAL" ? iccid.replace(/\D/g, "") : "" }),
+        ...(kind === "CHANGE_NUMBER" && { postal_code: zip }),
         ...(withPlan && next && { product_id: planId, price_rule_id: quote.priceId, told_monthly_minor_units: next.monthly_minor_units, told_currency_code: next.currency_code }),
       }),
     onSuccess: onClose,
   });
   const unpaid = kind === "RESUME" && now.data?.suspended_for_missed_payment;
-  const ready = kind === "CHANGE_SIM" ? simType === "ESIM" || iccid.replace(/\D/g, "").length >= 18 : withPlan ? !!next : kind === "TURN_OFF" ? sure : !unpaid;
+  const ready = kind === "CHANGE_SIM" ? simType === "ESIM" || iccid.replace(/\D/g, "").length >= 18 : withPlan ? !!next : kind === "CHANGE_NUMBER" ? sure && /^\d{5}$/.test(zip) : kind === "TURN_OFF" ? sure : !unpaid;
   return (
     <ReasonDialog
       title={`${NAMES[kind]}: ${line.msisdn}`}
       subtitle={INTRO[kind]}
       label="Why"
       confirmLabel={withPlan && next ? `Change to ${formatMoney(next.monthly_minor_units, next.currency_code)} a month` : NAMES[kind]}
-      destructive={kind === "TURN_OFF"}
+      destructive={kind === "TURN_OFF" || kind === "CHANGE_NUMBER"}
       pending={save.isPending}
       disabled={!ready}
       onConfirm={(reason) => save.mutate(reason)}
@@ -165,7 +248,7 @@ function ChangeDialog({ line, kind, send, onClose }: { line: Line; kind: Kind; s
               <input aria-label="New SIM number" inputMode="numeric" autoComplete="off" value={iccid} onChange={(e) => setIccid(e.target.value)} className={inputClass} />
             </Field>
           ) : (
-            <Notice>The next free eSIM is taken from stock. This screen does not show its activation code yet, so have a way to give the customer the code before you go on.</Notice>
+            <Notice>The next free eSIM is taken from stock. When the change is done, &quot;eSIM code&quot; on this line shows the code for the customer&apos;s phone.</Notice>
           )}
         </>
       )}
@@ -173,7 +256,12 @@ function ChangeDialog({ line, kind, send, onClose }: { line: Line; kind: Kind; s
       {!withPlan && now.isError && <p role="alert" className="text-rose-600">{errMessage(now.error, "The plan of this line could not be read")}</p>}
       {!withPlan && now.data && !now.data.plan && <Notice>Billing has no monthly plan for this line, so nothing changes on its bills.</Notice>}
       {unpaid && <Notice>This line is suspended for a missed payment. Take the payment first; see Missed payments.</Notice>}
-      {kind === "TURN_OFF" && (
+      {kind === "CHANGE_NUMBER" && (
+        <Field label="ZIP code of the area for the new number">
+          <input aria-label="ZIP code" inputMode="numeric" autoComplete="off" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ""))} className={inputClass} />
+        </Field>
+      )}
+      {(kind === "TURN_OFF" || kind === "CHANGE_NUMBER") && (
         <label className="flex items-center gap-2">
           <input type="checkbox" aria-label="The customer knows this cannot be undone" checked={sure} onChange={(e) => setSure(e.target.checked)} />
           The customer knows this cannot be undone

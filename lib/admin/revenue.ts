@@ -208,6 +208,8 @@ export interface BillDetailsVersion {
   support_email: string;
   website: string;
   note: string;
+  /** A PNG in base64, or null. */
+  logo: string | null;
   published_by: string;
   reason: string;
   created_at: string;

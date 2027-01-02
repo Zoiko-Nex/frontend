@@ -127,10 +127,12 @@ function List({ brand, onOpen }: { brand: string; onOpen: (id: string) => void }
   );
 }
 
+export const useCustomerTickets = (customerId: string) => useTickets(`customer_id=${customerId}&limit=${PAGE}`);
+
 /** The tickets of one customer. Shown before the identity check: they hide what is protected. */
 export function CustomerTickets({ customerId, onOpen }: { customerId: string; onOpen: (id: string) => void }) {
   const [adding, setAdding] = useState(false);
-  const q = useTickets(`customer_id=${customerId}&limit=${PAGE}`);
+  const q = useCustomerTickets(customerId);
   return (
     <section className={card}>
       <div className="flex items-center gap-2">

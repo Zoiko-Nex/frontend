@@ -10,16 +10,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/admin/client";
 import { ENVELOPE, errMessage, listOf } from "@/lib/admin/envelope";
+import { mayDo, RECORD_WORK, type Me } from "@/lib/admin/permissions";
+import ExistingLines from "./ExistingLines";
+import SimCustody from "./SimCustody";
+import SimShipments from "./SimShipments";
+import { Message, card, darkBtn, daysSince, field, lastFour, lightBtn, simType, useFileConnectors, type FileConnector } from "./simShared";
 
-/** The provider whose files the backend can read (its provider catalogue). */
-const FILE_PROVIDER = "mvnoc_sftp";
 const SIM_FOLDER = "sim_out";
-
-interface FileConnector {
-  connector_id: string;
-  connector_name: string;
-  provider_name: string;
-}
 
 interface FileEntry {
   name: string;
@@ -104,38 +101,31 @@ const STOCK_LABEL: Record<string, string> = {
   REJECTED: "refused by the carrier check",
 };
 
-const card = "bg-white border border-slate-200 rounded-2xl p-4 flex flex-col gap-2";
-const darkBtn =
-  "px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white rounded font-bold text-[11px] cursor-pointer";
-const lightBtn =
-  "px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 text-slate-700 rounded font-bold text-[11px] cursor-pointer";
-const field =
-  "w-full bg-white border border-slate-300 rounded px-2 py-1.5 outline-none focus:border-sky-500 text-[11px]";
-
 const BATCHES_KEY = ["sim-inventory", "batches"];
 const STOCK_KEY = ["sim-inventory", "summary"];
 
-const simType = (t: string) => (t === "ESIM" ? "eSIM" : t === "PHYSICAL" ? "Physical SIM" : t);
-const lastFour = (iccid: string) => (iccid.length > 4 ? `ending ${iccid.slice(-4)}` : iccid);
 const day = (at: string) => new Date(at).toLocaleDateString();
 
-/** Whole days since a YYYY-MM-DD date, in UTC. */
-function daysSince(date: string): number {
-  return Math.floor((Date.now() - Date.parse(`${date}T00:00:00Z`)) / 86_400_000);
-}
-
-function Message({ children, error = false }: { children: React.ReactNode; error?: boolean }) {
-  return <p className={`text-[11px] ${error ? "text-rose-600" : "text-slate-500"}`}>{children}</p>;
-}
-
-export default function SimInventory() {
+export default function SimInventory({ me }: { me: Me | null | undefined }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<"stock" | "send" | "places" | "lines">("stock");
+  const views = [["stock", "SIM stock"], ["send", "To send"], ["places", "Where SIMs are"], ...(mayDo(me, RECORD_WORK) ? [["lines", "Existing lines"]] : [])] as [typeof view, string][];
   return (
     <div className="flex flex-col gap-4 w-full">
-      <Stock />
-      <CarrierFiles onStaged={setSelected} />
-      <Batches selected={selected} onSelect={setSelected} />
-      {selected && <BatchDetail key={selected} batchId={selected} />}
+      <div className="flex flex-wrap gap-1.5">
+        {views.map(([v, label]) => <button key={v} aria-pressed={view === v} className={view === v ? darkBtn : lightBtn} onClick={() => setView(v)}>{label}</button>)}
+      </div>
+      {view === "lines" && <ExistingLines />}
+      {view === "send" && <SimShipments />}
+      {view === "places" && <SimCustody me={me} />}
+      {view === "stock" && (
+        <>
+          <Stock />
+          <CarrierFiles onStaged={setSelected} />
+          <Batches selected={selected} onSelect={setSelected} />
+          {selected && <BatchDetail key={selected} batchId={selected} />}
+        </>
+      )}
     </div>
   );
 }
@@ -170,13 +160,7 @@ function Stock() {
 }
 
 function CarrierFiles({ onStaged }: { onStaged: (batchId: string) => void }) {
-  const connectorsQ = useQuery({
-    queryKey: ["sim-inventory", "connectors"],
-    queryFn: async () =>
-      listOf<FileConnector>(await api.get("integration", "/v1/connectors"), ENVELOPE.connectors).filter(
-        (c) => c.provider_name === FILE_PROVIDER,
-      ),
-  });
+  const connectorsQ = useFileConnectors();
   const connectors = connectorsQ.data ?? [];
   return (
     <div className={card}>

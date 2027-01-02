@@ -12,6 +12,7 @@ import { errMessage } from "@/lib/admin/envelope";
 import { inputClass } from "@/components/admin/primitives";
 import { lightBtn, primaryBtn } from "@/components/admin/revenue/shared";
 import type { Line, LineAction } from "./LineChanges";
+import type { CustomerShipment, SavedAddress } from "./SendSim";
 
 export interface Bill {
   invoice_id: string;
@@ -30,6 +31,8 @@ export interface CustomerRecord {
   name: string;
   lines: Line[];
   line_actions: LineAction[];
+  shipments: CustomerShipment[];
+  addresses: SavedAddress[];
   orders: { id: string; order_type: string; status: string; created_at: string }[];
   bills: Bill[];
   plans: { subscription_id: string; line_reference: string; plan_name: string; amount_minor_units: number; currency_code: string; status: string; next_bill_on: string }[];

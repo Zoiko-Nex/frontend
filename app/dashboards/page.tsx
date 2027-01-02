@@ -23,8 +23,10 @@ import OrderManagement from "./OrderManagement";
 import BillingManagement from "./BillingManagement";
 import PaymentsManagement from "./PaymentsManagement";
 import Tickets from "./Tickets";
+import Approvals from "./Approvals";
 import Incidents from "./Incidents";
-import { CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
+import LineAlerts from "./LineAlerts";
+import { BrandOverview, CustomerMessages, MissedPayments, MoneyPolicies, MonthlyBilling, RefundsAndWriteOffs } from "@/components/admin/revenue";
 import FinanceLedger from "./FinanceLedger";
 import TaxJurisdiction from "./TaxJurisdiction";
 import UsageCharging from "./UsageCharging";
@@ -95,6 +97,8 @@ const TAB_DOMAIN: Record<string, string> = {
   Billing: "billing",
   Integration: "integration",
   Incidents: "integration",
+  LineAlerts: "integration",
+  BrandOverview: "billing",
   Settings: "identity",
   BrandSetup: "identity",
   CatalogManagement: "catalogue",
@@ -2820,6 +2824,20 @@ export default function DashboardsPage() {
               <LockedPanel label="Incidents & On-call" />
             ))}
 
+            {currentTab === "Approvals" && me && <Approvals person={`${me.tenant_id}:${me.user_id}`} sources={sources} onOpen={setCurrentTab} />}
+
+            {currentTab === "BrandOverview" && (canAccess(TAB_DOMAIN.BrandOverview) ? (
+              <BrandOverview />
+            ) : (
+              <LockedPanel label="Brand Figures" />
+            ))}
+
+            {currentTab === "LineAlerts" && (canAccess(TAB_DOMAIN.LineAlerts) ? (
+              <LineAlerts me={me} />
+            ) : (
+              <LockedPanel label="Customer alerts" />
+            ))}
+
             {/* Order Management Tab */}
             {currentTab === "OrderManagement" && (canAccess(TAB_DOMAIN.OrderManagement) ? (
               <RecordsGate me={me} onCustomers={() => setCurrentTab("CustomerManagement")}><OrderManagement /></RecordsGate>
@@ -2936,7 +2954,7 @@ export default function DashboardsPage() {
 
             {/* SIM Inventory Tab */}
             {currentTab === "SimInventory" && (canAccess(TAB_DOMAIN.SimInventory) ? (
-              <SimInventory />
+              <SimInventory me={me} />
             ) : (
               <LockedPanel label="SIM Inventory" />
             ))}
