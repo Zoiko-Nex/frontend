@@ -9,6 +9,7 @@ import { downloadCsv } from "@/lib/csv";
 import { errMessage } from "@/lib/admin/envelope";
 import { decimalText, formatMoney, minorUnitExponent } from "@/lib/admin/money";
 import { Field, inputClass } from "@/components/admin/primitives";
+import MonthlyMail from "./MonthlyMail";
 import { useRevenue } from "./context";
 import { Cell, DataTable, card, lightBtn } from "./shared";
 
@@ -50,7 +51,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
 }
 
 export default function BrandFigures({ brand, name }: { brand: string; name: string }) {
-  const { client, tenant } = useRevenue();
+  const { client, tenant, superAdmin } = useRevenue();
   const [from, setFrom] = useState(() => monthsAgo(5));
   const [to, setTo] = useState(() => monthsAgo(0));
   const months = from && to ? span(from, to) : 0;
@@ -116,6 +117,8 @@ export default function BrandFigures({ brand, name }: { brand: string; name: str
           </tr>
         )}
       />
+      {/* The reporting service takes the tenant from the signed-in person only. */}
+      {!superAdmin && <MonthlyMail key={brand} brand={brand} name={name} />}
     </div>
   );
 }
