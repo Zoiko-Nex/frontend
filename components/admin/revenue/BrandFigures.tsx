@@ -27,6 +27,16 @@ interface Billing {
 }
 interface Ordering { months: { month: string; orders: number; new_lines: number }[]; lines_active: number; lines_suspended: number; sims_in_stock: number; lines_internal?: number }
 
+interface Usage { months: { month: string; category: string; unit: string; amount: string; lines: number; internal: boolean }[] }
+const CATEGORY: Record<string, string> = { DATA: "Data", VOICE: "Calls", SMS: "Texts" };
+/** Amounts come as exact decimals; the screen rounds, the file does not. */
+const used = (amount: string, unit: string) => {
+  const n = Number(amount);
+  const text = (v: number, max: number) => v.toLocaleString(undefined, { maximumFractionDigits: max });
+  if (unit === "MB") return n >= 1024 ? `${text(n / 1024, 1)} GB` : `${text(n, 1)} MB`;
+  return `${text(n, 0)} ${unit === "MINUTE" ? "minutes" : "texts"}`;
+};
+
 const MAX_MONTHS = 24;
 /** The month `back` months ago, as YYYY-MM in UTC. */
 const monthsAgo = (back: number) => {
@@ -59,6 +69,7 @@ export default function BrandFigures({ brand, name }: { brand: string; name: str
   const query = `brand_id=${brand}&from=${from}&to=${to}`;
   const billing = useQuery({ queryKey: ["revenue", tenant, "figures", "billing", query], queryFn: () => client.get<Billing>("billing", `/v1/billing-figures?${query}`), enabled: valid });
   const ordering = useQuery({ queryKey: ["revenue", tenant, "figures", "order", query], queryFn: () => client.get<Ordering>("order", `/v1/order-figures?${query}`), enabled: valid });
+  const usage = useQuery({ queryKey: ["revenue", tenant, "figures", "usage", query], queryFn: () => client.get<Usage>("usage", `/v1/usage/figures?${query}`), enabled: valid && !superAdmin });
   const lines = ordering.data;
   const file = (what: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${what}-${from}-to-${to}.csv`;
 
@@ -89,6 +100,8 @@ export default function BrandFigures({ brand, name }: { brand: string; name: str
             billing.data!.months.map((m) => [m.month, m.currency_code, String(m.bills), ...MONEY_KEYS.map((k) => plain(m[k], m.currency_code))]))}>Download money</button>
           <button className={lightBtn} disabled={!lines?.months.length} onClick={() => downloadCsv(file("orders"),
             ["Month", "Orders", "New lines"], lines!.months.map((m) => [m.month, String(m.orders), String(m.new_lines)]))}>Download orders</button>
+          {!superAdmin && <button className={lightBtn} disabled={!usage.data?.months.length} onClick={() => downloadCsv(file("usage"),
+            ["Month", "Whose lines", "Kind", "Lines", "Used", "Unit"], usage.data!.months.map((m) => [m.month, m.internal ? "Internal" : "Customers", CATEGORY[m.category] ?? m.category, String(m.lines), m.amount, m.unit]))}>Download usage</button>}
         </div>
         {!valid && <p role="alert" className="text-rose-600">Choose 1 to {MAX_MONTHS} months, the first one first.</p>}
         <p className="text-slate-500">Months are counted in UTC. This month is not over, so its figures still change. Cancelled bills are left out.{lines?.lines_internal ? ` So are the group's own lines (${lines.lines_internal.toLocaleString()}) and their bills.` : ""}</p>
@@ -117,7 +130,25 @@ export default function BrandFigures({ brand, name }: { brand: string; name: str
           </tr>
         )}
       />
-      {/* The reporting service takes the tenant from the signed-in person only. */}
+      {!superAdmin && (
+        <>
+          <p className="text-slate-500">Usage is what the carrier counted, read once a day. It is close, not exact, and nobody is charged from it.</p>
+          <DataTable
+            heads={["Month", "Whose lines", "Kind", "Lines", "Used"]}
+            rows={usage.data?.months ?? []} loading={usage.isLoading} error={usage.error} empty="No usage was read in these months."
+            render={(m) => (
+              <tr key={m.month + m.category + m.internal}>
+                <Cell className="font-semibold text-slate-800 whitespace-nowrap">{monthName(m.month)}</Cell>
+                <Cell>{m.internal ? "Internal" : "Customers"}</Cell>
+                <Cell>{CATEGORY[m.category] ?? m.category}</Cell>
+                <Cell>{m.lines.toLocaleString()}</Cell>
+                <Cell className="whitespace-nowrap">{used(m.amount, m.unit)}</Cell>
+              </tr>
+            )}
+          />
+        </>
+      )}
+      {/* The usage and reporting services take the tenant from the signed-in person only. */}
       {!superAdmin && <MonthlyMail key={brand} brand={brand} name={name} />}
     </div>
   );
