@@ -70,7 +70,7 @@ function OneBrand({ brand, name, onOpen }: { brand: string; name: string; onOpen
           </>
         ) : <Notice>Nothing is approved yet.</Notice>}
       </section>
-      <Selling brand={brand} name={name} v={v} />
+      {v.selling && <Selling brand={brand} name={name} selling={v.selling} />}
       <Rule v={v} />
       {v.earlier.length > 0 && (
         <details className={card}>
@@ -252,11 +252,11 @@ function Rule({ v }: { v: BrandSetupView }) {
   );
 }
 
-function Selling({ brand, name, v }: { brand: string; name: string; v: BrandSetupView }) {
+function Selling({ brand, name, selling }: { brand: string; name: string; selling: NonNullable<BrandSetupView["selling"]> }) {
   const { client, tenant } = useRevenue();
   const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
-  const { setup_required: waits, not_ready: notReady } = v.selling;
+  const { setup_required: waits, not_ready: notReady } = selling;
   const title = waits ? "Sell without a complete setup" : "Stop selling until the setup is complete";
   const save = useMutation({
     mutationFn: (reason: string) => client.post("identity", `/v1/brands/${brand}/selling`, { setup_required: !waits, reason }),

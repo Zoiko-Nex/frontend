@@ -116,7 +116,7 @@ function events(r: CustomerRecord, tickets: Ticket[]): { id: string; topic: Topi
     ["money", r.bills.map((b) => ({ id: `b${b.invoice_id}`, at: b.issued_at ?? b.created_at, what: `Bill ${b.invoice_number}, ${formatMoney(b.total_minor_units, b.currency_code)}`, status: b.status }))],
     ["money", r.payments.map((p) => ({ id: `p${p.payment_intent_id}`, at: p.created_at, what: `Payment, ${formatMoney(p.amount_minor_units, p.currency_code)}${p.simulated ? " (test, no real money)" : ""}`, status: p.status }))],
     ["lines", r.line_actions.map((a) => ({ id: `l${a.line_action_id}`, at: a.requested_at, what: `Line ${a.msisdn}: ${changeName(a)}. ${a.reason}`, status: changeStatus(a) }))],
-    ["lines", r.shipments.map((s) => ({ id: `s${s.shipment_id}`, at: s.requested_at, what: `SIM card to send to ${s.area}. ${s.reason}`, status: shipmentStatus(s) }))],
+    ["lines", (r.shipments ?? []).map((s) => ({ id: `s${s.shipment_id}`, at: s.requested_at, what: `SIM card to send to ${s.area}. ${s.reason}`, status: shipmentStatus(s) }))],
     ["lines", r.requests.map((x) => ({ id: `r${x.request_id}`, at: x.created_at, what: `${x.request_type === "PORT_OUT" ? "Request to move the number away" : words(x.request_type)}, ${x.msisdn}`, status: x.review_status === "OPEN" ? "OPEN" : x.answered_code }))],
     ["contact", r.messages.map((m) => ({ id: `m${m.message_id}`, at: m.created_at, what: `${words(m.channel)} to the customer: ${words(m.kind)}`, status: m.status }))],
     ["fraud", r.fraud_cases.map((f) => ({ id: `f${f.id}`, at: f.detected_at, what: `Fraud case: ${words(f.case_type)}`, status: f.status }))],
@@ -146,10 +146,10 @@ function Sections({ r, tickets, lines }: { r: CustomerRecord; tickets: UseQueryR
         <Section title="Lines" count={r.lines.length} missing={missing("lines")} empty="No line yet.">
           {r.lines.map((l) => <LineRow key={l.sim_id} line={l} actions={r.line_actions} {...lines} />)}
         </Section>
-        <Section title="SIM cards sent" count={r.shipments.length} missing={missing("shipments")} empty="None sent yet."
-          top={<SendSim addresses={r.addresses} canChange={lines.canChange} withCustomer={lines.withCustomer} send={lines.send} />}>
+        {r.shipments && <Section title="SIM cards sent" count={r.shipments.length} missing={missing("shipments")} empty="None sent yet."
+          top={<SendSim addresses={r.addresses ?? []} canChange={lines.canChange} withCustomer={lines.withCustomer} send={lines.send} />}>
           {r.shipments.map((s) => <ShipmentRow key={s.shipment_id} s={s} />)}
-        </Section>
+        </Section>}
         <Section title="Plans" count={r.plans.length} missing={missing("bills")} empty="No monthly plan yet.">
           {r.plans.map((p) => <Row key={p.subscription_id} main={p.plan_name} sub={`${p.line_reference}, next bill ${day(p.next_bill_on.slice(0, 10))}`} right={formatMoney(p.amount_minor_units, p.currency_code)} status={p.status} />)}
         </Section>
